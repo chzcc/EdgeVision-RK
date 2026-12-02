@@ -1,0 +1,4 @@
+*.rknn
+/models/
+/build*/
+__pycache__/
