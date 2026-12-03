@@ -10,9 +10,9 @@
 namespace ev {
 
 NpuPool::NpuPool(std::size_t queue_capacity, std::uint64_t reorder_window, std::uint64_t first_frame_id,
-                 std::size_t worker_count)
+                 std::size_t worker_count, ResultSink sink)
     : input_(queue_capacity, OverflowPolicy::Block), output_(first_frame_id, reorder_window),
-      worker_count_(worker_count) {
+      worker_count_(worker_count), sink_(std::move(sink)) {
     if (worker_count_ == 0 || worker_count_ > workers_.size()) {
         throw std::invalid_argument("NpuPool worker count must be between 1 and 3");
     }
@@ -52,7 +52,7 @@ bool NpuPool::submit(std::shared_ptr<const FrameBuffer> frame) {
 }
 
 bool NpuPool::pop(InferenceResult& out) {
-    return output_.pop(out);
+    return !sink_ && output_.pop(out);
 }
 
 std::uint64_t NpuPool::skipped_count() const {
@@ -93,8 +93,10 @@ void NpuPool::process(const Processor& processor) {
             result.detections.clear();
         }
         result.frame_id = frame->frame_id;
+        result.channel_id = frame->channel_id;
         result.frame = std::move(frame);
-        output_.push(std::move(result));
+        if (sink_) sink_(std::move(result));
+        else output_.push(std::move(result));
     }
 }
 

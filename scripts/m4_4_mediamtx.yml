@@ -1,0 +1,21 @@
+logLevel: info
+writeQueueSize: 2048
+rtsp: yes
+rtspAddress: :8554
+rtspTransports: [tcp]
+rtmp: no
+hls: no
+webrtc: no
+srt: no
+moq: no
+paths:
+  ev:
+    source: publisher
+  ev0:
+    source: publisher
+  ev1:
+    source: publisher
+  ev2:
+    source: publisher
+  ev3:
+    source: publisher

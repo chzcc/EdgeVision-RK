@@ -48,7 +48,13 @@ struct MppDecoder::Impl {
         FrameBuffer buffer;
     };
 
-    ~Impl() { if (context) mpp_destroy(context); }
+    ~Impl() {
+        if (!context) return;
+        // Flush the H.264 DPB while its decoder thread is still available.
+        // On the board's MPP 1.5.0 build, destroy can otherwise notify a stopped thread.
+        if (initialized) succeeded(api->reset(context), "reset H.264 decoder before teardown");
+        mpp_destroy(context);
+    }
 
     bool output_group(MppFrame information) {
         const auto bytes = mpp_frame_get_buf_size(information);
@@ -75,6 +81,7 @@ struct MppDecoder::Impl {
     MppApi* api = nullptr;
     std::shared_ptr<BufferGroup> group;
     RK_S64 output_timeout = 0;
+    bool initialized = false;
 };
 
 MppDecoder::MppDecoder() = default;
@@ -93,6 +100,7 @@ bool MppDecoder::open() {
         !succeeded(mpp_init(context, MPP_CTX_DEC, MPP_VIDEO_CodingAVC), "initialize H.264 decoder")) {
         return false;
     }
+    decoder->initialized = true;
     impl_ = std::move(decoder);
     return true;
 }

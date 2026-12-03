@@ -7,6 +7,8 @@
 #include <chrono>
 #include <cstdint>
 #include <mutex>
+#include <sstream>
+#include <string>
 
 namespace ev {
 
@@ -41,14 +43,19 @@ public:
         for (unsigned index = Rga; index < StageCount; ++index) {
             add(static_cast<Stage>(index), durations[index]);
         }
-        latency_.observe(durations[Latency]);
     }
 
-    void report(double wall_s, std::size_t input_depth, std::size_t output_depth,
-                std::uint64_t source_drops, std::uint64_t skipped, bool final, double cpu_pct = 0) {
+    struct Throughput { std::uint64_t input, output; };
+
+    Throughput report(double wall_s, std::size_t input_depth, std::size_t output_depth,
+                      std::uint64_t source_drops, std::uint64_t skipped, bool final,
+                      double cpu_pct = 0, int channel = -1, std::uint64_t backpressure = 0,
+                      std::size_t tracks = 0) {
         std::lock_guard<std::mutex> lock(mutex_);
         const auto& counts = final ? totals_ : window_;
-        const auto& latency = final ? stages_[Latency] : latency_;
+        const auto& latency = final ? stages_[Latency] : stage_window_[Latency];
+        const auto channel_label = channel < 0 ? std::string{} : " ch=" + std::to_string(channel);
+        const Throughput throughput{counts[Input], counts[Output]};
         EV_LOG_INFO(final ? "stream_summary" : "stream_stats",
                     " elapsed_s=", wall_s, " input_fps=", counts[Input] / wall_s,
                     " output_fps=", counts[Output] / wall_s, " input=", counts[Input],
@@ -58,24 +65,34 @@ public:
                     " stale_drops=", counts[StaleDrop], " publish_drops=", counts[PublishDrop],
                     " reorder_skips_total=", skipped, " input_queue=", input_depth, " reorder_queue=", output_depth,
                     " latency_p50_ms=", latency.quantile(50), " latency_p99_ms=", latency.quantile(99),
-                    " cpu_pct=", cpu_pct);
+                    " cpu_pct=", cpu_pct, channel_label, " backpressure_drops_total=", backpressure,
+                    " active_tracks=", tracks);
         if (final) {
             for (unsigned index = 0; index < StageCount; ++index) {
                 const auto& metric = stages_[index];
                 EV_LOG_INFO("stream_stage name=", labels_[index], " n=", metric.count,
                             " mean_ms=", metric.mean(), " p50_ms=", metric.quantile(50),
-                            " p99_ms=", metric.quantile(99), " max_ms=", metric.maximum);
+                            " p99_ms=", metric.quantile(99), " max_ms=", metric.maximum, channel_label);
             }
         } else {
-            EV_LOG_INFO("stream_stage_1s decode_ms=", means_[Decode].mean(), " rga_ms=", means_[Rga].mean(),
-                        " npu_ms=", means_[Npu].mean(), " rknn_io_ms=", means_[RknnIo].mean(),
-                        " post_ms=", means_[Post].mean(), " blit_ms=", means_[Blit].mean(),
-                        " osd_ms=", means_[Osd].mean(), " encode_ms=", means_[Encode].mean(),
-                        " publish_ms=", means_[Publish].mean(), " latency_ms=", latency_.mean());
+            EV_LOG_INFO("stream_stage_1s decode_ms=", stage_window_[Decode].mean(),
+                        " rga_ms=", stage_window_[Rga].mean(), " npu_ms=", stage_window_[Npu].mean(),
+                        " rknn_io_ms=", stage_window_[RknnIo].mean(), " post_ms=", stage_window_[Post].mean(),
+                        " blit_ms=", stage_window_[Blit].mean(), " osd_ms=", stage_window_[Osd].mean(),
+                        " encode_ms=", stage_window_[Encode].mean(), " publish_ms=", stage_window_[Publish].mean(),
+                        " latency_ms=", latency.mean(), channel_label);
+            std::ostringstream percentiles;
+            for (unsigned index = 0; index < StageCount; ++index) {
+                const auto& metric = stage_window_[index];
+                percentiles << ' ' << labels_[index] << "_n=" << metric.count
+                            << ' ' << labels_[index] << "_p50_ms=" << metric.quantile(50)
+                            << ' ' << labels_[index] << "_p99_ms=" << metric.quantile(99);
+            }
+            EV_LOG_INFO("stream_stage_percentiles_1s", channel_label, percentiles.str());
             window_ = {};
-            means_ = {};
-            latency_ = {};
+            stage_window_ = {};
         }
+        return throughput;
     }
 
 private:
@@ -110,7 +127,7 @@ private:
 
     void add(Stage stage, double ms) {
         stages_[stage].observe(ms);
-        means_[stage].observe(ms);
+        stage_window_[stage].observe(ms);
     }
 
     static constexpr const char* labels_[StageCount]{
@@ -120,8 +137,7 @@ private:
     std::array<std::uint64_t, CountCount> totals_{};
     std::array<std::uint64_t, CountCount> window_{};
     std::array<Histogram, StageCount> stages_{};
-    std::array<Mean, StageCount> means_{};
-    Histogram latency_;
+    std::array<Histogram, StageCount> stage_window_{};
 };
 
 }  // namespace ev

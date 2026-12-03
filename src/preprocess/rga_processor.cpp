@@ -14,11 +14,18 @@ namespace ev {
 bool RgaProcessor::copy_nv12(const FrameBuffer& src, const FrameBuffer& dst) {
     if (src.format != PixelFormat::NV12 || dst.format != PixelFormat::NV12 ||
         src.dma_fd < 0 || dst.dma_fd < 0 || src.dma_fd == dst.dma_fd ||
+        src.width <= 0 || src.height <= 0 || src.hor_stride < src.width || src.ver_stride < src.height ||
+        (src.width | src.height | src.hor_stride | src.ver_stride) % 2 != 0 ||
         src.width != dst.width || src.height != dst.height ||
         src.hor_stride != dst.hor_stride || src.ver_stride != dst.ver_stride) {
         EV_LOG_ERROR("RGA NV12 copy requires separate DMA-BUFs with matching geometry");
         return false;
     }
+    const auto stride = static_cast<std::size_t>(src.hor_stride);
+    const auto rows = static_cast<std::size_t>(src.ver_stride);
+    if (src.size / rows < stride || dst.size / rows < stride) return false;
+    const auto y_bytes = stride * rows;
+    if (src.size - y_bytes < y_bytes / 2 || dst.size - y_bytes < y_bytes / 2) return false;
     const auto input = wrapbuffer_fd_t(src.dma_fd, src.width, src.height,
                                        src.hor_stride, src.ver_stride, RK_FORMAT_YCbCr_420_SP);
     const auto output = wrapbuffer_fd_t(dst.dma_fd, dst.width, dst.height,

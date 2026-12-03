@@ -272,7 +272,7 @@ MPP DMA-BUF 硬编为 **14.941 FPS、14.804% CPU、20.332 ms/帧**，H.264 负�
 | FFmpeg libavutil | 开发包 `7:4.3.9-0+deb11u2`，ABI `56.51.100` | `c13dcf46e31d427f74252e8c584def880d4a5ef7f396da2c32778aec411338dd` |
 | MediaMTX Linux arm64 | `v1.21.3`，`~/.local/bin/mediamtx-v1.21.3` | `a1621ba39c0aa58430809df28263865e37a75bb4d2f1c87e642ddf5f3f67b19d` |
 
-板上 MediaMTX 官方归档 SHA-256 为 `27f038237cb5f77a724f6afc58eca2798f2bc4edf9989895631a80eeb41a4fe2`。初次部署验证了配置并启动 `:8554` 的 RTSP/TCP 监听，`/ev` 用于接收 `edge_vision` 发布的输出。 [MediaMTX 官方发布](https://github.com/bluenviron/mediamtx/releases/tag/v1.21.3) · [项目配置](../scripts/m3c_mediamtx.yml)
+板上 MediaMTX 官方归档 SHA-256 为 `27f038237cb5f77a724f6afc58eca2798f2bc4edf9989895631a80eeb41a4fe2`。验收部署使用仓库配置，1N 加载 `scripts/m3b_mediamtx.yml` 发布 `/cam`，4 加载 `scripts/m3c_mediamtx.yml` 发布 `/ev`。两板仅监听 `:8554` 上的 RTSP/TCP，配置关闭 MoQ。 [MediaMTX 官方发布](https://github.com/bluenviron/mediamtx/releases/tag/v1.21.3) · [1N 启停日志](../../outputs/edgevision-m3-part-c/1n/final-short-int-mediamtx.log) · [4 启停日志](../../outputs/edgevision-m3-part-c/4/final-short-int-mediamtx.log)
 
 ```bash
 cmake -S . -B build-stream -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS=-Werror \
@@ -282,9 +282,80 @@ cmake --build build-stream --parallel
 ~/.local/bin/mediamtx-v1.21.3 scripts/m3c_mediamtx.yml
 ./build-stream/edge_vision --src rtsp://192.168.10.1:8554/cam \
   --model models/yolov8n_i8.rknn --pool 3 --bitrate 5000000 --out rtsp://127.0.0.1:8554/ev
+# Windows
 ffplay -rtsp_transport tcp rtsp://192.168.1.135:8554/ev
 ```
 
 MPP 解码器按设备对齐要求给出存储步长。以可见 1920×1080、步长 1920×1088 为例，Y 平面步长仍为每行 1920 字节，UV 平面从 `1920 * 1088` 字节开始。外部 DRM 池按 `mpp_frame_get_buf_size` 配置，最多 24 块。RGA 使用真实步长定位像素、使用可见宽高裁剪画面，OSD 同样只写可见区域并按 2×2 共用一对 UV。编码器向 MPP 同时传递可见宽高和真实步长。 [Rockchip MPP 开发指南](https://github.com/rockchip-linux/mpp/blob/develop/doc/Rockchip_Developer_Guide_MPP_EN.md)
 
 解码画面可能继续供后续 P 帧参考。对有检测结果的帧，RGA3 将可见 NV12 像素复制到同样步长的独立 uncached DMA-BUF，OSD 在该缓冲内原地绘制并用 `DMA_BUF_IOCTL_SYNC` 包围 CPU 写入，MPP 编码器随后直接导入该 fd。无框帧由编码器直接导入解码 fd。
+
+本机 Debian x86_64 容器以 `-Werror`、`EV_ENABLE_ASAN=ON` 和非 PIE 复验，ASan/LSan CTest **7/7**，其中 `test_osd` 验证了 1080 可见行、1088 存储行、UV 起点和四周填充的边界。另完成 MPP 解码、RGA、RKNN 池、RTSP 拉流和主程序的 `-Werror` 语法检查。两板的 SSH 在环境核验后中断，板端构建、信号退出及跨板长测等待恢复。 [本机 CTest](../../outputs/edgevision-m3-part-c/local-verify-bounded.log) · [硬件 SDK 语法检查](../../outputs/edgevision-m3-part-c/local-sdk-syntax.log)
+
+本机回环使用 MediaMTX v1.21.3 和两段合成 H.264 推流复测断流。拉流器在同一进程内建立两次 TCP 会话，两次均从带 SPS/PPS 的 IDR 恢复。导出的 Annex-B 分别解码 35 帧和 18 帧，FFmpeg `-xerror` 及拉流器 ASan/LSan 均通过。 [本机重连日志](../../outputs/edgevision-m3-part-c/local-rtsp-reconnect.log)
+
+### 2026-12-03 双板验收
+
+Windows 恢复到两板管理地址的 SSH 连接，利用已有的 M3 部署身份和固定主机公钥验证，两次登录均退出 0。源码同步到两板的 `/tmp/edgevision-m3c-acceptance-20261203`，4 另校验 `models/yolov8n_i8.rknn` 的 SHA-256，路由确认经 `eth0` 从 `192.168.10.2` 访问 `192.168.10.1`。 [1N SSH](../../outputs/edgevision-m3-part-c/1n/ssh-prior-config.log) · [4 SSH](../../outputs/edgevision-m3-part-c/4/ssh-prior-config.log) · [4 路由](../../outputs/edgevision-m3-part-c/4/preflight.log) · [源码清单](../../outputs/edgevision-m3-part-c/source-manifest.log) · [模型核验](../../outputs/edgevision-m3-part-c/4/sync-model.log)
+
+两板以 `-DEV_BUILD_CAPTURE=ON -DEV_BUILD_IPC=ON -DEV_BUILD_TESTS=ON -DCMAKE_CXX_FLAGS='-Wall -Wextra -Werror' -DCMAKE_EXPORT_COMPILE_COMMANDS=ON` 配置，4 使用 `-DEV_BUILD_RK3588=ON`，1N 使用 `OFF`。Release 关闭两种 sanitizer。ASan/LSan 用 Debug、`-DEV_ENABLE_ASAN=ON -DEV_ENABLE_TSAN=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=OFF -DCMAKE_EXE_LINKER_FLAGS=-no-pie`，编译补 `-fno-pie`，CTest 使用 `ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 LSAN_OPTIONS=exitcode=23`。TSan 用独立 Debug 目录以及 `-DEV_ENABLE_ASAN=OFF -DEV_ENABLE_TSAN=ON`，CTest 使用 `TSAN_OPTIONS=halt_on_error=1:exitcode=66`。每组执行 `cmake --build <目录> --parallel 3`，然后在构建目录内执行 `ctest --output-on-failure`。4 的 CTest 3.18 需要切换目录，首次使用 `--test-dir` 返回 0 但未发现测试，已保留原始日志。 [4 命令与环境](../../outputs/edgevision-m3-part-c/4/build-session.log) · [4 首次 CTest](../../outputs/edgevision-m3-part-c/4/release-ctest-initial.log) · [1N 命令与环境](../../outputs/edgevision-m3-part-c/1n/build-session.log)
+
+4 每秒分段 P50/P99 修复后的三组构建均退出 0、编译警告 0，Release、ASan/LSan、TSan 均为 7/7 且 CTest 退出 0。1N 的 Release 与 ASan/LSan 构建同样退出 0、编译警告 0、CTest 7/7。1N 的附加全量 TSan 构建在 GCC 12 的 NV12 OSD `atomic_thread_fence` 报 `-Werror=tsan`，构建退出 2。随后按并发测试范围构建 `test_queue test_reorder test_npu_pool`，构建退出 0、编译警告 0，CTest 3/3、退出 0。 [4 重建命令](../../outputs/edgevision-m3-part-c/4/final-build-session.log) · [4 Release](../../outputs/edgevision-m3-part-c/4/final-release-ctest.log) · [4 ASan/LSan](../../outputs/edgevision-m3-part-c/4/final-asan-ctest.log) · [4 TSan](../../outputs/edgevision-m3-part-c/4/final-tsan-ctest.log) · [1N Release](../../outputs/edgevision-m3-part-c/1n/release-ctest.log) · [1N ASan/LSan](../../outputs/edgevision-m3-part-c/1n/asan-ctest.log) · [1N 全量 TSan 尝试](../../outputs/edgevision-m3-part-c/1n/tsan-build.log) · [1N TSan 并发构建](../../outputs/edgevision-m3-part-c/1n/tsan-concurrency-build.log) · [1N TSan 并发 CTest](../../outputs/edgevision-m3-part-c/1n/tsan-concurrency-ctest.log)
+
+短测中，4 收到 SIGINT 后用时 0.268 s 退出 0，ASan/LSan 版收到 SIGTERM 后用时 5.282 s 退出 0，未见 sanitizer 报告。1N 两次 SIGTERM 均退出 0。Windows FFmpeg 9.1 各次拉流退出 0，探测到 1920×1080、H.264 Constrained Baseline、标称 15 FPS、`has_b_frames=0`。实测解码储存步长为 1920×1088。Windows 抓帧可见绿色检测框和标签，未见色度错位或行错位。 [SIGINT 汇总](../../outputs/edgevision-m3-part-c/final-short-int-summary.log) · [SIGTERM 汇总](../../outputs/edgevision-m3-part-c/final-short-term-summary.log) · [Windows 探测](../../outputs/edgevision-m3-part-c/pc/final-short-int-probe.log) · [Windows 抓帧](../../outputs/edgevision-m3-part-c/pc/short-int-03.png)
+
+4 的应用退出前 FD 日志为 `3 → 6`。板端 SDK 追踪显示 DMA heap 和 DRM 卡的进程级 FD 在此日志之后关闭，librga 1.9.2 保持 `/dev/rga` 至进程退出，其兼容 API `c_RkRgaDeInit` 直接返回。短测的应用和 MediaMTX 都退出 0，且各 PID 在回收后无 `/proc` 条目。 [FD 追踪](../../outputs/edgevision-m3-part-c/4/sdk-fd-lifetime-probe.log) · [4 SIGINT](../../outputs/edgevision-m3-part-c/4/final-short-int-session.log) · [4 SIGTERM](../../outputs/edgevision-m3-part-c/4/final-short-term-session.log)
+
+首次长测在 MediaMTX 报告 Windows 读端队列溢出后，FFmpeg 在 11.464100 s 的输出时间戳处报告 H.264 解码错误，Windows 进程退出码为 `3199971767`。4 的 `m3c_mediamtx.yml` 将出包队列从默认 512 增至 2048 个包。Windows FFmpeg 9.1 拒绝将 `-thread_queue_size` 用于输入，第二次尝试在读流前退出 `4294967274`。第三次用 1 MiB 套接字请求缓冲和四个解码线程，出现读端队列溢出与解码错误，退出 `3199971767`。随后只复制码流的预检也超时，退出 `4294957242`。同期 Windows 到 4 的 8 次 ping 有 3 次超时，收到的响应为 431–3,031 ms。4 上临时关闭 WLAN 节能的预检录制退出 0，但离线解码仍发现损坏帧并退出 `3199971767`。 [首次 MediaMTX 日志](../../outputs/edgevision-m3-part-c/4/soak-mediamtx.log) · [首次拉流](../../outputs/edgevision-m3-part-c/pc/soak-pull.log) · [第二次拉流](../../outputs/edgevision-m3-part-c/pc/soak-v2-pull.log) · [第三次拉流](../../outputs/edgevision-m3-part-c/pc/soak-v3-pull.log) · [复制预检](../../outputs/edgevision-m3-part-c/pc/recorder-preflight-pull.log) · [WLAN 诊断](../../outputs/edgevision-m3-part-c/pc/wlan-diagnostic.log) · [关闭节能后预检解码](../../outputs/edgevision-m3-part-c/pc/recorder-wlan-off-decode.log) · [MediaMTX v1.21.3 默认配置](https://raw.githubusercontent.com/bluenviron/mediamtx/v1.21.3/mediamtx.yml)
+
+完整长测使用同一个 Windows RTSP/TCP 录制会话，将 H.264 按原 RTP 时间基实时写入临时 NUT 文件，然后以 `-xerror` 解码与抽帧。录制、全帧解码和三次抽帧均退出 0。4 和 1N 的应用及 MediaMTX 收到 SIGTERM 后均退出 0，长测应用退出分别耗时 0.468 s 和 0.117 s，回收后无对应 PID 的 `/proc` 条目。长测结束后将 4 WLAN 节能恢复为 `on`，命令退出 0。 [长测基准](BENCHMARK_TEMPLATE.md#42-m3-part-c-单路实时分析) · [4 命令与退出](../../outputs/edgevision-m3-part-c/4/soak-board-pc-session.log) · [1N 命令与退出](../../outputs/edgevision-m3-part-c/1n/soak-board-pc-session.log) · [Windows 命令及结果](../../outputs/edgevision-m3-part-c/soak-summary.log) · [WLAN 节能恢复](../../outputs/edgevision-m3-part-c/4/wlan-power-save-restore.log)
+
+最终检查确认两板无活动流水线或 MediaMTX 进程，RTSP 端口无监听。清除两板对应的 M3 Part C 临时授权条目和 Windows 本地临时密钥对。Windows 保留逐帧解码日志及始、中、末抓帧，临时录制的哈希和大小记录后删除文件。 [1N 进程检查](../../outputs/edgevision-m3-part-c/1n/post-run-audit.log) · [4 进程检查](../../outputs/edgevision-m3-part-c/4/post-run-audit.log) · [1N 临时授权清理](../../outputs/edgevision-m3-part-c/1n/temporary-key-cleanup.log) · [4 临时授权清理](../../outputs/edgevision-m3-part-c/4/temporary-key-cleanup.log) · [Windows 临时密钥清理](../../outputs/edgevision-m3-part-c/temporary-key-cleanup.log) · [临时录制清理](../../outputs/edgevision-m3-part-c/pc/scratch-recordings.log)
+
+## M4 Part A 双板复测（2026-12-03）
+
+在鲁班猫 4（GCC 10.2.1）和鲁班猫 1N（GCC 12.2.0）上串行使用独立的临时构建目录。共用配置为 `-DCMAKE_CXX_FLAGS='-Wall -Wextra -Werror' -DEV_BUILD_TESTS=ON -DEV_BUILD_CAPTURE=ON -DEV_BUILD_IPC=ON`。4 使用 `-DEV_BUILD_RK3588=ON`，1N 使用 `OFF`。每组执行 `cmake --build <目录> --parallel 3`，进入对应构建目录后运行 `ctest --output-on-failure`。 [4 环境及命令](../../outputs/edgevision-m4-part-a/4/reverification/session.log) · [1N 环境及命令](../../outputs/edgevision-m4-part-a/1n/reverification/session.log)
+
+- Release 使用 `-DCMAKE_BUILD_TYPE=Release -DEV_ENABLE_ASAN=OFF -DEV_ENABLE_TSAN=OFF`。
+- ASan/LSan 使用 `-DCMAKE_BUILD_TYPE=Debug -DEV_ENABLE_ASAN=ON -DEV_ENABLE_TSAN=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=OFF -DCMAKE_EXE_LINKER_FLAGS=-no-pie`，编译标志追加 `-fno-pie`。CTest 环境为 `ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 LSAN_OPTIONS=exitcode=23`。
+- TSan 使用 `-DCMAKE_BUILD_TYPE=Debug -DEV_ENABLE_ASAN=OFF -DEV_ENABLE_TSAN=ON`。CTest 环境为 `TSAN_OPTIONS=halt_on_error=1:exitcode=66`。
+
+两板六组 CTest 均通过 10/10，完整 TSan 套件包含 `osd`、`tracker`、`gateway` 与 `mqtt`。4 和 1N 的 SSH 与板端脚本均退出 0，清理日志均记录 `residual_process_count=0`、`workspace_removed=yes` 和 `authorized_keys_unchanged=yes`。复测使用已有 SSH 身份，未生成临时密钥。 [双板测试结果](BENCHMARK_TEMPLATE.md#43-m4-part-a-双板构建与-sanitizer-复测2026-12-03) · [4 清理](../../outputs/edgevision-m4-part-a/4/reverification/post-run-cleanup.log) · [1N 清理](../../outputs/edgevision-m4-part-a/1n/reverification/post-run-cleanup.log)
+
+### M4 Part B 四路运行环境（2026-12-03）
+
+两个板端按顺序部署并构建，临时目录为 `/tmp/edgevision-m4-part-b-20261203`。1N 使用 `-DEV_BUILD_RK3588=OFF` 并生成 `release/ev_ipc`，4 使用 `-DEV_BUILD_RK3588=ON` 并生成 `release/edge_vision`。两板 CMake 配置、全量 Release 编译、CTest 和 MediaMTX 配置校验均返回 0。 [1N 构建](../../outputs/edgevision-m4-part-b/1n/release-build.log) · [4 构建](../../outputs/edgevision-m4-part-b/4/release-build.log)
+
+```bash
+# 在 4 上使用 ON，在 1N 上改为 OFF。
+rk3588=ON
+cmake -S . -B release -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS='-Wall -Wextra -Werror' \
+  -DEV_BUILD_CAPTURE=ON -DEV_BUILD_IPC=ON -DEV_BUILD_TESTS=ON -DEV_BUILD_RK3588="$rk3588" \
+  -DEV_ENABLE_ASAN=OFF -DEV_ENABLE_TSAN=OFF -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+cmake --build release --parallel 3
+(cd release && ctest --output-on-failure)
+```
+
+4 安装的 `mosquitto` 和 `mosquitto-clients` 包版本均为 `2.0.11-1+deb11u2`，broker 与客户端工具均报告 2.0.11。原镜像的 APT 安装返回 100，访问常规 Debian 镜像时 SSH 断开返回 255。最终从 Debian Archive 下载缺失包，逐一与板端 APT 索引的 SHA-256 对照，通过后安装，APT 返回 0。随后停用包自动启动的系统服务，使测试 broker 在独立进程中仅监听 `127.0.0.1:1883`。Broker `-h` 返回 3、订阅工具 `--help` 返回 1，二者均打印了版本。 [原镜像失败](../../outputs/edgevision-m4-part-b/4/mqtt-packages.log) · [SSH 中断记录](../../outputs/edgevision-m4-part-b/4/mqtt-official-retry.log) · [归档包校验](../../outputs/edgevision-m4-part-b/4/mqtt-download-transfer.log) · [安装日志](../../outputs/edgevision-m4-part-b/4/mqtt-installed.log) · [MQTT 版本与监听](../../outputs/edgevision-m4-part-b/4/mqtt-versions.log)
+
+1N 和 4 均运行 MediaMTX v1.21.3。1N 配置发布 `cam` 与 `sim1..sim3`。4 配置发布 `ev0..ev3`，`writeQueueSize: 2048`。短测和长测均使用以下命令，从 4 的 `eth0` 走 192.168.10.0/24 直连拉流。 [1N 启动命令与 PID](../../outputs/edgevision-m4-part-b/1n/feed-ready/supervisor.log) · [4 故障测试命令与 PID](../../outputs/edgevision-m4-part-b/fault-isolation/4/supervisor.log)
+
+```bash
+# 1N
+$HOME/.local/bin/mediamtx-v1.21.3 scripts/m4_1n_mediamtx.yml
+./release/ev_ipc --device /dev/video0 --width 1920 --height 1080 --fps 15 --bitrate 5000000 \
+  --url rtsp://127.0.0.1:8554/cam
+bash scripts/m4_1n_sim_streams.sh clips/sim1.mp4 clips/sim2.mp4 clips/sim3.mp4
+
+# 4
+$HOME/.local/bin/mediamtx-v1.21.3 scripts/m4_4_mediamtx.yml
+/usr/sbin/mosquitto -c /tmp/edgevision-m4-part-b-20261203/mosquitto-part-b.conf -v
+mosquitto_sub -h 127.0.0.1 -p 1883 -t edgevision/alerts
+./release/edge_vision \
+  --channel 0,rtsp://192.168.10.1:8554/cam,rtsp://127.0.0.1:8554/ev0 \
+  --channel 1,rtsp://192.168.10.1:8554/sim1,rtsp://127.0.0.1:8554/ev1 \
+  --channel 2,rtsp://192.168.10.1:8554/sim2,rtsp://127.0.0.1:8554/ev2 \
+  --channel 3,rtsp://192.168.10.1:8554/sim3,rtsp://127.0.0.1:8554/ev3 \
+  --model models/yolov8n_i8.rknn --pool 3 --mqtt 127.0.0.1:1883 \
+  --mqtt-topic edgevision/alerts --alert-cooldown-ms 5000 --track-buffer 30
+```

@@ -19,6 +19,7 @@ struct InferenceResult {
     std::vector<Detection> detections;
     double preprocess_ms = 0;
     InferTimings timings;
+    int channel_id = 0;
 };
 
 class ReorderBuffer {

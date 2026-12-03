@@ -1,0 +1,5 @@
+# Project-local Codex CLI settings for EdgeVision-RK.
+# Allows workspace-write sandbox sessions to reach LubanCat 1N / 4 over LAN SSH.
+
+[sandbox_workspace_write]
+network_access = true

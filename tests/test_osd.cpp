@@ -60,5 +60,33 @@ int main() {
         std::cerr << "OSD accepted a truncated NV12 plane or wrote into it\n";
         return EXIT_FAILURE;
     }
+    constexpr std::size_t tracked_y = width * rows;
+    constexpr std::size_t tracked_bytes = tracked_y + tracked_y / 2;
+    std::fill(pixels.begin(), pixels.end(), guard);
+    frame.hor_stride = width;
+    frame.size = tracked_bytes;
+    const std::vector<ev::TrackedObject> tracks{
+        {7, 0, 0.75f, 100, 100, 200, 180, 2, 2},
+        {12, 2, 0.81f, 1900, 1070, 2500, 2000, 2, 2},
+    };
+    const auto at = [&](int x, int y) { return base[y * width + x]; };
+    if (!osd.draw(frame, tracks, 3) ||
+        // '#' crossbar and two vertical strokes, then the top stroke of '7'.
+        at(102, 88) != 235 || at(104, 84) != 235 || at(108, 84) != 235 ||
+        at(102, 84) != 32 || at(114, 84) != 235 ||
+        // 'C', 'H' and '3' in the channel badge.
+        at(8, 6) != 235 || at(18, 6) != 235 || at(26, 12) != 235 || at(30, 6) != 235 ||
+        base[tracked_y + 2 * width + 4] != 128 || at(1919, 1079) == guard ||
+        !unchanged(base + width * height, base + tracked_y) ||
+        !unchanged(base + tracked_y + width * (height / 2), base + tracked_bytes) ||
+        !unchanged(base + tracked_bytes, pixels.data() + pixels.size())) {
+        std::cerr << "Tracked OSD did not draw the ID and channel glyphs or wrote outside visible NV12\n";
+        return EXIT_FAILURE;
+    }
+    if (!osd.draw(frame, {}, 3)) {
+        std::cerr << "OSD rejected a channel badge without tracks\n";
+        return EXIT_FAILURE;
+    }
+    std::cout << "Legacy and tracked NV12 OSD glyphs, clipping and stride padding passed\n";
     return EXIT_SUCCESS;
 }

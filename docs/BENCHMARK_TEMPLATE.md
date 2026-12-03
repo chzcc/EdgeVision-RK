@@ -136,9 +136,67 @@ DoD 4 长测中，鲁班猫 4 经 `eth0` 连续解码 **1,804 秒**，输出 **2
 
 ### 4.2 M3 Part C 单路实时分析
 
-测试拓扑为 1N 输出 IMX415 1920×1080、15 FPS、目标 5 Mbps，经 `eth0` 送到鲁班猫 4 三核 INT8 流水线，Windows 从 `rtsp://192.168.1.135:8554/ev` 拉流。板内延迟从 `av_read_frame` 返回 H.264 访问单元计至输出 `av_write_frame` 成功，使用鲁班猫 4 的单调时钟。
+测试拓扑为 1N 输出 IMX415 1920×1080、15 FPS、目标 5 Mbps，经 `eth0` 送到鲁班猫 4 三核 INT8 流水线，Windows 从 `rtsp://192.168.1.135:8554/ev` 拉流。板内延迟从 `av_read_frame` 返回 H.264 访问单元计至输出 `av_write_frame` 成功，使用鲁班猫 4 的单调时钟。P50/P99 采用 0.5 ms 分桶。编码前会丢弃已等待超过 450 ms 的帧，并独立记录该项丢帧。
 
-DoD 5 等待在两块开发板上完成构建、长测和取样。 [环境报告](ENV_REPORT.md#m3-part-c-鲁班猫-4-实时推理与推流2026-12-02)
+2026-12-03，1N 连续发布 **1,891.647 s**、28,371 帧（14.998 FPS），采集队列及发布丢帧均为 0。4 连续运行 **1,890.29 s**，输入 28,315 帧（14.9792 FPS），发布 28,313 帧（14.9781 FPS），发布帧均已画框。拉流源累计丢弃 11 包，编码前丢弃 1 帧过期帧，解码、推理、保序和发布丢弃计数均为 0。1,884 个窗口记录逐秒吞吐、丢帧、队列和分段 P50/P99，输入与保序队列观察到的峰值分别为 1 和 7，退出时均为 0。 [1N 原始日志](../../outputs/edgevision-m3-part-c/1n/soak-board-pc-app.log) · [4 原始日志](../../outputs/edgevision-m3-part-c/4/soak-board-pc-app.log) · [长测汇总](../../outputs/edgevision-m3-part-c/soak-summary.log)
+
+| 4 上的阶段 | P50 (ms) | P99 (ms) |
+| :--- | ---: | ---: |
+| MPP 解码 | 66.5 | 129 |
+| RGA 预处理 | 2.5 | 3 |
+| RKNN NPU | 26 | 31.5 |
+| RKNN 输入/输出接口 | 4 | 4.5 |
+| 后处理 | 2.5 | 3 |
+| OSD 前 NV12 RGA 复制 | 2 | 2.5 |
+| NV12 OSD | 0.5 | 1 |
+| MPP 编码 | 10.5 | 64 |
+| RTSP 发布 | 0.5 | 3 |
+| 板内总耗时 | 113.5 | 182.5 |
+
+板内耗时最大值 247.025 ms。第 2 分钟和最后一分钟的各窗口 P50 均值分别为 82.333 和 90.500 ms，各窗口 P99 均值分别为 136.983 和 149.692 ms，过程中没有持续积压。采集时间戳与 `frame_id` 的跨板 SEI 未启用，本次只给出板内耗时。 [4 原始分段数据](../../outputs/edgevision-m3-part-c/4/soak-board-pc-app.log) · [趋势汇总](../../outputs/edgevision-m3-part-c/soak-summary.log)
+
+两板按秒采样。从第 60 秒起，1N `ev_ipc` RSS 为 28,340–28,604 KiB、FD 恒为 22，4 `edge_vision` RSS 为 106,956–107,184 KiB、FD 恒为 80。期间 `ev_ipc`/`edge_vision` CPU 分别为 15.434%/36.300%，两板 MediaMTX CPU 分别为 6.706%/5.597%（单逻辑核为 100%），板级总 CPU 占用分别为 15.603%/6.867%（各板全核为 100%）。4 的 NPU Core0/1/2 平均占用为 9.554%/9.623%/9.843%。 [1N 资源](../../outputs/edgevision-m3-part-c/1n/soak-board-pc-resources.csv) · [4 资源与每核 NPU 负载](../../outputs/edgevision-m3-part-c/4/soak-board-pc-resources.csv) · [汇总](../../outputs/edgevision-m3-part-c/soak-summary.log)
+
+Windows 单一 RTSP/TCP 录制会话接收 27,066 帧，输出时间 30:05.078433、实耗 1,809.500 s、15.00 FPS，录制和全帧 `-xerror` 解码均退出 0。解码 PTS 严格递增，最大间隔 137.444 ms，相邻关键帧均相隔 15 帧。1080p H.264 画面上的检测框与标签在始、中、末段均清晰，未见错行或色度错位。4 的 MediaMTX 三次读端队列溢出均发生于录制前的 `ffprobe` 会话，录制会话没有溢出告警。 [Windows 拉流](../../outputs/edgevision-m3-part-c/pc/soak-board-pc-pull.log) · [Windows 全帧解码](../../outputs/edgevision-m3-part-c/pc/soak-board-pc-decode.log) · [4 MediaMTX 会话](../../outputs/edgevision-m3-part-c/4/soak-board-pc-mediamtx.log) · [开始帧](../../outputs/edgevision-m3-part-c/pc/soak-board-pc-start.png) · [中段帧](../../outputs/edgevision-m3-part-c/pc/soak-board-pc-mid.png) · [末段帧](../../outputs/edgevision-m3-part-c/pc/soak-board-pc-end.png)
+
+---
+
+### 4.3 M4 Part A 双板构建与 Sanitizer 复测（2026-12-03）
+
+两板均使用 `-Wall -Wextra -Werror`，六组 CMake 配置、编译与 CTest 均退出 0，编译警告均为 0。三种模式均运行完整 CTest 套件。 [4 构建记录](../../outputs/edgevision-m4-part-a/4/reverification/session.log) · [1N 构建记录](../../outputs/edgevision-m4-part-a/1n/reverification/session.log)
+
+| 板卡 | Release | ASan/LSan | TSan |
+| --- | --- | --- | --- |
+| 鲁班猫 4 | [10/10](../../outputs/edgevision-m4-part-a/4/reverification/release-ctest.log) | [10/10](../../outputs/edgevision-m4-part-a/4/reverification/asan-ctest.log) | [10/10](../../outputs/edgevision-m4-part-a/4/reverification/tsan-ctest.log) |
+| 鲁班猫 1N | [10/10](../../outputs/edgevision-m4-part-a/1n/reverification/release-ctest.log) | [10/10](../../outputs/edgevision-m4-part-a/1n/reverification/asan-ctest.log) | [10/10](../../outputs/edgevision-m4-part-a/1n/reverification/tsan-ctest.log) |
+
+复测未报告 sanitizer 错误，六组 MQTT 单测的 FD 均为 `5 → 5`。4 的单路与四路 CLI 回环退出冒烟测试均返回 0，应用 FD 均为 `3 → 3`。 [4 单测与 CLI 输出](../../outputs/edgevision-m4-part-a/4/reverification/session.log) · [1N 单测输出](../../outputs/edgevision-m4-part-a/1n/reverification/session.log)
+
+### 4.4 M4 Part B 四路并发与 MQTT 实测（2026-12-03）
+
+1N 的 IMX415 经 MPP 硬编发布 `/cam`。从该流顺序录制的 `sim1`、`sim2`、`sim3` 时长分别为 12.000、12.066、12.001 s，均为 H.264 1920×1080、15/1 FPS、GOP 15、无 B 帧。模拟流使用 `-stream_loop -1 -re -c:v copy`。 [录制命令与 GOP 检查](../../outputs/edgevision-m4-part-b/1n/feed-preflight/supervisor.log) · [sim1 SHA-256](../../outputs/edgevision-m4-part-b/1n/feed-preflight/clip1-sha256.log) · [sim2 SHA-256](../../outputs/edgevision-m4-part-b/1n/feed-preflight/clip2-sha256.log) · [sim3 SHA-256](../../outputs/edgevision-m4-part-b/1n/feed-preflight/clip3-sha256.log)
+
+| 故障注入 | 观察结果 |
+| --- | --- |
+| 仅停 `sim2` 12.024 s | ch2 有 14 个逐秒窗口发布数为 0。期间 ch0/ch1/ch3 平均输出 14.9410/15.0120/15.0118 FPS，均持续发布。ch2 自动恢复，首个恢复窗口输入 15 帧、发布 7 帧，随后恢复正常吞吐。 |
+| 仅停 MQTT broker 18.229 s | 18 个完整逐秒窗口中，ch0–ch3 平均输出 14.9631/15.0185/15.0184/15.0185 FPS，四路均持续发布。`mqtt_connected` 从 1 变为 0 再回到 1，`mqtt_reconnects` 从 0 增至 1，`mqtt_drops` 保持 0。Broker 重启后向原订阅进程发送 134 条消息。 |
+
+[故障窗口汇总](../../outputs/edgevision-m4-part-b/fault-isolation/summary.json) · [4 逐秒日志](../../outputs/edgevision-m4-part-b/fault-isolation/4/edge_vision.log) · [1N 注入日志](../../outputs/edgevision-m4-part-b/fault-isolation/1n/supervisor.log) · [Broker 日志](../../outputs/edgevision-m4-part-b/fault-isolation/4/mosquitto.log) · [订阅原始 JSON](../../outputs/edgevision-m4-part-b/fault-isolation/4/mqtt-json.log)
+
+长测在四路均可发布后连续运行 1,260.000 s。4 的总计为输入 75,641 帧、发布 75,623 帧，整体输出 59.9547 FPS。从第 60 s 起，每路均有 1,197 个逐秒吞吐窗口，没有零发布窗口。逐秒板内延迟 P99 的首末 60 个窗口中位数分别为 ch0 149.25→165.0、ch1 122.5→61.0、ch2 109.75→104.5、ch3 116.75→133.5 ms。 [时长及退出](../../outputs/edgevision-m4-part-b/4/soak/supervisor.log) · [逐秒吞吐及各阶段 P50/P99](../../outputs/edgevision-m4-part-b/4/soak/edge_vision.log) · [长测统计](../../outputs/edgevision-m4-part-b/summary.json)
+
+| 通道 | 输入帧 | 发布帧 | 输入 / 输出 FPS | Source / 背压 / Decode / Stale / Publish 丢帧 | 保序跳帧 | 板内延迟 P50 / P99（ms） |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| ch0 | 18,912 | 18,906 | 14.9936 / 14.9889 | 4 / 4 / 0 / 1 / 0 | 0 | 94.5 / 167.5 |
+| ch1 | 18,905 | 18,905 | 14.9881 / 14.9881 | 10 / 0 / 0 / 0 / 0 | 0 | 93.5 / 148.5 |
+| ch2 | 18,912 | 18,908 | 14.9936 / 14.9905 | 4 / 3 / 0 / 1 / 0 | 0 | 97.5 / 146.5 |
+| ch3 | 18,912 | 18,904 | 14.9936 / 14.9873 | 2 / 6 / 0 / 1 / 0 | 0 | 102.5 / 150.5 |
+
+第 60 s 起两板各保留 1,200 个资源样本。整板 CPU 平均占用为 1N 23.381%、4 14.192%。4 的 NPU Core0/Core1/Core2 平均负载为 30.0133%/30.3392%/30.3542%。`ev_ipc` 的 RSS 为 28,636→28,900 KiB、FD 恒为 22。`edge_vision` 的 RSS 为 122,732→123,780 KiB、FD 恒为 177。 [1N 逐秒资源](../../outputs/edgevision-m4-part-b/1n/feed/resources.csv) · [4 逐秒资源](../../outputs/edgevision-m4-part-b/4/soak/resources.csv) · [资源统计](../../outputs/edgevision-m4-part-b/summary.json)
+
+`mosquitto_sub` 共捕获 3,997 行，3,997 行全部通过 `ev.alert.v1` JSON、必填字段、通道和轨迹生命周期检查，校验脚本返回 0。ch0–ch3 的 `track_new` 分别为 46/113/225/3，`track_active` 为 1,158/609/720/750，`track_lost` 为 41/110/222/0。长测 `mqtt_drops=0`、`mqtt_reconnects=0`。 [JSON 原始记录](../../outputs/edgevision-m4-part-b/4/soak/mqtt-json.log) · [JSON 校验结果](../../outputs/edgevision-m4-part-b/4/soak/mqtt-validation.json) · [Gateway 统计](../../outputs/edgevision-m4-part-b/4/soak/edge_vision.log)
+
+Windows 对 `/ev0` 至 `/ev3` 的 RTSP/TCP 探测和 PNG 抓帧均返回 0。四路为 H.264 1920×1080，`has_b_frames=0`。抓图可见各路 `CH<id>` 与带 `#<track_id>` 的绿色跟踪框，目视未见 stride 错位或色度异常。`/ev0` 的 180 s RTSP/TCP 持续拉流返回 0。 [抓帧与探测索引](../../outputs/edgevision-m4-part-b/pc/visual-verification.md) · [持续拉流日志](../../outputs/edgevision-m4-part-b/pc/soak-ev0-sustained.log)
 
 ---
 

@@ -1,4 +1,6 @@
 logLevel: info
+# Absorb short RTSP/TCP reader stalls without dropping H.264 RTP fragments.
+writeQueueSize: 2048
 rtsp: yes
 rtspAddress: :8554
 rtspTransports: [tcp]

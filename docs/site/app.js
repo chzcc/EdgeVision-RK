@@ -25,27 +25,27 @@ const milestones = [
   },
   {
     id: 'M3',
-    status: 'wip',
-    badge: '✅ Part A 验收 · Part B 进行中',
-    title: '3核 NPU 异步池（120.2 FPS）+ 1N 推流与 MPP 闭环',
-    desc: 'Part A 已验收：rknn_dup_context + NpuPool + ReorderBuffer 达 120.2 FPS（3.92× DVFS 超线性加速），2×2 正交实验切 system-uncached-dma32 实现 50/50 零故障；Part B 推进 1N RTSP 推流 + 4 号机 MPP 编解码。',
-    skills: 'rknn_dup_context · NpuPool · ReorderBuffer · uncached-dma32 · MPP/RTSP'
+    status: 'done',
+    badge: '✅ 已验收（A · H1 · B · C）',
+    title: '3核 NPU 异步池 + 1N 推流 + 4 号机 MPP 端到端闭环',
+    desc: '全阶段闭环验收：Part A/H1 三核 120.245 FPS（50/50 零故障）；Part B 1N MPP DMA-BUF 硬编降 CPU 89.7%；Part C 双板 31.5 分钟长测 14.978 FPS（28,313 帧全画框 · 整板 CPU 6.867% · 三核 NPU ~9.7% · 板内 P50/P99 113.5/182.5 ms），4 号机 Release/ASan/TSan 7/7 全通过。',
+    skills: 'rknn_dup_context · uncached-dma32 · MPP 硬解/硬编 · NV12 原地 OSD · RTSP/TCP'
   },
   {
     id: 'M4',
-    status: 'todo',
-    badge: '待启动',
-    title: '多路边缘分析网关与告警',
-    desc: '1N 同时推 1 路真机流 + 2~3 路模拟流，鲁班猫 4 多路并发推理 + ByteTrack 多目标跟踪 + MQTT 结构化上报。',
-    skills: '多路并发架构 · DMABUF 零拷贝 · ByteTrack · MQTT'
+    status: 'done',
+    badge: '✅ 已验收（Part A · B）',
+    title: '多路边缘分析网关与 MQTT 告警闭环',
+    desc: '1N 一真三录（/cam + /sim1..3 ~60 FPS）直连 4 号机四路硬解 + 共享 3 核 INT8 池 + 逐路 ByteTrack + 原地 OSD + 独立 MediaMTX + POSIX MQTT 3.1.1：21 分钟长测 75,623 帧（59.9547 FPS），3,997 条告警 100% 校验，双板 6 轮 CTest 10/10 全绿。',
+    skills: 'ChannelInference 准入 · C++17 ByteTrack · WakePipe + poll · POSIX MQTT 3.1.1 · 故障隔离'
   },
   {
     id: 'M5',
     status: 'todo',
-    badge: '待启动',
-    title: '系统调优、压测与驱动闭环',
-    desc: 'perf 热点剖析、A76 绑核与 SCHED_FIFO、12h 稳定性拷机、精读 imx415.c 内核驱动源码沉淀笔记。',
-    skills: 'perf / GDB · 实时调度 · 长时压测 · V4L2 驱动框架'
+    badge: '下一阶段',
+    title: '系统调优、12h 拷机与驱动闭环',
+    desc: '同板锁频 vs 默认 devfreq 复验（验证 NPU 26→18 ms 假设 [?]）、perf 剖析解码/IDR 尾延迟、A76 大核绑核、100+ IMX415 实拍校准图、12h 压测与 imx415.c 驱动精读。',
+    skills: 'devfreq 锁频对照 · perf / A76 绑核 · SCHED_FIFO · 12h 压测 · imx415.c'
   }
 ];
 
@@ -379,76 +379,182 @@ if (context != 0) rknn_destroy(context);`
 }`
   },
   {
+    layer: 'stream',
+    status: 'done',
+    badge: 'M3 Part B ✅ 已验收',
+    target: 'ev_ipc + ev_encoder',
+    title: '1N 前端 MPP 硬编与 RTSP/TCP 推流端（CPU 降 89.7%）',
+    files: 'src/codec/{mpp_encoder.{hpp,cpp},h264_packet.hpp} · src/stream/rtsp_publisher.{hpp,cpp} · src/ipc/ipc_main.cpp',
+    desc: 'V4l2Camera 导出 DMA-BUF 经 mpp_buffer_import 零拷贝导入 MPP 硬编（GOP=15、has_b_frames=0、每 IDR 附带 SPS/PPS），RtspPublisher 推送至 MediaMTX /cam 并支持断流退避重连与 closelog() FD 清零。',
+    functions: [
+      {
+        sig: 'MppEncoder::encode(const FrameBuffer& frame, std::vector<H264Packet>& out)',
+        note: '支持 DMA-BUF 导入与虚址回退；MPP_ENC_GET_HDR_SYNC 取参数集写 extradata，1N 900 帧实测 CPU 14.80%（较 x264 144.22% 降 89.7%）'
+      },
+      {
+        sig: 'RtspPublisher::publish() / reconnect_on_idr()',
+        note: '写失败时释放会话并退避重连，严格等待带 SPS/PPS 的 IDR 关键帧恢复发送（实测约 3s 恢复 15.00 FPS）'
+      },
+      {
+        sig: 'ipc_main.cpp: 析构流水线 → closelog()',
+        note: '解决 MPP 日志初始化遗留 /dev/log socket 导致的 ipc_fds 8→9 假象，复验 FD 8→8 零泄漏'
+      }
+    ],
+    snippetTitle: '查看关键代码：等待带 SPS/PPS 的 IDR 与参数集规范化（rtsp_publisher.cpp / mpp_encoder.cpp）',
+    snippet: `// MppEncoder 配置每 IDR 自动输出 SPS/PPS，关闭 B 帧减少随机接入与重排延迟
+cfg_set_s32(cfg, "rc:gop", 15);
+cfg_set_s32(cfg, "h264:profile", 66); // Constrained Baseline (has_b_frames = 0)
+mpi->control(ctx, MPP_ENC_SET_HEADER_MODE, &header_mode_each_idr);
+// RtspPublisher 断流重连后先等首个 IDR，再重新 ANNOUNCE/SETUP/RECORD 推流`
+  },
+  {
+    layer: 'stream',
+    status: 'done',
+    badge: 'M3 Part C ✅ 已验收',
+    target: 'edge_vision + ev_osd',
+    title: '4 号机硬件解码、RGA3 副本保护与原地 NV12 OSD 闭环',
+    files: 'src/stream/rtsp_source.* · src/codec/mpp_decoder.* · src/output/osd_drawer.* · src/pipeline/{stream_main.cpp,stream_metrics.hpp}',
+    desc: 'RtspSource 等参数集与 IDR → MppDecoder 外部 DRM 池（1920×1088 存储对齐 + 析构前 api->reset 刷 DPB）→ NpuPool 三核推理 → RGA3 复制隔离 P 帧参考面 → DMA_BUF_IOCTL_SYNC 原地画 NV12 框 → MppEncoder 重编码发布。',
+    functions: [
+      {
+        sig: 'MppDecoder::~Impl(): if (initialized) api->reset(ctx); mpp_destroy(ctx);',
+        note: '先在解码线程仍存活时刷新 H.264 DPB，再销毁上下文；FrameLease 同时保活解码器与外部 24 块 DRM 缓冲组'
+      },
+      {
+        sig: 'RgaProcessor::copy_nv12() → OsdDrawer::draw(const FrameBuffer&, ...)',
+        note: '零 OpenCV/FreeType 依赖：保护 DPB 后按 hor_stride × ver_stride 定位 UV、5×7 点阵白字直写 Y 平面（0.5 ms P50）'
+      },
+      {
+        sig: 'StreamMetrics (0.5 ms 分桶直方图 + 450 ms 过期丢弃)',
+        note: '31.5 分钟连续发布 28,313 帧全画框（0 推理/保序丢帧），板内端到端 P50 113.5 ms / P99 182.5 ms'
+      }
+    ],
+    snippetTitle: '查看关键代码：RGA3 隔离 DPB + 原地 NV12 OSD 同步与绘制（stream_main.cpp / osd_drawer.cpp）',
+    snippet: `// 1. 有框时先 RGA3 复制到独立 uncached DMA-BUF 避开 P 帧 DPB 参考面（无框直用原帧）
+if (annotated) {
+    encoder_frame = surface.prepare(*frame);
+    if (!encoder_frame || !rga.copy_nv12(*frame, *encoder_frame)) throw std::runtime_error("OSD copy failed");
+    osd.draw(*encoder_frame, result.detections); // 内部按 stride 定位 UV 并用 DMA_BUF_IOCTL_SYNC 同步
+}
+encoder->encode(*encoder_frame, packet);
+frame.reset();`
+  },
+  {
+    layer: 'inference',
+    status: 'done',
+    badge: 'M4 ✅ 多路跟踪与准入',
+    target: 'ev_tracking + ChannelInference',
+    title: '纯 C++17 ByteTrack 多目标跟踪与逐路背压路由',
+    files: 'src/tracking/byte_tracker.{hpp,cpp} · src/pipeline/gateway_inference.hpp',
+    desc: '零 OpenCV/Eigen 依赖的 8 维常速 Kalman + 精确匈牙利算法 + 高低分二阶段关联，配合 ChannelInference 按路限 4 帧在途、满额仅舍弃本路新帧且不制造缺口。',
+    functions: [
+      {
+        sig: 'ByteTracker::update(const std::vector<Detection>&)',
+        note: '前两帧观测初始化速度及方差 (Var=2R, Cov=R) 修复早交叉串号；高分先匹配、低分续轨、同类门控'
+      },
+      {
+        sig: 'ChannelInference::submit(pool, frame) / InferenceChannels::route()',
+        note: 'atomic *in_flight_ >= 4 非阻塞背压丢帧（不分配推理 ID），按 channel_id 路由回各自 ReorderBuffer'
+      },
+      {
+        sig: 'Tracker & Gateway CTest (test_tracker · test_gateway)',
+        note: '覆盖 crossing(34)/(104) 逐帧 ID 断言、ch2 饱和/ch9 有序/ch15 空源与迟到租约归零'
+      }
+    ],
+    snippetTitle: '查看关键代码：逐路 4 帧在途配额与 Lease RAII（gateway_inference.hpp L20–L58）',
+    snippet: `bool ChannelInference::submit(NpuPool& pool, std::shared_ptr<const FrameBuffer> frame) {
+    if (!frame) return false;
+    if (*in_flight_ >= capacity) { ++backpressure_drops_; return true; } // 满 4 帧只丢本路新帧
+    auto lease = std::make_shared<Lease>(std::move(frame), in_flight_); // 构造 ++*slots，析构 --*slots
+    lease->view.frame_id = next_;
+    lease->view.channel_id = id_;
+    if (!pool.submit(std::shared_ptr<const FrameBuffer>(lease, &lease->view))) return false;
+    ++next_; // 只有准入帧才消耗序号，拒收绝不制造保序缺口
+    return true;
+}`
+  },
+  {
+    layer: 'stream',
+    status: 'done',
+    badge: 'M4 ✅ 异步 MQTT 3.1.1',
+    target: 'ev_mqtt',
+    title: '纯 POSIX TCP MQTT 3.1.1 客户端与冷却去重异步上报器',
+    files: 'src/output/mqtt_client.{hpp,cpp} · src/output/mqtt_reporter.{hpp,cpp}',
+    desc: '不引入 libmosquitto 强耦合：自研 MQTT 3.1.1 clean session / QoS 0 / 心跳 / 指数退避重连客户端，与视频消费线程以有界 DropOldest(256) 队列 + WakePipe/poll 解耦。',
+    functions: [
+      {
+        sig: 'MqttReporter::report(ch, frame_id, ts_us, active, removed)',
+        note: '热路径仅短锁拷贝轨迹摘要，按 (channel_id, track_id) 触发 track_new / 5,000ms track_active / track_lost'
+      },
+      {
+        sig: 'WakePipe + ::poll() (替换 std::condition_variable::wait_until)',
+        note: '绕开 4 号机 GCC 10.2 旧 libtsan wait_until 误报；停机立醒、退避不被误打断，6 轮 MQTT 单测 FD 恒 5→5'
+      },
+      {
+        sig: 'Broker 故障隔离实测（停机 18.229s）',
+        note: '四路视频保持 14.96–15.02 FPS 不断流，重启自动重连续发 134 条；21 分钟长测 3,997/3,997 JSON 校验通过'
+      }
+    ],
+    snippetTitle: '查看关键代码：异步上报事件Schema与非阻塞提交接口（mqtt_reporter.hpp & mqtt-json.log）',
+    snippet: `// 消费线程只短临界区入队（默认 capacity=256 DropOldest，不阻塞编码/推流）
+mqtt.report(channel.id, frame_id, timestamp_us, tracks, tracker.removed());
+// 输出至 edgevision/alerts（ev.alert.v1，21 分钟 3,997/3,997 合法）：
+// {"schema":"ev.alert.v1","event":"track_new","channel_id":3,"frame_id":1,"track_id":1,"class_name":"person","score":0.9087}`
+  },
+  {
     layer: 'tooling',
     status: 'done',
-    badge: 'M1–M3 ✅ 质量防线',
-    target: 'scripts + CTest',
-    title: '模型离线转换管线与 5 套自动化单元测试（ASan/TSan）',
-    files: 'scripts/export_yolov8_rknn.py · tests/test_{common,queue,postprocess,reorder,npu_pool}.cpp',
-    desc: '离线端保证 ONNX 形状、校准集去重与产物 SHA-256 可追溯；测试端在主机无板卡环境下覆盖并发队列、量化边界、三核保序与跳帧。',
+    badge: 'M1–M4 ✅ 10 套全绿',
+    target: 'scripts + 10 CTest',
+    title: '离线转换/模拟流脚本与双板 6 轮 10/10 自动化单测体系',
+    files: 'scripts/{export_yolov8_rknn.py,m4_1n_sim_streams.sh,m4_*_mediamtx.yml} · tests/test_*.cpp',
+    desc: '新增 ByteTrack（test_tracker）、网关路由准入（test_gateway）与 POSIX MQTT Mock（test_mqtt），双板 Release / ASan / TSan 全部 10/10 通过、零警告、零泄漏。',
     functions: [
       {
         sig: 'validate_onnx() → prepare_calibration() → convert()',
-        note: '强校验 640×640 与 6/9 分头输出、校准图按 SHA-256 去重并复用 114 灰边、原子落盘 FP16/INT8 + yolov8n_manifest.json'
+        note: '强校验 640×640 与 6/9 分头输出、校准图按 SHA-256 去重并复用 114 灰边、原子落盘 FP16/INT8 + manifest'
       },
       {
-        sig: 'test_common + test_queue (CTest)',
-        note: '验证 Logger/ScopedTimer/FrameBuffer 回调与 BoundedQueue DropOldest/Block/stop 并发边界'
+        sig: 'm4_1n_sim_streams.sh + m4_{1n,4}_mediamtx.yml',
+        note: '顺序预录 3 段 1080p15 GOP=15 实景码流并用 -stream_loop -1 -re -c:v copy 发布 /sim1..3；独立停 sim2 注入'
       },
       {
-        sig: 'test_postprocess + test_reorder + test_npu_pool (CTest)',
-        note: '覆盖 INT8 整数阈值边界与同分排序、滑动窗口乱序/跳帧、3 核异步提交异常兜底与全量排空'
+        sig: '10 CTest 矩阵：Release / ASan(-fno-pie) / Full TSan 双板 6 轮 10/10',
+        note: '消除 M3 N1 编译警告并绕开 GCC 10.2 TSan wait_until 误报；4 号机单/四路 CLI 无帧回环退场 FD 均 3→3'
       }
     ],
-    snippetTitle: '查看关键代码：离线模型指纹与原子替换发布（export_yolov8_rknn.py L133–L149）',
-    snippet: `with tempfile.TemporaryDirectory(prefix="ev-m2-", dir=args.out_dir.resolve()) as temp_dir:
-    staging = Path(temp_dir)
-    dataset, image_hashes = prepare_calibration(args.calibration_list, staging)
-    convert(args.onnx.resolve(), staging / names[0], None)      # FP16 基线对照
-    convert(args.onnx.resolve(), staging / names[1], dataset)   # INT8 PTQ 校准模型
-    manifest = {"onnx_sha256": sha256(args.onnx), "calibration_count": len(image_hashes),
-                "model_sha256": {n: sha256(staging / n) for n in names}}
-    for name in (*names, "yolov8n_manifest.json"):
-        (staging / name).replace(args.out_dir / name)           # 全部成功后原子替换正式产物`
+    snippetTitle: '查看关键代码：离线模型指纹与 1N 零重编模拟流脚本（m4_1n_sim_streams.sh / export_yolov8_rknn.py）',
+    snippet: `# 1N 使用既有的 /cam 预录片段零重编循环推流，保持 GOP=15 & has_b_frames=0，仅消耗读取与 TCP 发包：
+ffmpeg -stream_loop -1 -re -i clip_k.h264 -c:v copy -f rtsp -rtsp_transport tcp rtsp://127.0.0.1:8554/simk
+# 4 号机与 1N 双板 6 轮构建门禁：-Wall -Wextra -Werror 0 警告，Release / ASan+LSan / TSan 全量 10/10 exit=0`
   },
   {
     layer: 'future',
     status: 'todo',
-    badge: 'M3–M5 📐 架构预留',
-    target: 'ev_output + IFrameSource',
-    title: '后续工程演进扩展位：流媒体硬件闭环 + 多路跟踪 + 主程序装配',
-    files: 'src/capture/iframe_source.hpp · src/inference/byte_track.* · src/output/* · src/main.cpp',
-    desc: '遵循 docs/ARCHITECTURE.md 预留的清晰接缝：新功能全部沿既有 FrameBuffer 与 BoundedQueue 契约接入，不改写 M1/M2 已验收内核。',
+    badge: 'M5 📐 下一阶段',
+    target: 'M5 System Tuning',
+    title: '下一阶段（M5）：锁频对照、perf/A76 绑核、12h 拷机与 imx415.c 驱动闭环',
+    files: 'src/pipeline/stream_main.cpp · models/ · drivers/media/i2c/imx415.c · docs/ROADMAP.md',
+    desc: '基于 M4 已验收的多路网关深入底层性能与长期可靠性：定量验证 NPU devfreq 假设、拆解解码/编码尾延迟、补全 100+ 实拍校准图并完成 12h 无人值守压测与驱动代码审计。',
     functions: [
       {
-        sig: '[M3/M4] class IFrameSource (V4l2Camera + RtspSource 统一抽象)',
-        note: '通过 channel_id 区分本地 IMX415（0）与来自 1N 的多路 RTSP 流（1..N），上游换源下游零改动'
+        sig: '[M5-1] NPU 同板锁频 vs devfreq 对照 + cur_freq/温度采样',
+        note: '固定同输入与热状态对比单路 vs 4 路，定量回答 M4 NPU P50 从 26 ms 降至 18 ms 有多少来自避免降频（闭环 [?]）'
       },
       {
-        sig: '[M3] src/output/mpp_{decoder,encoder}.{hpp,cpp} + rtsp_server',
-        note: 'RK3588 VPU 硬件解码 RTSP H.264/H.265 → DMA-BUF 直通 NpuPool → OSD 叠加 → MPP 硬编实时 RTSP 预览'
+        sig: '[M5-2] perf 剖析解码/IDR 编码尾部 + A76 大核绑核 + FD 快照探针',
+        note: '拆解 MPP 解码 61.5–64.5 ms / 编码 P99 49.5–57 ms；用 fd-probe.c 精确归因退出快照 3→6 的额外 3 个描述符'
       },
       {
-        sig: '[M4] src/inference/byte_track + src/output/{osd_drawer,mqtt_reporter}',
-        note: '承接 ReorderBuffer 有序输出做跨帧 ID 跟踪（ByteTrack），异步通过 MQTT 上报 JSON 告警事件'
-      },
-      {
-        sig: '[M4/M5] src/main.cpp 全流水线装配 + A76 绑核/SCHED_FIFO',
-        note: '从当前信号骨架演进为完整多路引擎：加载配置、装配采集→三核池→跟踪→编码推流，支持 12h 拷机监控'
+        sig: '[M5-3] 100+ IMX415 实拍校准图试验混合量化 + 12h 拷机 + imx415.c 精读',
+        note: '补全 100+ 实拍校准提升低置信度小目标表现；完成 12h RSS/温度/丢帧长测与 V4L2 subdev/regmap 源码梳理'
       }
     ],
-    snippetTitle: '查看目标态接口规划：IFrameSource + 全链路装配骨架（docs/ARCHITECTURE.md）',
-    snippet: `// 后续扩展契约：任何新输入源只需产出带 release_cb 的 FrameBuffer，即可无缝接入 NpuPool
-class IFrameSource {
-public:
-    virtual ~IFrameSource() = default;
-    virtual bool open() = 0;
-    virtual bool start() = 0;
-    virtual std::shared_ptr<FrameBuffer> grab(int timeout_ms) = 0;
-    virtual void stop() = 0;
-};
-// main.cpp 目标装配：sources[0..N] --(BoundedQueue:DropOldest)--> NpuPool(3 cores)
-//                                 --(ReorderBuffer)--> ByteTrack --> OsdDrawer --> MppEncoder/MQTT`
+    snippetTitle: '查看 M5 重点验证骨架：M4 遗留 [?] 假设与闭环检查清单（M4_DEBUG_LESSONS.md §5.2 & §5.4）',
+    snippet: `// M5 三项定量验证目标：
+// 1. 记录 /sys/class/devfreq/*/cur_freq + thermal_zone，同负载对比默认调频 vs 固定频点下的 npu run_ms
+// 2. 运行 fd-probe.c 在 startup / after_closelog / preload_destructor 三点打表核验 3→6 句柄归属
+// 3. 固定读端 4 路持续拉流 + QoS 1/TLS 评估，并完成 12 小时端到端无泄漏长测`
   }
 ];
 
@@ -1004,6 +1110,186 @@ const interviewQuestions = [
     answer:
       '遵循“先测量再优化”5 步法：① 用分段计时+分级计数+perf record -e cycles:u -F 499 -g 与 perf annotate 精确定位指令热点（本项目先定位出 46.85% 周期死在跨通道 ldrsb/cmp，经循环重排+16位键值 NEON 压至 2.10 ms，并用 -fopt-info-vec-optimized 核验自动向量化）；② A76 大核绑核：RK3588S 的 CPU0–3 是 A55 小核、CPU4–7 是 A76 大核，通过 pthread_setaffinity_np() 将实时采集、NPU Worker 后处理与编码线程绑到 CPU4–7，避免 Linux CFS 调度器把热线程迁到 A55 小核或跨核迁移导致 L1/L2 Cache 失效、P99 延迟突刺，日志/MQTT 等非关键任务留在 A55；③ SCHED_FIFO 实时调度：给关键帧采集/推流线程配置适度实时优先级防后台守护进程抢占掉帧，同时严禁给忙等循环设 99 最高优先级以免饿死内核线程。',
     ref: 'src/inference/yolo_postprocess.cpp & docs/site/#cpuOffloadAndTuning'
+  },
+  {
+    id: 'q43',
+    category: 'v4l2',
+    tag: 'MPP 1080 vs 1088 对齐',
+    question: '为什么 4 号机 MPP 硬解输出可见高度是 1080，存储高度却是 1088？UV 平面起点怎么算，错用可见高度会偏多少字节？',
+    focus: '端侧硬解内存对齐高频题：考察对 YUV NV12 物理步长、外部 DRM 缓冲池与越界防护的精确计算能力。',
+    answer:
+      '① 硬件对齐规则：RK3588 MPP 硬解 H.264 按 16 像素宏块对齐，1080 不是 16 的倍数（1080/16=67.5），因此向上对齐到 1088（68×16），外部 DRM 池单块容量按 mpp_frame_get_buf_size 配置为 4,177,920 B（最多 24 块）；② 地址计算：NV12 必须按存储步长 hor_stride × ver_stride 定位 UV 起点 = 1920 × 1088 = 2,088,960 B（UV 占 1,044,480 B，像素平面最低 3,133,440 B）；③ 错用后果：若误按可见 1920×1080 算 UV 起点，地址会提前 1920 × (1088 - 1080) = 15,360 B，直接导致底部 8 行出现绿条与色度错位。本项目 RGA 用可见矩形+实际 stride，OSD 按存储 stride 寻址并用 test_osd（故意用 hor_stride=2048, ver_stride=1088 并拒绝截短 UV）单测锁定边界。',
+    ref: 'src/codec/mpp_decoder.cpp & src/output/osd_drawer.cpp & tests/test_osd.cpp'
+  },
+  {
+    id: 'q44',
+    category: 'v4l2',
+    tag: 'DPB 参考面 / 原地 NV12 OSD',
+    question: '为什么不能直接在 MPP 硬解出来的 NV12 帧上画框？你们如何在保护参考面的前提下实现“零 NV12→BGR 转换”画框？',
+    focus: '考察 H.264 帧间预测（DPB）生命周期理解与硬件 2D 链路零冗余设计能力。',
+    answer:
+      '① 不能直写原因：H.264 后续 P 帧会继续引用 DPB（Decoded Picture Buffer）里的已解码参考表面做运动补偿预测；如果 CPU 直接把检测框像素覆盖到解码帧上，后续 P 帧会把框的像素一起当作参考纹理带偏甚至产生花屏拖影；② 本项目隔离+原地画框方案：有框帧先通过同步 RGA3（P50 2.0 ms / P99 2.5 ms）把 NV12 复制到独立的 uncached DMA-BUF 副本，再在副本上用 DMA_BUF_IOCTL_SYNC (START/END) 包住 CPU 直接写 Y/UV 平面画框与字符（P50 0.5 ms / P99 1.0 ms），随后直接将副本 fd 导入 MPP 编码器。全程无需任何 NV12↔BGR 色彩空间转换，31.5 分钟长测 28,313 帧全画框无花屏无错行。',
+    ref: 'src/pipeline/stream_main.cpp & src/preprocess/rga_processor.cpp & src/output/osd_drawer.cpp'
+  },
+  {
+    id: 'q45',
+    category: 'cpp',
+    tag: 'MPP 1.5.0 析构 / DPB 刷新',
+    question: 'MPP 1.5.0 解码器析构前为什么要先调 api->reset(context) 再调 mpp_destroy？FrameLease 如何保障最后一个帧不悬空？',
+    focus: '考察第三方 C SDK 线程/析构时序把控与多资源 RAII 联合保活能力（含严谨证据边界）。',
+    answer:
+      '① 先 reset 再 destroy：板端为 librockchip-mpp1 1.5.0-1，Part C 独立评审指出 H.264 DPB 清理若直接进 mpp_destroy，可能在销毁阶段向已停止的解码线程发通知；修订后对已初始化上下文先调 api->reset(context)，让 DPB 在解码线程仍可用时安全刷新，再调 mpp_destroy；② FrameLease 双重保活：FrameLease 同时持有解码器实例和外部 DRM 缓冲组共享指针，保证末帧退出或覆盖时缓冲组与解码上下文均仍有效；③ 诚实边界：最终 4 号机 Release SIGINT 0.268s、ASan SIGTERM 5.282s、31.5m 长测 SIGTERM 0.468s 均零报错退出且无 /proc 残留，但缺少修订前带该 DPB 崩溃栈的对照组，复述时需如实区分“代码时序与评审依据”和“实测退出表现”。',
+    ref: 'src/codec/mpp_decoder.cpp & docs/M3_DEBUG_LESSONS.md (§5.2)'
+  },
+  {
+    id: 'q46',
+    category: 'v4l2',
+    tag: 'GOP=15 / B 帧 / 等 IDR 重连',
+    question: '你们 1N 推流为什么关掉 B 帧（has_b_frames=0）并设 GOP=15？RTSP 重连成功后，为什么推流端和拉流端还要等待带 SPS/PPS 的 IDR 帧？',
+    focus: '考察视频编解码低延迟取舍与流媒体断线重连协议栈健壮性。',
+    answer:
+      '① 关 B 帧 + 短 GOP 取舍：B 帧需要双向参考未来帧并引入解码显示重排缓冲，会直接抬高实时流端到端延迟；设为 Constrained Baseline (has_b_frames=0) 消除重排等待；GOP=15 对应 15 FPS 即每 1 秒出一个随机接入点，换取重连/新读端 1 秒内秒开画面（代价是更频繁的 I 帧码率开销）；② 重连必须等带 SPS/PPS 的 IDR：RTSP ANNOUNCE/SETUP/RECORD 建连成功只证明 TCP 传输层通了，若直接发 P 帧，新连接的解码器既没有 SPS/PPS（宽高/profile 参数）也缺少参考帧。因此 1N MppEncoder 设 MPP_ENC_HEADER_MODE_EACH_IDR 保证每个 IDR 前必带 SPS/PPS，推流重连（实测约 3s 恢复 15.00 FPS）和 4 号机 RtspSource 均规范化 Annex-B 并等待首帧含参数集的 IDR 才重置解码器。',
+    ref: 'src/codec/mpp_encoder.cpp & src/stream/rtsp_publisher.cpp & src/stream/rtsp_source.cpp'
+  },
+  {
+    id: 'q47',
+    category: 'debug',
+    tag: '软硬编公平对照（降 CPU 89.7%）',
+    question: '在 1N 上软件 libx264 和硬件 MPP 编码都能跑出 ~15 FPS（受限于 IMX415 帧率），你怎么设计公平对照来证明 MPP 大幅降本？',
+    focus: '考察基准测试（Benchmark）边界对齐思维：帧率被上游限速时，如何对齐输入源、辅助进程成本与计时口径。',
+    answer:
+      '① 锁定同源同参数：同用 1N IMX415 1920×1080 NV12 采 900 帧、目标 15 FPS / 5 Mbps CBR、GOP=15、bf=0，推同一 TCP MediaMTX；② 对齐采集供帧成本：因 FFmpeg CLI 无法直接打开该 rkisp multiplanar 节点，软件组复用 V4l2Camera 经管道喂给 libx264 ultrafast zerolatency，统计 CPU 时必须把 FFmpeg (135.021%) 与供帧进程 (9.199%) 合并计为 144.219%；③ 对比结果：MPP DMA-BUF 硬编（mpp_buffer_import 零拷贝）仅占 14.804% CPU（编码均耗 20.332 ms vs x264 34.012 ms），在同频 15 FPS 下进程 CPU 直降约 89.7%，彻底把 RK3566 四核解放出来。',
+    ref: 'src/ipc/ipc_main.cpp & docs/BENCHMARK_TEMPLATE.md (§4.1)'
+  },
+  {
+    id: 'q48',
+    category: 'debug',
+    tag: '退出前 FD 3→6 / closelog',
+    question: '1N 退出前曾报 FD 8→9，4 号机退出前也打印 stream_fds before=3 after=6，怎么判断是真泄漏还是第三方库静态生命周期？',
+    focus: 'Linux 系统级排障必杀题：考察 strace 系统调用跟踪、objdump 反汇编库符号与运行期资源曲线实证方法。',
+    answer:
+      '不盲目强关句柄，先追内核 open/close 归属：① 1N（Part B）：strace 对照发现多出的 FD 是 MPP 初始化 syslog 产生的 /dev/log socket，在应用统计后才随进程关闭，流水线析构后显式调 closelog() 即复验回 8→8；② 4 号机（Part C）：strace 对齐 /proc/self/fd 时点，证实 /dev/dma_heap/system-uncached 与 /dev/dri/card1 均在应用析构打印之后由库静态析构成功 close；再对板端 librga.so.2.1.0 执行 objdump -d --disassemble=c_RkRgaDeInit 实证其仅有一条 ret 指令，不主动关 /dev/rga 而由进程退出时内核回收；③ 运行期曲线兜底：31.5 分钟长测从第 60s 起 1N FD 恒为 22、4 号机 FD 恒为 80（RSS 零增长），退出后进程回收零残留，确证零泄漏。',
+    ref: 'src/ipc/ipc_main.cpp & docs/M3_DEBUG_LESSONS.md (§4.4, §5.4)'
+  },
+  {
+    id: 'q49',
+    category: 'debug',
+    tag: 'Wi-Fi RTSP 慢读按会话归因',
+    question: 'RTSP 走的是可靠 TCP，为什么 Windows 长测早期还是看到损坏宏块与 reader is too slow？怎么证明最终录制链路完全健康？',
+    focus: '考察服务端/客户端/无线链路排障隔离能力：区分“TCP 传输不丢包”与“应用发送队列溢出丢包”，以及收/解拆分验证。',
+    answer:
+      '① 为什么 TCP 也会丢帧：TCP 保序重传不代表应用不丢；当 Wi-Fi（实测 4 号机开 power_save 时 ping 8 次超时 3 次、抖动 431–3,031 ms）出现长达秒级卡顿时，MediaMTX 出包队列（默认 writeQueueSize=512）在发送前就会溢出并主动丢弃老包（reader is too slow），导致客户端收到残缺 P 帧宏块；② 排查与隔离：调大 writeQueueSize=2048、长测期临时关闭 4 号机 wlan0 power_save（测完恢复 on）、Windows 端拆分“RTSP/TCP 原码流录制到 NUT（-c:v copy）”与“离线 -xerror 全帧解码”；③ 按会话 ID 审计：最终 30:05 录制（27,066 帧，drop_frames=0，-xerror 解码 exit=0，PTS 严增最大间隔 137.444 ms），MediaMTX 仅有的 3 条告警按会话 ID 核对全属于录制前 ffprobe 探测会话（82c5e27e），录制会话（0f6b3c89）0 告警。同时严谨标注：队列、关节能与时变 Wi-Fi 共同作用，单因素贡献需逐项控制复跑。',
+    ref: 'scripts/m3c_mediamtx.yml & docs/M3_DEBUG_LESSONS.md (§5.5)'
+  },
+  {
+    id: 'q50',
+    category: 'debug',
+    tag: '板内延迟口径 & Sanitizer 边界',
+    question: '4 号机长测的 113.5 / 182.5 ms 延迟到底包含哪些阶段？为什么说 CTest exit=0 或单次 TSan 通过也要核对覆盖边界？',
+    focus: '考察大厂极其看重的“口径严谨度”：不夸大延迟范围、不把编译器跳过或空测试当成全覆盖。',
+    answer:
+      '① 延迟口径与排障方向：113.5 ms (P50) / 182.5 ms (P99) 是鲁班猫 4 板内单调时钟从 av_read_frame 返回访问单元到输出 av_write_frame 成功的端到端耗时（28,313 帧、0.5 ms 分桶；第 2 分钟 vs 末分钟窗口均值 82.33→90.50 ms 无积压），因跨板 SEI 采集时间戳未启用，它不含 1N 采集编流与 Windows 播放渲染；分段看解码 66.5/129.0 ms（含收包等帧）和编码 10.5/64.0 ms 是 M5 优先剖析对象；② 测试门禁边界：4 号机 CTest 3.18.4 在源码根目录跑 --test-dir 会静默报 No tests were found 仍退出 0，必须进构建目录先 ctest -N 确认跑满 7/7；1N 在 GCC 12.2 下 osd_drawer.cpp:174 的 atomic_thread_fence 触发 -Werror=tsan 编译报错（属编译器诊断而非运行时竞争），故 1N 验收并发集 3/3、4 号机 GCC 10.2.1 跑通全量 TSan 7/7。',
+    ref: 'src/pipeline/stream_metrics.hpp & docs/M3_DEBUG_LESSONS.md (§2.1–2.2, §5.6)'
+  },
+  {
+    id: 'q51',
+    category: 'cpp',
+    tag: 'ReorderBuffer 延迟上界与实测',
+    question: '三核乱序重排可能引入的最大延迟是多少？你们在板端有没有实际验证过？',
+    focus: '考察并发系统尾延迟定量分析能力，以及严谨区分“端到端实测包含重排”与“纯重排独立打点缺口”的工程诚实度。',
+    answer:
+      '① 三层封顶上界：常态下三核并行 NPU 耗时 P50 26.0 / P99 31.5 / max 51.2 ms，核间快慢差引起的纯重排等待通常仅数毫秒、极端约 25–50 ms；最坏窗口滞留受 window_ 限制（Part C 为 NpuPool(4,4) window_=4，M4 演进收紧至 capacity=4, window_=3），15 FPS 下最多攒 3~4 帧（~200–267 ms）即触发 newest - next_ >= window_ 跳号；编码前另有 max_lag_ms = 450.0 硬上限，超时直接 stale_drops 丢弃防雪崩；② 实际验证与边界：31.5 分钟长测 28,313 帧 reorder_skips_total=0，含重排在内的板内总延迟 P50 113.5 / P99 182.5 / max 247.025 ms，1,884 个逐秒窗口 reorder_queue 均值仅 0.031（仅第 3 秒启动建连峰值 7、第 4 秒清零）；另加 120.245 FPS 50/50 零跳过与 TSan 7/7 600 帧并发单测。同时如实界定边界：现有 10 段直方图未对 push()→pop() 纯重排等待单独打点，也未在板端人为对单核注入 +100 ms 延迟测试。',
+    ref: 'src/inference/reorder_buffer.cpp & src/pipeline/stream_main.cpp (L46, L358) & outputs/edgevision-m3-part-c/soak-summary.log'
+  },
+  {
+    id: 'q52',
+    category: 'v4l2',
+    tag: 'Linux IPC 选型与项目映射',
+    question: 'Linux 教材里的管道、消息队列、信号量、共享内存，你们核心视频链路为什么几乎没直接调 pipe/mq_open/shm_open/sem_t，反而选了“单进程多线程 + DMA-BUF mmap + 独立 MediaMTX”？',
+    focus: '考察能否把 Linux 系统编程八股文（进程/线程/IPC）真正结合 1080p 零拷贝与故障隔离诉求讲清选型理由。',
+    answer:
+      '① 进程边界按“隔离 vs 搬运”划线：1N 与 4 号机拆出 MediaMTX 独立进程负责 RTSP 协议栈与多客户端慢读隔离，重启分析不掉监听；而分析链自身（解码→预处理→3核NPU→OSD→编码）全合入单进程多线程（ev_ipc 与 edge_vision），天然共享虚拟地址与 dma_fd，避开跨进程 shm_open + SCM_RIGHTS 传 fd 与状态探活开销；② 为什么不用 pipe / mq_open：两者都要经过内核缓冲区多次数据拷贝且不适合 4.18 MB NV12 帧，本机跨进程分发改用 TCP 回环 Socket（仅验证脚本 m0_camera_preview.py 用过 pipe），同进程改用 zero-copy 的 BoundedQueue 与 ReorderBuffer 传轻量句柄；③ 为什么说是“变体共享内存”：驱动导出的 dma_fd 通过 mmap(..., MAP_SHARED, fd, 0) + DMA_BUF_IOCTL_SYNC 与 V4L2/MPP/RGA/NPU 共享同一块物理内存页，比普通 shm_open 更贴近嵌入式零拷贝本质。',
+    ref: 'src/pipeline/stream_main.cpp (L218) & src/capture/v4l2_camera.cpp (L243-255) & src/common/bounded_queue.hpp'
+  },
+  {
+    id: 'q53',
+    category: 'v4l2',
+    tag: 'SIGPIPE / std::mutex / sem_t',
+    question: 'ev_ipc 和 edge_vision 启动时为什么要调 signal(SIGPIPE, SIG_IGN)？另外代码里的 std::mutex、atomic 与 POSIX pthread_mutex_t、sem_t 有什么联系和取舍？',
+    focus: '考察 Linux 信号实战盲区（SIGPIPE 杀进程）以及 C++17 并发库在 Linux NPTL 下的底层本质。',
+    answer:
+      '① SIGPIPE 保命机制：当通过 RTSP/TCP 推流时若对端 MediaMTX 或客户端意外断开，继续往该 socket 写数据时内核默认发送 SIGPIPE 直接终止整个进程；启动时配合 pthread_sigmask(SIGINT/SIGTERM) + sigtimedwait 的同时设置 signal(SIGPIPE, SIG_IGN)，就能让 write 返回 -1 (EPIPE)，交由推流逻辑报错重连而非进程猝死；② std::mutex 与 POSIX 互斥锁：在 Linux GCC (libstdc++) 下，std::mutex 与 std::condition_variable 底层直接封装 pthread_mutex_t（futex）和 pthread_cond_t，且与 std::thread (NPTL pthread) 无缝配合 pthread_sigmask；③ 为什么用 atomic + cond_var 替代 sem_t：如 gateway_inference.hpp 用 atomic<size_t> *in_flight_ < 4 配合 Lease RAII 析构 --*slots 实现无阻塞槽位准入（计数信号量思想），队列用 mutex_ + not_full_/not_empty_ 条件变量取代 sem_init/sem_wait，因为 stop() 时条件变量配合谓词 notify_all() 可干净安全地唤醒全部等待线程不卡死。',
+    ref: 'src/ipc/ipc_main.cpp (L252-263) & src/pipeline/stream_main.cpp (L538-570) & src/pipeline/gateway_inference.hpp (L22-69)'
+  },
+  {
+    id: 'q54',
+    category: 'ai',
+    tag: '缓存一致性深挖 & 预热失败',
+    question: '追问到底：H1 为什么“缩小灰边条带 + 加内存屏障”在旧 rknn_create_mem 上还是错 40/120，而换成 system-uncached-dma32 + rknn_create_mem_from_fd 就能彻底实现缓存一致？',
+    focus: '考察底层硬件缓存一致性本质：区分“内存指令屏障”与“D-Cache 刷脏”，以及 uncached DMA heap 如何从页表根除撕裂。',
+    answer:
+      '① 预热失败的本质与危害：infer_demo 在正式计时前会连跑 15 帧同一静态图做预热并要求每帧框完全一致；10 次独立启动有 3 次在帧 ID 1/2 报错（hash[0] 在 3 核上算成 3 个错误 RGB 哈希而非 11651724640896009664）。真实 RTSP 流没有参考图比对，35.8% 的污染率会静默变成漏检、误报和框抖动；② 为什么加屏障还错 40/120：atomic_thread_fence(seq_cst) 只保证 CPU 访存指令顺序，不会把 L1/L2 D-Cache 里的 64B 脏缓存行推回 DDR 或作废；只要页还是 Cacheable GEM，CPU 写灰边或初始化残留的脏行就可能延后驱逐覆盖 RGA3 DMA 直写 DDR 的图像；③ 为什么 uncached-dma32 根治：通过 /dev/dma_heap/system-uncached-dma32 分配并以 mmap(MAP_SHARED) 映射后，CPU 页表走非缓存/写合并属性，完全旁路 L1/L2 D-Cache、不产生任何 Dirty 行；再配合 DMA_BUF_SYNC_START/END + fence 收口后交给 RGA3 IM_SYNC 和 rknn_create_mem_from_fd，CPU/RGA3/NPU 看到同一份物理 DDR，实现 0/120 污染与 50/50 零故障（同时严谨标注：旧脏行精确驱逐时序无硬件跟踪，属实验确证基础上的合理机制推断）。',
+    ref: 'src/inference/rknn_detector.cpp (L194-228) & src/preprocess/rga_processor.cpp (L128-168) & docs/M3_DEBUG_LESSONS.md (§3.3)'
+  },
+  {
+    id: 'q55',
+    category: 'debug',
+    tag: 'M4 模拟供流 & 新旧 CLI 兼容',
+    question: 'M4 为什么用 1N“一真三录（-stream_loop -1 -re -c:v copy）”供四路而不实时重编？怎么证明兼容 M3 单路模式？',
+    focus: '考察 DoD 1：低负载可重复施压、GOP=15/无 B 帧保留、故障隔离灵活性以及 CLI 回环验证。',
+    answer:
+      '① 为什么选一真三录：三段从 /cam 顺序录制约 12 秒实景码流（1080p15, GOP=15, has_b_frames=0），用 FFmpeg -stream_loop -1 -re -c:v copy 循环发往 /sim1..3；省去 3 路实时重编开销（M3B 1N 单路软编 CPU 达 144.2%，而 M4 四路稳定供流期间 1N 整板 CPU 仅 23.381%，ev_ipc RSS 28,636→28,900 KiB、FD 恒 22），且三路可独立启停实现确定性故障注入（同时如实说明：未经四路真实传感器物理并发对照）；② CLI 兼容验证：4 号机同时保留 M3 的 --src/--out 单路模式与 M4 的多 --channel 网关模式，双模式都在无帧 RTSP 回环下验完退出，退出码 0、FD 严格 3→3。',
+    ref: 'scripts/m4_1n_sim_streams.sh & docs/M4_DEBUG_LESSONS.md (§2.1, §3.4)'
+  },
+  {
+    id: 'q56',
+    category: 'cpp',
+    tag: 'M4 共享 3 核池 + 逐路准入隔离',
+    question: '4 路并发共享 3 核 NPU 时，为什么工人线程完成顺序不能直接给 ByteTracker？如何防止 1 路异常饿死其他 3 路？',
+    focus: '考察 DoD 1/2：跨核乱序对追踪器的破坏、channel_id 路由 + 独立 ReorderBuffer，以及 ChannelInference 每路限流与租约控制。',
+    answer:
+      '① 乱序与路由：3 个 Worker 完成快慢不一，若不按 channel_id 分流和按 frame_id 还原时间序，跟踪器会把前后帧倒置或跨通道错联，直接算错 Kalman 速度与 ID；② 每路准入 ≤4 与背压隔离：ChannelInference 为每路维护独立 in_flight 原子计数（上限 4）与 Lease RAII（租约覆盖排队、推理、保序和 OSD 消费全周期，释放才 --*slots）。某路满 4 帧只丢弃本路最新解码帧并立刻还回 DRM DMA-BUF，且不消耗推理帧号（不制造保序缺口）；③ 验证数据：合成测试故意卡死 1 路（ch2 保留 4 租约+1 背压丢弃），健康路 ch9 依然有序消费且退场租约归零；实流 21 分钟三核 NPU 负载极度均衡（30.01% / 30.34% / 30.35%），四路 reorder_skips 全为 0。',
+    ref: 'src/pipeline/gateway_inference.hpp & tests/test_gateway.cpp & docs/M4_DEBUG_LESSONS.md (§2.2)'
+  },
+  {
+    id: 'q57',
+    category: 'ai',
+    tag: 'M4 纯 C++17 ByteTrack & B1 早交叉',
+    question: '为什么不选 SORT 或 DeepSORT，而是手写纯 C++17 ByteTrack？请讲清 B1“早交叉（crossing 34）串号”怎么定位并根治的？',
+    focus: '考察 DoD 2/4：高低分两阶段关联规则、零额外 NPU/OpenCV 开销取舍、Kalman 速度初始化与精确协方差推导。',
+    answer:
+      '① 算法选型：8 维常速 Kalman 配合匈牙利 1-IoU 与同类门控，第一阶段用高分框匹配已确认（含 Lost）轨迹，第二阶段用低分框专门拯救上一帧仍可见的未匹配已确认轨迹（短遮挡不断轨、低分不新建），同时避免 DeepSORT 额外上 NPU 跑 ReID 抢算力、零 OpenCV/Eigen 依赖直接跑双板 Sanitizer；② B1 早交叉排障：初版 crossing(104) 通过但换早交叉 crossing(34) 立刻报 Crossing swapped track IDs——因为单点初始化时 vx=vy=0，前几帧刚建立观测时预测框明显滞后，两目标交叉时预测位置落在对侧导致精确匈牙利指派也能错换 ID；③ 数学修复：对相邻连续的第 1、2 帧命中，直接用 z2 初始化位置、z2−z1 初始化 vx/vy，并按独立同方差 R 写入精确协方差 Var(z2−z1)=2R、Cov(z2,z2−z1)=R（跳帧则走常规 Kalman 更新），此后 crossing(34)/(104) 在两板 6 轮测试均逐帧 ID 全过。',
+    ref: 'src/tracking/byte_tracker.cpp & tests/test_tracker.cpp & docs/M4_DEBUG_LESSONS.md (§2.4, §3.1)'
+  },
+  {
+    id: 'q58',
+    category: 'cpp',
+    tag: 'M4 跨板 TSan (B2) & WakePipe + N1',
+    question: '为什么 M4 Part A 首轮 1N (GCC 12.2) TSan 能过 wait_until，4 号机 (GCC 10.2) 却报 double lock of a mutex？又是如何顺带关闭 M3 N1 的？',
+    focus: '考察 DoD 3/4：区分编译器插桩误报/运行时兼容性与真实竞争、WakePipe + poll() 替代方案及 6 轮 10/10 双板签字口径。',
+    answer:
+      '① B2 定位：4 号机上 TSan 在 test_gateway 与 MqttReporter 报错 double lock of a mutex，但两板 Release/ASan 及 1N GCC 12.2 全通过；两条栈均落在 condition_variable::wait_until 后，归因到 4 号机较老 libtsan.so.0 对定时条件变量底层解锁拦截漏记；② 修复方案：MqttReporter 丢弃锁内 timed wait，改用自关闭非阻塞 RAII WakePipe + 锁外按单调时钟期限 ::poll()（既保证停机和入队瞬时唤醒，又不会让重连退避被误打断），客户端 socket 等待也配唤醒管道，test_gateway 改原子定时轮询；③ M3 N1 关闭与门禁成果：在 osd_drawer.cpp 用 #if !defined(__SANITIZE_THREAD__) 屏蔽会触发 GCC 12 -Werror=tsan 的 fence 诊断（保留生产 fence 与 DMA-BUF SYNC），最终 1N 与 4 号机的 Release/ASan(-fno-pie -no-pie)/TSan 六轮配置编译 CTest 全部 10/10（0 警告），六轮 MQTT 单测 FD 严格 5→5。',
+    ref: 'src/output/mqtt_reporter.cpp & src/output/osd_drawer.cpp & docs/M4_DEBUG_LESSONS.md (§3.2–§3.4)'
+  },
+  {
+    id: 'q59',
+    category: 'v4l2',
+    tag: 'M4 异步 MQTT 3.1.1 & 故障注入隔离',
+    question: '为什么选择纯 POSIX TCP MQTT 3.1.1 + DropOldest(256) 而不直接调 libmosquitto 或同步发？如何实证断一路源 / 断 Broker 的故障隔离？',
+    focus: '考察 DoD 5/6：热路径解耦、冷却去重周期、Debian 11 旧源依赖核验，以及按故障窗口对比健康通道的数据审计方法。',
+    answer:
+      '① 架构解耦：消费线程仅在极短锁内拷贝事件到 DropOldest(256) 队列（宁丢最旧告警不阻塞视频流），后台线程做 JSON 转义、按 (ch, track_id) 去重与 5,000 ms track_active 冷却、0.5s→5s 退避重连，零外部 C 库强依赖且回环 Mock 可测（同时如实说明 M4 仅实现 clean session / QoS 0，未测 QoS 1/TLS）；② 装源排障与双故障实测：针对 Debian 11 旧源 404/断连，从 Archive 取回 5 包比对 APT SHA-256（apt_match=yes）安装 mosquitto 2.0.11 并关自启；实流单停 sim2 12.024 s（ch2 14 个零窗），ch0/1/3 仍保持 14.941/15.012/15.012 FPS 且停后 ch2 自动找回 IDR 恢复（首恢复窗 15 入/7 发布）；单停 mosquitto 18.229 s（18 窗），四路视频稳跑 14.963–15.019 FPS，mqtt_connected 1→0→1、drops=0、重启后原订阅续收 134 条。',
+    ref: 'src/output/mqtt_client.cpp & src/output/mqtt_reporter.cpp & docs/M4_DEBUG_LESSONS.md (§2.5, §4.1–§4.3)'
+  },
+  {
+    id: 'q60',
+    category: 'debug',
+    tag: 'M4 60 FPS 口径 · NPU [?] · FD 与隐私边界',
+    question: 'M4 长测跑出 59.9547 FPS、NPU P50 从 26 ms 降到 18 ms，能不能直接说 NPU 因四路并发提速了 30%？运行时 FD 177 与退出快照 3→6 又怎么解释？',
+    focus: '考察 DoD 6/7 极度看重的工程诚实度：区分观察事实与 [?] 待证假设、多维指标边界以及脱敏要求。',
+    answer:
+      '① NPU 26→18 ms 的严谨边界 [?]：M3 Part C 单路 NPU run_ms P50 为 26 ms，M4 四路下为 18 ms；合理猜测是四路连续到帧减少了 devfreq 低频驻留与升降频等待，但当前 resources.csv 未采样 cur_freq 和 SoC 温度且输入并发同时改变，绝不能直接归因为“并发加速”，已列为 M5 同板固定频率 vs 默认调频的定量对照项；② 59.9547 FPS 口径（1,260s 就绪，总 75,641 入/75,623 出，ch0-3 P50 93.5–102.5 / P99 146.5–167.5 ms）：它是 4 本地发布端吞吐，PC 仅对 /ev0 验了 180s 持续拉流，3,997/3,997 MQTT 通过 schema+生命周期校验；③ FD 177 vs 3→6 [?]：177 是运行期稳态截面（全程恒定不涨、RSS 122,732→123,780 KiB、SIGTERM ~0.37s 退出 0），3→6 是 main 进入前与 closelog() 后快照（fd-probe.c 源码已就位，具体 3 个句柄归属待跑快照实锤）；展示上严守脱敏不放含人像/工位原图。',
+    ref: 'outputs/edgevision-m4-part-b/summary.json & outputs/edgevision-m4-part-b/fd-probe.c & docs/M4_DEBUG_LESSONS.md (§5.1–§5.4)'
   }
 ];
 

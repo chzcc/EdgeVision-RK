@@ -25,7 +25,7 @@ constexpr Color dark{32, 128, 128};
 constexpr std::uint8_t white = 235;
 constexpr int glyph_width = 5;
 constexpr int glyph_height = 7;
-constexpr char glyphs[] = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ%?-";
+constexpr char glyphs[] = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ%?-#";
 
 using Glyph = std::array<std::uint8_t, glyph_height>;
 constexpr Glyph font[] = {
@@ -41,7 +41,7 @@ constexpr Glyph font[] = {
     {30,17,17,30,20,18,17}, {15,16,16,14,1,1,30}, {31,4,4,4,4,4,4},
     {17,17,17,17,17,17,14}, {17,17,17,17,17,10,4}, {17,17,17,21,21,21,10},
     {17,17,10,4,10,17,17}, {17,17,10,4,4,4,4}, {31,1,2,4,8,16,31},
-    {25,26,2,4,8,11,19}, {14,17,1,2,4,0,4}, {0,0,0,31,0,0,0},
+    {25,26,2,4,8,11,19}, {14,17,1,2,4,0,4}, {0,0,0,31,0,0,0}, {10,10,31,10,31,10,10},
 };
 static_assert(sizeof(font) / sizeof(*font) == sizeof(glyphs) - 1);
 
@@ -125,9 +125,17 @@ private:
     int height_;
 };
 
-}  // namespace
+char* write_prefix(char* cursor, char*, const Detection&) { return cursor; }
 
-bool OsdDrawer::draw(const FrameBuffer& frame, const std::vector<Detection>& detections) const {
+char* write_prefix(char* cursor, char* end, const TrackedObject& track) {
+    *cursor++ = '#';
+    cursor = std::to_chars(cursor, end, track.track_id).ptr;
+    *cursor++ = ' ';
+    return cursor;
+}
+
+template <class Object>
+bool draw_objects(const FrameBuffer& frame, const std::vector<Object>& detections, int channel_id) {
     if (frame.format != PixelFormat::NV12 || !frame.virt_addr || frame.width <= 0 || frame.height <= 0 ||
         frame.hor_stride < frame.width || frame.ver_stride < frame.height ||
         (frame.width | frame.height | frame.hor_stride | frame.ver_stride) % 2 != 0 ||
@@ -136,7 +144,7 @@ bool OsdDrawer::draw(const FrameBuffer& frame, const std::vector<Detection>& det
     }
     const auto luma_size = static_cast<std::size_t>(frame.hor_stride) * frame.ver_stride;
     if (frame.size - luma_size < luma_size / 2) return false;
-    if (detections.empty()) return true;
+    if (detections.empty() && channel_id < 0) return true;
 
 #ifdef __linux__
     if (frame.dma_fd >= 0 && !sync_dma_buf(frame.dma_fd, DMA_BUF_SYNC_START | DMA_BUF_SYNC_RW)) return false;
@@ -162,20 +170,41 @@ bool OsdDrawer::draw(const FrameBuffer& frame, const std::vector<Detection>& det
         const auto id = static_cast<std::size_t>(detection.class_id);
         const auto confidence = std::lround(std::clamp(detection.score, 0.0f, 1.0f) * 100.0f);
         const std::string_view name = id < coco_names.size() ? coco_names[id] : "class";
-        std::array<char, 32> label{};
-        const auto count = name.copy(label.data(), label.size() - 5);
-        label[count] = ' ';
-        const auto digits = std::to_chars(label.data() + count + 1, label.data() + label.size() - 1, confidence);
-        *digits.ptr = '%';
-        canvas.label(box.left, box.top, {label.data(), static_cast<std::size_t>(digits.ptr + 1 - label.data())});
+        std::array<char, 56> label{};
+        auto* const end = label.data() + label.size();
+        auto* cursor = write_prefix(label.data(), end, detection);
+        cursor += name.copy(cursor, 27);
+        *cursor++ = ' ';
+        cursor = std::to_chars(cursor, end - 1, confidence).ptr;
+        *cursor++ = '%';
+        canvas.label(box.left, box.top, {label.data(), static_cast<std::size_t>(cursor - label.data())});
+    }
+    if (channel_id >= 0) {
+        std::array<char, 16> badge{'C', 'H'};
+        const auto digits = std::to_chars(badge.data() + 2, badge.data() + badge.size(), channel_id);
+        canvas.label(4, 0, {badge.data(), static_cast<std::size_t>(digits.ptr - badge.data())});
     }
 #ifdef __linux__
     if (frame.dma_fd >= 0) {
+#if !defined(__SANITIZE_THREAD__)
+        // Preserve device ordering in production. TSan does not model DMA
+        // and GCC diagnoses atomic_thread_fence in instrumented builds.
         std::atomic_thread_fence(std::memory_order_seq_cst);
+#endif
         return sync_dma_buf(frame.dma_fd, DMA_BUF_SYNC_END | DMA_BUF_SYNC_RW);
     }
 #endif
     return true;
+}
+
+}  // namespace
+
+bool OsdDrawer::draw(const FrameBuffer& frame, const std::vector<Detection>& detections) const {
+    return draw_objects(frame, detections, -1);
+}
+
+bool OsdDrawer::draw(const FrameBuffer& frame, const std::vector<TrackedObject>& tracks, int channel_id) const {
+    return draw_objects(frame, tracks, channel_id);
 }
 
 }  // namespace ev
