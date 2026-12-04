@@ -10,9 +10,9 @@
 namespace ev {
 
 NpuPool::NpuPool(std::size_t queue_capacity, std::uint64_t reorder_window, std::uint64_t first_frame_id,
-                 std::size_t worker_count, ResultSink sink)
+                 std::size_t worker_count, ResultSink sink, ThreadScheduling scheduling)
     : input_(queue_capacity, OverflowPolicy::Block), output_(first_frame_id, reorder_window),
-      worker_count_(worker_count), sink_(std::move(sink)) {
+      worker_count_(worker_count), sink_(std::move(sink)), scheduling_(scheduling) {
     if (worker_count_ == 0 || worker_count_ > workers_.size()) {
         throw std::invalid_argument("NpuPool worker count must be between 1 and 3");
     }
@@ -77,6 +77,7 @@ void NpuPool::stop() {
 }
 
 void NpuPool::process(const Processor& processor) {
+    configure_current_thread(ThreadRole::Inference, scheduling_);
     std::shared_ptr<const FrameBuffer> frame;
     while (input_.pop(frame)) {
         InferenceResult result;

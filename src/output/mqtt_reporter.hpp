@@ -1,5 +1,7 @@
 #pragma once
 
+#include "common/thread_scheduling.hpp"
+
 #include "output/mqtt_client.hpp"
 #include "tracking/byte_tracker.hpp"
 
@@ -15,6 +17,7 @@ struct MqttReporterConfig {
     std::chrono::milliseconds cooldown{5000};
     std::size_t capacity = 256;
     std::vector<std::string> class_names;  // Empty entries use the COCO default.
+    ThreadScheduling scheduling;
 };
 
 struct MqttReporterStats {

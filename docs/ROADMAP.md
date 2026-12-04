@@ -13,7 +13,7 @@
 | **M2** | ✅ RGA 预处理 + RKNN 单核闭环（鲁班猫 4） | 1–2 周 | RGA DMA-BUF 2.79 ms（CPU 12.27 ms）+ INT8 单核 20.4 FPS | C/C++ 混合封装、INT8 量化校准、RGA stride 对齐、NMS |
 | **M3** | ✅ 1N 实时推流 + 4 号机三核 NPU 零拷贝与 MPP 闭环 | 2 周 | 关闭 M2 遗留项 + 三核 NPU 池 + 1N MPP/RTSP + 4 号机 30m 端到端闭环 | `rknn_dup_context`、零拷贝、保序、MPP 编解码、RTSP/NV12 OSD |
 | **M4** | ✅ 多路边缘分析网关（多流并发 + 跟踪告警） | 1–2 周 | 1N 1 路真机流 + 3 路模拟流 → 4 号机 4 路并发（60 FPS）+ ByteTrack + MQTT | 多路并发架构、DMABUF 零拷贝、多目标跟踪、跨机通信 |
-| **M5** | 性能调优、压测与驱动闭环 | 1 周 | 12h 拷机报告 + Benchmark 表 + `imx415.c` 驱动笔记 | `perf`/GDB/绑核/`SCHED_FIFO`、V4L2 驱动框架源码 |
+| **M5** | ✅ 性能调优、压测与驱动闭环 | 1 周 | `perf`/A76/`SCHED_FIFO`/NPU 调频对照 + 12h 259 万帧拷机报告 + `IMX415_DRIVER_NOTES.md` | `perf`/GDB/绑核/`SCHED_FIFO`、`devfreq`、V4L2 驱动框架源码 |
 
 ---
 
@@ -69,11 +69,11 @@
   * 鲁班猫 4 同时稳定处理 **1 路 1N 真机 IMX415 + 3 路 1N 模拟流（总计 ~60 FPS）** 连续 ≥ 20 分钟，通过单路断流与 MQTT Broker 容错测试，MQTT 客户端实时收到全部 4 路结构化告警。
 
 ### M5：系统级调优、稳定性压测与 Camera 驱动闭环
-* **目标**：补齐大厂最看重的工程稳定性、性能剖析能力与底层驱动理解。
+* **目标**：补齐大厂最看重的工程稳定性、性能剖析能力与底层驱动理解（任务书见 `docs/tasks/M5_TUNING_SOAK_AND_DRIVER.md`）。
 * **核心任务**：
-  1. 使用 `perf`、`top -H` 定位热点函数；实验大核（A76）绑核与实时调度策略（`SCHED_FIFO`），对比 P99 延迟。
-  2. 进行 ≥ 12 小时连续拷机压测，监控内存（RSS）、温度、帧率抖动。
-  3. 精读内核 `drivers/media/i2c/imx415.c` 与设备树配置，沉淀一份 Camera 驱动原理笔记（`docs/IMX415_DRIVER_NOTES.md`）。
+  1. **Part A（性能剖析与调优）**：使用 `perf`、`top -H` 定位 4 路 60 FPS 热点函数；实现 `--pin-a76` 大核绑核与 `--rt-prio`（`SCHED_FIFO`），执行 A/B/C/D 受控对照（含 NPU `devfreq` 锁频验证 M4 `26 → 18 ms` 猜想）并就绪 12h 脱离守护拷机脚本。
+  2. **Part B（Camera 驱动闭环）**：实机导出 1N 的 IMX415 DTS/`media-ctl`/`v4l2-ctl`/`dmesg`，精读内核 `drivers/media/i2c/imx415.c`，沉淀 `docs/IMX415_DRIVER_NOTES.md`。
+  3. **Part C（12h 稳定性拷机）**：以 Part A 最优配置进行 ≥ 12 小时连续 4 路拷机压测，监控内存（RSS）、FD、温度/热降频、帧率抖动与 MQTT 稳定性。
 * **验收标准（DoD）**：
-  * 12 小时拷机无崩溃、无持续内存增长。
-  * 填完 `docs/BENCHMARK_TEMPLATE.md` 全部核心数据，可直接提炼为秋招简历条目。
+  * 12 小时拷机无崩溃、无持续内存/FD 增长，热状态与延迟曲线记录在案。
+  * 填完 `docs/BENCHMARK_TEMPLATE.md` 全部核心数据与 `docs/IMX415_DRIVER_NOTES.md`，可直接提炼为秋招简历条目。

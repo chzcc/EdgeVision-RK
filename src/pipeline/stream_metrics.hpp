@@ -65,6 +65,7 @@ public:
                     " stale_drops=", counts[StaleDrop], " publish_drops=", counts[PublishDrop],
                     " reorder_skips_total=", skipped, " input_queue=", input_depth, " reorder_queue=", output_depth,
                     " latency_p50_ms=", latency.quantile(50), " latency_p99_ms=", latency.quantile(99),
+                    " latency_max_ms=", latency.maximum,
                     " cpu_pct=", cpu_pct, channel_label, " backpressure_drops_total=", backpressure,
                     " active_tracks=", tracks);
         if (final) {

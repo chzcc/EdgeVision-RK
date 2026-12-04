@@ -41,11 +41,11 @@ const milestones = [
   },
   {
     id: 'M5',
-    status: 'todo',
-    badge: '下一阶段',
-    title: '系统调优、12h 拷机与驱动闭环',
-    desc: '同板锁频 vs 默认 devfreq 复验（验证 NPU 26→18 ms 假设 [?]）、perf 剖析解码/IDR 尾延迟、A76 大核绑核、100+ IMX415 实拍校准图、12h 压测与 imx415.c 驱动精读。',
-    skills: 'devfreq 锁频对照 · perf / A76 绑核 · SCHED_FIFO · 12h 压测 · imx415.c'
+    status: 'done',
+    badge: '✅ 已验收（A · B · C 全项目结项）',
+    title: '系统调优、IMX415 驱动与 12h 跨夜压测闭环',
+    desc: 'Part A：PMU perf 揪出 35.37% h264_nal_types，A/B/C/D 矩阵选 Config C（--pin-a76 --rt-prio 20），单路对照证伪 NPU devfreq 假设，实锤 3→6 FD 归因与双板 11/11 全绿；Part B：1N 实机 DTS/media-ctl/V4L2 纠偏 IMX415 2-lane→rkisp→1-plane NV12；Part C：脱离 SSH 双板 12h 跨夜发布 2,592,094 帧（60.0003 FPS）、89,955 条 MQTT 100% 校验、RSS 平台零泄漏。',
+    skills: 'PMU perf · A76 绑核/FIFO · 12h 跨夜拷机 · DTS / RKISP / IMX415'
   }
 ];
 
@@ -504,57 +504,61 @@ mqtt.report(channel.id, frame_id, timestamp_us, tracks, tracker.removed());
   {
     layer: 'tooling',
     status: 'done',
-    badge: 'M1–M4 ✅ 10 套全绿',
-    target: 'scripts + 10 CTest',
-    title: '离线转换/模拟流脚本与双板 6 轮 10/10 自动化单测体系',
-    files: 'scripts/{export_yolov8_rknn.py,m4_1n_sim_streams.sh,m4_*_mediamtx.yml} · tests/test_*.cpp',
-    desc: '新增 ByteTrack（test_tracker）、网关路由准入（test_gateway）与 POSIX MQTT Mock（test_mqtt），双板 Release / ASan / TSan 全部 10/10 通过、零警告、零泄漏。',
+    badge: 'M1–M5 ✅ 11 套全绿',
+    target: 'scripts + 11 CTest',
+    title: '离线转换 / 12h 脱离监督器与双板 6 轮 11/11 自动化门禁',
+    files: 'scripts/{export_yolov8_rknn.py,m4_1n_sim_streams.sh,m5_12h_soak.py} · tests/test_*.cpp',
+    desc: '新增 A76 绑核与 FIFO 回退校验（test_stream_tuning）共 11 套 CTest，双板 Release / ASan(-fno-pie) / Full TSan 全部 11/11 通过、0 警告，另加实流 ASan 零诊断。',
     functions: [
       {
         sig: 'validate_onnx() → prepare_calibration() → convert()',
         note: '强校验 640×640 与 6/9 分头输出、校准图按 SHA-256 去重并复用 114 灰边、原子落盘 FP16/INT8 + manifest'
       },
       {
-        sig: 'm4_1n_sim_streams.sh + m4_{1n,4}_mediamtx.yml',
-        note: '顺序预录 3 段 1080p15 GOP=15 实景码流并用 -stream_loop -1 -re -c:v copy 发布 /sim1..3；独立停 sim2 注入'
+        sig: 'm5_12h_soak.py (start / status / stop · O_CREAT|O_EXCL flock)',
+        note: '脱离 SSH 托管 4 路与 1N 供流、单调时钟 43,200/43,500s 定时、逐秒采 RSS/FD/温度/频率，修复多 FFmpeg 发现'
       },
       {
-        sig: '10 CTest 矩阵：Release / ASan(-fno-pie) / Full TSan 双板 6 轮 10/10',
-        note: '消除 M3 N1 编译警告并绕开 GCC 10.2 TSan wait_until 误报；4 号机单/四路 CLI 无帧回环退场 FD 均 3→3'
+        sig: '11 CTest 矩阵：Release / ASan(-fno-pie) / Full TSan 双板 11/11',
+        note: '含 test_stream_tuning 非 root SCHED_FIFO EPERM 回退核验，及 4 号机 20s / 1N 72.7s 实流 ASan 零报错'
       }
     ],
-    snippetTitle: '查看关键代码：离线模型指纹与 1N 零重编模拟流脚本（m4_1n_sim_streams.sh / export_yolov8_rknn.py）',
-    snippet: `# 1N 使用既有的 /cam 预录片段零重编循环推流，保持 GOP=15 & has_b_frames=0，仅消耗读取与 TCP 发包：
-ffmpeg -stream_loop -1 -re -i clip_k.h264 -c:v copy -f rtsp -rtsp_transport tcp rtsp://127.0.0.1:8554/simk
-# 4 号机与 1N 双板 6 轮构建门禁：-Wall -Wextra -Werror 0 警告，Release / ASan+LSan / TSan 全量 10/10 exit=0`
+    snippetTitle: '查看关键代码：1N 零重编模拟流与双板脱离监督器退场逻辑（m5_12h_soak.py / CMakeLists.txt）',
+    snippet: `# 4 号机 43,200.0004s、1N 43,500.0006s 脱离 SSH 定时协同退场：
+#   1N 预算比 4 号机长 300s，确保 4 号机先优雅停机 (DISCONNECT + SIGTERM ~0.37s)，1N 后收尾。
+# 全套 11 CTest：common, queue, postprocess, reorder, npu_pool, h264, osd, tracker, gateway, mqtt, stream_tuning`
   },
   {
     layer: 'future',
-    status: 'todo',
-    badge: 'M5 📐 下一阶段',
-    target: 'M5 System Tuning',
-    title: '下一阶段（M5）：锁频对照、perf/A76 绑核、12h 拷机与 imx415.c 驱动闭环',
-    files: 'src/pipeline/stream_main.cpp · models/ · drivers/media/i2c/imx415.c · docs/ROADMAP.md',
-    desc: '基于 M4 已验收的多路网关深入底层性能与长期可靠性：定量验证 NPU devfreq 假设、拆解解码/编码尾延迟、补全 100+ 实拍校准图并完成 12h 无人值守压测与驱动代码审计。',
+    status: 'done',
+    badge: 'M5 ✅ 调优 · 驱动 · 12h 闭环',
+    target: 'thread_scheduling + IMX415',
+    title: 'M5 闭环模块：CPU4–7 绑核/FIFO 调优、IMX415 实机驱动考证与 12h 拷机',
+    files: 'src/common/thread_scheduling.{hpp,cpp} · src/pipeline/stream_options.{hpp,cpp} · docs/IMX415_DRIVER_NOTES.md',
+    desc: '完成 PMU perf（35.37% h264_nal_types）、A/B/C/D 矩阵选 Config C、NPU devfreq 对照证伪、3→6 FD 实锤、1N 2-lane/rkisp/1-plane NV12 驱动笔记，及 12 小时 259 万帧稳态结项。',
     functions: [
       {
-        sig: '[M5-1] NPU 同板锁频 vs devfreq 对照 + cur_freq/温度采样',
-        note: '固定同输入与热状态对比单路 vs 4 路，定量回答 M4 NPU P50 从 26 ms 降至 18 ms 有多少来自避免降频（闭环 [?]）'
+        sig: 'affinity_mask(ThreadRole, online_cpus) → configure_current_thread()',
+        note: '热线程 (Inference/ChannelOutput) 绑 CPU4–7 A76 (0xf0) + SCHED_FIFO 20；Ingest/MQTT 留 CPU0–3 (0x0f)'
       },
       {
-        sig: '[M5-2] perf 剖析解码/IDR 编码尾部 + A76 大核绑核 + FD 快照探针',
-        note: '拆解 MPP 解码 61.5–64.5 ms / 编码 P99 49.5–57 ms；用 fd-probe.c 精确归因退出快照 3→6 的额外 3 个描述符'
+        sig: 'IMX415 (builtin) → 2-lane csi2-dphy0 → rkisp_mainpath (/dev/video0)',
+        note: '纠正 4-lane/rkcif/NM12 纸面假设：实板启用 2-lane RAW10，MPLANE 输出 1 平面连续 NV12 (3,110,400B)'
       },
       {
-        sig: '[M5-3] 100+ IMX415 实拍校准图试验混合量化 + 12h 拷机 + imx415.c 精读',
-        note: '补全 100+ 实拍校准提升低置信度小目标表现；完成 12h RSS/温度/丢帧长测与 V4L2 subdev/regmap 源码梳理'
+        sig: 'M5 12h Soak：2,592,094 帧 (60.0003 FPS) · 89,955 MQTT · RSS 平台',
+        note: '4 RSS Hour 5–12 恒 126,948 KiB (FD=179)，1N 恒 29,228 KiB (FD=22)；保留 1N 微降频与 M2 R5 校准 [?] 边界'
       }
     ],
-    snippetTitle: '查看 M5 重点验证骨架：M4 遗留 [?] 假设与闭环检查清单（M4_DEBUG_LESSONS.md §5.2 & §5.4）',
-    snippet: `// M5 三项定量验证目标：
-// 1. 记录 /sys/class/devfreq/*/cur_freq + thermal_zone，同负载对比默认调频 vs 固定频点下的 npu run_ms
-// 2. 运行 fd-probe.c 在 startup / after_closelog / preload_destructor 三点打表核验 3→6 句柄归属
-// 3. 固定读端 4 路持续拉流 + QoS 1/TLS 评估，并完成 12 小时端到端无泄漏长测`
+    snippetTitle: '查看核心源码：热线程 A76 绑核与 SCHED_FIFO 配置策略（thread_scheduling.hpp L5–L24）',
+    snippet: `enum class ThreadRole { Ingest, Mqtt, Inference, ChannelOutput };
+constexpr bool hot_thread(ThreadRole role) {
+    return role == ThreadRole::Inference || role == ThreadRole::ChannelOutput;
+}
+constexpr unsigned affinity_mask(ThreadRole role, long online_cpus) {
+    if (online_cpus < 8) return 0;      // 少于 8 核安全跳过，避免错绑
+    return hot_thread(role) ? 0xf0 : 0x0f; // A76 大核 (CPU4–7) vs A55 小核 (CPU0–3)
+}`
   }
 ];
 
@@ -1290,6 +1294,86 @@ const interviewQuestions = [
     answer:
       '① NPU 26→18 ms 的严谨边界 [?]：M3 Part C 单路 NPU run_ms P50 为 26 ms，M4 四路下为 18 ms；合理猜测是四路连续到帧减少了 devfreq 低频驻留与升降频等待，但当前 resources.csv 未采样 cur_freq 和 SoC 温度且输入并发同时改变，绝不能直接归因为“并发加速”，已列为 M5 同板固定频率 vs 默认调频的定量对照项；② 59.9547 FPS 口径（1,260s 就绪，总 75,641 入/75,623 出，ch0-3 P50 93.5–102.5 / P99 146.5–167.5 ms）：它是 4 本地发布端吞吐，PC 仅对 /ev0 验了 180s 持续拉流，3,997/3,997 MQTT 通过 schema+生命周期校验；③ FD 177 vs 3→6 [?]：177 是运行期稳态截面（全程恒定不涨、RSS 122,732→123,780 KiB、SIGTERM ~0.37s 退出 0），3→6 是 main 进入前与 closelog() 后快照（fd-probe.c 源码已就位，具体 3 个句柄归属待跑快照实锤）；展示上严守脱敏不放含人像/工位原图。',
     ref: 'outputs/edgevision-m4-part-b/summary.json & outputs/edgevision-m4-part-b/fd-probe.c & docs/M4_DEBUG_LESSONS.md (§5.1–§5.4)'
+  },
+  {
+    id: 'q61',
+    category: 'debug',
+    tag: 'M5 perf 剖析 35.37% H.264',
+    question: 'M5 用 perf 测四路硬编网关时，为什么头号 CPU 自耗时热点既不是 RKNN 后处理也不是 RGA，而是 ev::h264_nal_types (35.37%)？',
+    focus: '考察“先测量再优化”：PMU 硬件采样口径、硬件编解码之外隐藏的逐字节 Annex-B 扫描开销，以及诚实报道优化边界。',
+    answer:
+      '① PMU 实测排行：先按 APT SHA-256 补齐 linux-perf-5.10 (5.10.262) 并拆开离线 record 与 report --stdio，在 4 路 5 Mbps 带载采集 1,820 个硬件 cycles 样本（0 lost）：Self cycles 第一名是 ev-output 线程在 MppEncoder::encode 取包后扫描 Annex-B 起始码的 ev::h264_nal_types（35.37%），远超 ev::YoloPostProcess::run（7.99%）、decode_distance（2.43%）及内核 __pi___inval_dcache_area（2.06%）；② 工程启示：硬件编解码只是把像素压缩搬给 VPU，但每路硬编输出包后软件层若仍做逐字节起始码扫描解析，四路聚合起来反而成了 CPU 头号热点（同时也严格说明，librknnrt.so 部分栈只解析到地址且本轮尚未对“优化扫描后”做对比测速）。',
+    ref: 'src/codec/mpp_encoder.cpp & src/codec/h264_packet.hpp & docs/M5_DEBUG_LESSONS.md (§3.1)'
+  },
+  {
+    id: 'q62',
+    category: 'cpp',
+    tag: 'M5 A76 绑核 + SCHED_FIFO 权衡',
+    question: 'M5 Part A 四组调度矩阵里 B 组 (--pin-a76) 最高通道 P99 最低 (154.0 ms)，为什么 12h 拷机却选用 C 组 (--pin-a76 --rt-prio 20)？非 root 与共享锁踩了什么坑？',
+    focus: '考察看穿 P99 vs Max 长尾尖峰的权衡能力、thread_scheduling 回退核验以及特权锁 EACCES 修复。',
+    answer:
+      '① Config C 权衡：180 s 受控对照（每次冷却至 ≤41.5°C）中，A 基线最高通道 P99 170.5 ms / Max 256.9 ms；B 只绑 A76（CPU4–7 给 ev-npu/output、CPU0–3 给 ingest/mqtt）虽将 P99 压到 154.0 ms，但突发 Max 飙至 512.757 ms；C 在绑核基础上为 7 条热路径线程（及继承的 4 条 MPP 编码线程）设 SCHED_FIFO 20，既把最高通道 P99 从 170.5 压到 161.5 ms（ch1–3 更稳居 122–129 ms），又把 Max 锁在 278.531 ms，避免了 B 与 D（501.6 ms）的半秒尖峰；② 非 root 与锁坑：test_stream_tuning 在两板 UID 1000 下实测 FIFO 遇 EPERM 后回退 SCHED_OTHER 并用 pthread_getschedparam 复核；另外首轮 sudo 启动时监督器以创建模式打开已有的 /tmp/edgevision-m3-hardware.lock 触发 EACCES，改为“先只读打开，缺失再 O_CREAT|O_EXCL 创建”后全部复跑通关。',
+    ref: 'src/common/thread_scheduling.{hpp,cpp} & tests/test_stream_tuning.cpp & docs/M5_DEBUG_LESSONS.md (§2.1, §3.2)'
+  },
+  {
+    id: 'q63',
+    category: 'ai',
+    tag: 'M5 devfreq 证伪 & Immediate Out',
+    question: 'M5 如何通过对照实验证伪 M4 的“NPU 26→18 ms 源自 devfreq 低频驻留”猜想？MPP_DEC_SET_IMMEDIATE_OUT 效果这么猛为何却没进默认主线？',
+    focus: '考察严谨对照方法论：控制变量证伪猜测，以及不因单通道亮眼 P50 而盲目全局开关的工程克制。',
+    answer:
+      '① NPU devfreq 证伪：在 4 号机固定同一 1N /sim1 源、模型与三核池，在相同热起点（38.85°C）分别用 rknpu_ondemand 与 performance 跑 60 s，结果显示两组 60 个逐秒 cur_freq 均全部钉在 1,000 MHz，且单路 NPU P50/P99 几乎全同（25.0/30.5 ms vs 25.5/30.5 ms），而在四路 rknpu_ondemand 下却又稳复现出 17.5 ms——从而直接证伪“低频驻留”假设，把真正原因（并行提交、缓存/DMA 竞争态势等受控变量）如实保留为 [?]；② Immediate Out 评估：mpp_init 前设 MPP_DEC_SET_IMMEDIATE_OUT 后，ch0/ch1 解码 P50 从 66/63.5 ms 暴降至 2.5/3.5 ms（ch0 总 P99 168→94 ms），但 ch2 仍为 61.5 ms 且 ch3 尾部恶化（106.5→128.5 ms），故将其隔离为实验变体，12h 长测坚守稳健的 Config C + 常规解码组合。',
+    ref: 'src/codec/mpp_decoder.cpp & docs/M5_DEBUG_LESSONS.md (§2.2, §3.3)'
+  },
+  {
+    id: 'q64',
+    category: 'v4l2',
+    tag: 'M5 1N 实机 DTS & lsmod 误区',
+    question: '为什么在鲁班猫 1N 上 lsmod 看不到 imx415 模块？你是如何用活体 DTS、media-ctl 与 v4l2-ctl 纠正“4-lane + rkcif + NM12”纸面误判的？',
+    focus: '考察嵌入式驱动实机查证能力：built-in 驱动排查、双向 remote-endpoint 解析与单平面 vs 多平面 NV12 API 辨析。',
+    answer:
+      '① 确认 builtin 驱动：先留意非交互 PATH 缺 /sbin 致 modinfo 报 127，改调 /sbin/modinfo imx415 返回 filename: (builtin)，再用 zgrep CONFIG_VIDEO_IMX415=y /proc/config.gz、modules.builtin 及 sysfs /sys/bus/i2c/devices/1-001a/driver 软链与 kallsyms 符号交叉坐实；② 纠正三条纸面误判：沿 DTS 双向 phandle 与 remote-endpoint 解析并核对 status，确认 IMX415 实际启用 data-lanes = <1 2>（双 lane CSI-2 + 固定 37.125 MHz xvclk）→ rockchip-csi2-dphy0 → rkisp-vir0（rkcif_mipi_lvds 及 sditf 均 disabled！）；media-ctl -p 实查开启链路从 SGBRG10/3864×2192 进 ISP crop 到 3840×2160，由 rkisp_mainpath 输出到 /dev/video0；v4l2-ctl 回读证实虽采用 MPLANE API，FourCC 为 NV12 且 num_planes=1（单连续平面 stride=1920, sizeimage=3,110,400），仅需导出 plane 0 的 dma_fd（同时严守边界：因板端无 source 树，精确驱动 commit 与逐行 I²C 寄存器保留 [?]）。',
+    ref: 'docs/IMX415_DRIVER_NOTES.md (§1–§4) & src/capture/v4l2_camera.cpp'
+  },
+  {
+    id: 'q65',
+    category: 'v4l2',
+    tag: 'M5 imx415 生命周期 · EXPBUF · EAGAIN',
+    question: '结合 IMX415 驱动、rkaiq_3A_server 与 V4l2Camera，讲清传感器开流到 VB2 DMA-BUF 所有权流转；EXPBUF 报错、poll 后 EAGAIN、停流挂起分别查什么？',
+    focus: '考察 IMX415_DRIVER_NOTES.md §3–§6：驱动层 probe/PM/s_stream/控件、AIQ 3A 闭环，及用户态持帧与 QBUF 生命周期保护。',
+    answer:
+      '① 全栈串讲：imx415_probe 解析 fwnode lane 数、取时钟/复位/dummy regulator（日志 Failed to get power-gpios 后仍读出芯片 ID 0xe0），异步匹配进媒体图后由 pm_runtime 管上下电，s_stream(1) 重放控件并清 0x3000 standby；rkaiq_3A_server 消费 /dev/video8 ISP 统计经 /dev/video9 反馈回写参数并调 subdev3 曝光/增益/VBLANK（2192+58=2250 → 曝光上限 2242）；② 所有权循环：用户态 REQBUFS(MMAP) → EXPBUF 导出 plane 0 dma_fd → QBUF → STREAMON → poll(video_fd, eventfd) → DQBUF；aliasing shared_ptr + HeldFrame 保证在 MPP 消费完最后一个引用后才调用 release_cb 在持锁开流态下重新 QBUF，避免 fd 虽在却被 ISP 过早覆写花屏；③ 三类排障：EXPBUF 查 MMAP 类型/index/plane 0；poll 后 EAGAIN 为非阻塞竞态正常处理并校验 bytesused；掉帧/挂起对照 CSI/ISP stream 日志与消费者是否未还帧或未唤醒 eventfd。',
+    ref: 'docs/IMX415_DRIVER_NOTES.md (§3–§6) & src/capture/v4l2_camera.cpp & src/codec/mpp_encoder.cpp'
+  },
+  {
+    id: 'q66',
+    category: 'debug',
+    tag: 'M5 12h 脱离监督器与校验器修复',
+    question: '12 小时跨夜拷机是怎么脱离 SSH 独立运行并定时协同退出的？演练和离线分析时抓到了哪些监督器与校验器 Bug？',
+    focus: '考察大型长稳实验工程化：setsid 脱离会话、O_CREAT|O_EXCL 独占锁、双板时差编排，以及演练 smoke-01 和校验器口径修复。',
+    answer:
+      '① 脱离守护与协同退场：m5_12h_soak.py 用 start_new_session=True 忽略 SIGHUP 把 stdout/stderr 落本地，配 /tmp/edgevision-m3-hardware.lock (O_RDONLY 后 O_CREAT|O_EXCL 非阻塞 flock) 严守单写者原则，先启 1N 跑满 43,500 s（12h05m）供流、后启 4 号机 Config C 跑 43,200 s（12.000 h），确保 4 号机先在单调时钟到时后发送 DISCONNECT 与 SIGTERM 优雅退场（均 exit=0），1N 随后收尾，全程零 SSH 长连接依赖，回传用字节数+SHA-256 核对 15/12 文件；② 抓出的 3 个工具 Bug：smoke-01 修复多 FFmpeg 子进程与 mqtt-json 独立 PID/stderr 跟踪；Phase 1 修复把逐窗 published 误当累计求差，并对延迟超时的 SSH 就绪窗口改从就绪第 90–119s 板端采样补证；Phase 2 修复 M5 MQTT 校验器拒绝 6 条合法零基 frame_id=0 启动事件的假阳性，随后双校验器核对 89,955/89,955 (100%) 全部合法。',
+    ref: 'scripts/m5_12h_soak.py & docs/M5_DEBUG_LESSONS.md (§2.3, §5.1–§5.2)'
+  },
+  {
+    id: 'q67',
+    category: 'debug',
+    tag: 'M5 12h 帧账 · FD 3→6 实锤 · MQTT',
+    question: '12 小时长测里，总输入与发布差 16 帧、每路 s=60 后 0 空发布窗、3→6 FD 退出快照归因，以及 89,955 条 MQTT 怎么严丝合缝地对账？',
+    focus: '考察 DoD 账本闭环：区分计数器边界、结合 live FD 探针闭环 M4 遗留问题、核对双校验器零丢失。',
+    answer:
+      '① 帧账与尾部：4 号机累计输入 2,592,110、解码 2,592,106、编码/发布/标注各 2,592,094 帧（60.0003 FPS，仅差 16 帧 = 0.000617%，Hour 1–12 稳在 60.00104–60.00597 FPS），decode/publish/reorder/inference 丢帧均为 0，仅 Backpressure 11、Stale 1、源拒收 20（计数边界在 input 前）及收尾瞬时在途，s=60 后全通路 0 空窗；1N ev_ipc 发布 652,509 帧 (15.000 FPS, 0 丢帧)；② FD 3→6 最终闭环：M5 live FD 探针在 4 号机实测证实 closelog() 后的额外 3 个描述符正是 /dev/dma_heap/system-uncached、/dev/dri/card1 与 /dev/rga（SDK 进程级析构晚于 main 快照），稳定运行期则严格恒定在 179（1N 恒 22），且事后审计残留进程与监听全为 0；③ MQTT 对账：应用 mqtt_sent=89,955、mqtt_drops=0、reconnects=0，mosquitto_sub 实收 89,955 条零差额，M5 结构校验与 M4 生命周期校验双重 exit=0。',
+    ref: 'docs/BENCHMARK_TEMPLATE.md (§5) & docs/M5_DEBUG_LESSONS.md (§3.4, §5.3–§5.5)'
+  },
+  {
+    id: 'q68',
+    category: 'debug',
+    tag: 'M5 RSS 平台 · 温控 [?] · 诚实边界',
+    question: '如何用 12 小时 RSS 与双板温控数据严谨证明“无泄漏、4 号机无热降频”，同时把 1N 高温区间微降频、内核 commit 等保留为诚实 [?] 边界？',
+    focus: '考察资深工程师的证据分寸感：区分平缓平台期 vs 微小 OLS 斜率、区分未见降频日志 vs 缺失亚秒级限频探针。',
+    answer:
+      '① 零泄漏证据链（三方互证）：4 号机 edge_vision 第 5–12 小时每小时 RSS 中位数严格锁死在 126,948 KiB（s=60 起仅预热爬坡 +1.6 MB，FD 恒 179）；1N ev_ipc 第 2–12 小时中位数严格锁死在 29,228 KiB（FD 恒 22）；mosquitto(5,964K/8) 与 mqtt-json(1,804K/6) 零变化；叠加 Part A 双板 11/11 ASan/LSan + Full TSan 与实流 ASan（4 20s / 1N 72.7s）零报错，可明确结论主应用无持续内存/句柄泄漏；② 温控与 [?] 边界：4 号机整夜 43,200 样本 SoC 仅 37.92–41.62°C（0 次触及 75°C trip，NPU 恒 1 GHz）；而 1N 43,500 样本中位数 74.44°C、18,195 样本 ≥75°C（最高 76.88°C），热区仍采到 CPU 1.8 GHz 且内核无降频日志，但因未逐秒采冷却设备态与频率上限，诚实将“1N 短时亚秒级微降频”与“板端未含 source 树的精确内核 commit”、“M2 100+ 实拍校准混合量化”均保留为开放边界。',
+    ref: 'docs/BENCHMARK_TEMPLATE.md (§5.2–§5.3) & docs/M5_DEBUG_LESSONS.md (§5.4, §6.2)'
   }
 ];
 
@@ -1607,6 +1691,370 @@ function initCodeArch() {
   renderCodeModules();
 }
 
+const archInspectorData = {
+  ev_ipc: {
+    layerName: 'Layer 4 · 应用进程入口 (1N 端)',
+    layerClass: 'is-pure',
+    title: 'ev_ipc — 鲁班猫 1N IMX415 采集硬编推流进程',
+    subtitle: 'CMake 可执行目标 (EXECUTABLE) · 单进程多线程零拷贝 DMA-BUF 采集编码推流',
+    cmakeDeps: ['PUBLIC: 无对外库头', 'LINK: ev_capture', 'LINK: ev_encoder', 'LINK: ev_rtsp_publisher'],
+    files: 'src/ipc/ipc_main.cpp',
+    symbols: 'main(), sigtimedwait(SIGINT/SIGTERM), V4l2Camera -> BoundedQueue -> MppEncoder(dma_fd) -> RtspPublisher',
+    why: '1N 采集端职责单一：只装配 V4L2 采集、MPP 硬编与 FFmpeg RTSP 发布，完全不链接 librga / librknnrt / OpenCV，编译产物体积小且与 MediaMTX 进程边界清晰隔离。',
+    snippetTitle: 'CMakeLists.txt + ipc_main.cpp 数据主链',
+    snippet: `add_executable(ev_ipc src/ipc/ipc_main.cpp)
+target_link_libraries(ev_ipc PRIVATE ev_capture ev_encoder ev_rtsp_publisher)
+
+// 1N 数据流 (12h05m 实测连续输出 652,509 帧零丢帧):
+// V4l2Camera (MPLANE 1-plane NV12, EXPBUF dma_fd)
+//   -> BoundedQueue (splice 锁外析构)
+//   -> MppEncoder (EXT_DMA 导入 dma_fd 硬编 H.264)
+//   -> RtspPublisher -> tcp://127.0.0.1:8554/cam`
+  },
+  edge_vision: {
+    layerName: 'Layer 4 · 应用进程入口 (4 号机主网关)',
+    layerClass: 'is-private',
+    title: 'edge_vision — 鲁班猫 4 多路 AI 分析网关主程序',
+    subtitle: 'CMake 可执行目标 (EXECUTABLE) · Config C 全线串联采集/解码/3核AI/跟踪/OSD/推流/MQTT',
+    cmakeDeps: ['LINK: ev_decoder', 'LINK: ev_rtsp_source', 'LINK: ev_inference', 'LINK: ev_preprocess', 'LINK: ev_osd', 'LINK: ev_encoder', 'LINK: ev_rtsp_publisher', 'LINK: ev_tracking', 'LINK: ev_mqtt'],
+    files: 'src/pipeline/stream_main.cpp, stream_options.hpp, gateway_inference.hpp, stream_metrics.hpp',
+    symbols: 'StreamOptions (--pin-a76 / --rt-prio), ChannelInference (capacity = 4), InferenceChannels, MqttReporter',
+    why: '整个主网关唯一需要按 Config C 装配全部 Layer 3/2 模块的组合点，且全程 0 OpenCV 依赖；通过每路独立解码与准入令牌把多线程协调收拢在统一调度骨架内。',
+    snippetTitle: 'stream_options.hpp + 4 路 Config C 装配摘要',
+    snippet: `// stream_options.hpp — Config C 主调度配置 (12h 2,592,094 帧 / 60.0003 FPS):
+struct StreamOptions {
+  std::vector<ChannelOptions> channels;
+  int workers = 3;
+  ByteTrackConfig tracker;
+  MqttReporterConfig mqtt;
+  ThreadScheduling scheduling; // --pin-a76 (CPU 4-7) + --rt-prio (SCHED_FIFO)
+};`
+  },
+  ev_infer_demo: {
+    layerName: 'Layer 4 · 离线压测与基准工具',
+    layerClass: 'is-pure',
+    title: 'ev_infer_demo (+ ev_capture_demo) — 离线基准与验证二进制',
+    subtitle: 'CMake 可执行目标 (EXECUTABLE) · 全仓唯一允许链接 OpenCV 的演示/校验程序',
+    cmakeDeps: ['LINK: ev_preprocess', 'LINK: ev_inference', 'LINK: ${OpenCV_LIBS} (唯一 OpenCV 用户)'],
+    files: 'src/inference/infer_demo.cpp, src/capture/capture_demo.cpp',
+    symbols: 'main(), RgaProcessor, RknnDetector, 3核 NpuPool 压测与 50/50 H1 缓存一致性探针',
+    why: '把 OpenCV 读图/画框限制在独立 demo 工具里，既方便离线跑 3 核吞吐基准（120.245 FPS 中位数）与 H1 2x2 正交验证（50/50 零失败），又保证主网关二进制轻量化、无 GUI/OpenCV 依赖传递。',
+    snippetTitle: 'CMakeLists.txt 工具隔离声明',
+    snippet: `# 全仓只有 demo 允许直接链接 OpenCV，避免重依赖污染 edge_vision 主程序:
+add_executable(ev_infer_demo src/inference/infer_demo.cpp)
+target_link_libraries(ev_infer_demo PRIVATE ev_preprocess ev_inference \${OpenCV_LIBS})`
+  },
+  tests_scripts: {
+    layerName: 'Layer 4 · 离线单测与长测运维工具',
+    layerClass: 'is-pure',
+    title: '11 套 CTest + 运维校验脚本 (M0–M5 全绿验证体系)',
+    subtitle: '纯 C++17 Layer 2/1 测试集 (可开 ASan/TSan) + 12h 跨夜压测与 MQTT 校验脚本',
+    cmakeDeps: ['TEST TARGET: 11 CTest (含 test_stream_tuning)', 'LINK: 仅 Layer 2 + Layer 1 (无板端 SDK)'],
+    files: 'tests/test_*.cpp, scripts/m5_12h_soak.py 及各里程碑验收脚本',
+    symbols: 'CTest 11/11 (ASan/TSan 零竞争), m5_12h_soak.py (RSS 平台期/温控/89,955 条 JSON 校验)',
+    why: '把所有并发队列、保序器、字节追踪与帧率解析逻辑抽进 Layer 2/1，就能脱离 RK3588 硬件在主机和双板直接跑 TSan/ASan；M5 还针对 test_stream_tuning 等补齐回归门槛。',
+    snippetTitle: '离线 Sanitizers + 12h 长测验证边界',
+    snippet: `# 1) 纯 C++17 核心层零硬件依赖直接跑 11/11 CTest (含 test_stream_tuning)
+ctest --output-on-failure   # TSan 7/7 零竞争，11/11 全绿
+
+# 2) M5 12 小时跨夜实机长测闭环校验:
+#    - 总帧数 2,592,094 (4 路 60.0003 FPS), MQTT 89,955 条 100% 校验
+#    - 修复校验器口径误杀后实现 12h 全自动化监控与 RSS/温控采样`
+  },
+  ev_capture: {
+    layerName: 'Layer 3 · 硬件 SDK 私有隔离层',
+    layerClass: 'is-private',
+    title: 'ev_capture — Linux V4L2 MPLANE 采集与 DMA-BUF 导出库',
+    subtitle: 'CMake 静态库 · 隐藏 V4L2 ioctl / poll / eventfd 细节，对外输出标准 FrameBuffer',
+    cmakeDeps: ['PUBLIC: ev_common', 'PRIVATE: Linux V4L2 / Kernel Headers'],
+    files: 'src/capture/v4l2_camera.hpp, src/capture/v4l2_camera.cpp',
+    symbols: 'V4l2Camera, VIDIOC_EXPBUF, V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE, eventfd 唤醒停机',
+    why: '把多平面 V4L2 状态机、EXPBUF 导出 dma_fd 与 eventfd 优雅停机封装在 Pimpl 内；M5 Part B 实机验证 1N 走 2-lane->rkisp 链路时为单平面 NV12 (3,110,400B)。',
+    snippetTitle: 'V4L2 零拷贝导出与停机原语',
+    snippet: `// 4x VB2 MMAP buffers -> VIDIOC_EXPBUF 导出 dma_fd，直接交由 MppEncoder EXT_DMA 导入
+// M5 Part B 1N 实机纠偏结论:
+//   - 硬件实际走 2-lane -> rkisp 链路 (rkcif disabled, imx415 builtin)
+//   - pixelformat = V4L2_PIX_FMT_NV12 (MPLANE 1-plane, sizeimage = 3,110,400B)`
+  },
+  ev_preprocess: {
+    layerName: 'Layer 3 · 硬件 SDK 私有隔离层 (PRIVATE librga)',
+    layerClass: 'is-private',
+    title: 'ev_preprocess — RGA3 硬件 Letterbox 缩放与 DPB 隔离副本',
+    subtitle: 'CMake 静态库 · 彻底隔离 librga (im2d) 头文件，提供高速色彩转换与隔离拷贝',
+    cmakeDeps: ['PUBLIC: ev_common', 'PRIVATE: librga (RGA3 im2d)'],
+    files: 'src/preprocess/rga_processor.hpp, src/preprocess/rga_processor.cpp',
+    symbols: 'RgaProcessor, Target, Letterbox(640x640 RGB), NV12 DPB 独立副本 (~1.5 ms)',
+    why: '① PRIVATE 链接 librga 防止硬件头污染上层；② 解码参考帧被后续 P 帧引用 (DPB)，必须先用 RGA3 异步复制出独立 NV12 副本再交由 OsdDrawer 原地画框，消除花屏竞争。',
+    snippetTitle: 'CMake PRIVATE 隔离与双阶段 RGA3 职责',
+    snippet: `target_link_libraries(ev_preprocess PUBLIC ev_common PRIVATE \${RGA_LIB})
+
+// 职责 1: NV12 -> Letterbox 640x640 RGB 直写 Worker 独占 uncached-dma32 输入缓冲 (~1.5 ms)
+// 职责 2: 从解码 DPB 只读帧高速复制 NV12 独立副本给 OSD+编码链路，避免篡改参考帧`
+  },
+  ev_inference: {
+    layerName: 'Layer 3 · 硬件 SDK 私有隔离层 (PRIVATE librknnrt)',
+    layerClass: 'is-private',
+    title: 'ev_inference — RKNN 3 核并行推理与缓存一致性封装',
+    subtitle: 'CMake 静态库 · 通过 uncached-dma32 + rknn_dup_context 根治预热偶发失效',
+    cmakeDeps: ['PUBLIC: ev_postprocess, ev_npu_pool', 'PRIVATE: ev_preprocess, librknnrt'],
+    files: 'src/inference/rknn_detector.hpp, rknn_detector.cpp, npu_pool_rknn.cpp',
+    symbols: 'RknnDetector, rknn_dup_context, rknn_create_mem_from_fd (uncached-dma32), weight_owner',
+    why: '2x2 正交实验定位出旧 rknn_create_mem Cacheable GEM 导致 35.8% RGB 脏缓存行污染；切为 system-uncached-dma32 + rknn_create_mem_from_fd 后取得 50/50 独立启动 0 失败，并用 weight_owner 保活主权重。',
+    snippetTitle: 'CMake 链接与 H1 根治架构',
+    snippet: `target_link_libraries(ev_inference
+  PUBLIC  ev_postprocess ev_npu_pool
+  PRIVATE ev_preprocess \${RKNN_LIB}
+)
+// 每个 NPU Worker 持有:
+//   - rknn_dup_context() 派生上下文 + shared_ptr<const Impl> weight_owner 防悬空
+//   - 独占 system-uncached-dma32 输入缓冲 (rknn_create_mem_from_fd) 彻底隔离 CPU 脏缓存行`
+  },
+  ev_codec: {
+    layerName: 'Layer 3 · 硬件 SDK 私有隔离层 (PRIVATE librockchip_mpp)',
+    layerClass: 'is-private',
+    title: 'ev_decoder / ev_encoder — Rockchip MPP 硬件编解码适配层',
+    subtitle: 'CMake 静态库 · 隐藏 MPP 上下文/BufferGroup/Flush 细节，M5 perf 调优关键战场',
+    cmakeDeps: ['PUBLIC: ev_common', 'PRIVATE: librockchip_mpp'],
+    files: 'src/codec/mpp_decoder.hpp, mpp_decoder.cpp, mpp_encoder.hpp, mpp_encoder.cpp',
+    symbols: 'MppDecoder, MppEncoder, MPP_DEC_SET_IMMEDIATE_OUT, EXT_DMA, DPB reset, Annex-B NAL 扫描',
+    why: '① M4 修复重连 DPB 残留花屏；② M5 perf 热点定位到 35.37% h264_nal_types 字节流扫描开销；③ 通过 EXT_DMA 零拷贝导入 dma_fd 并在切流时安全重建/排空解码器。',
+    snippetTitle: 'CMake PRIVATE 隔离与 MPP 关键配置',
+    snippet: `target_link_libraries(ev_decoder PUBLIC ev_common PRIVATE \${MPP_LIB})
+target_link_libraries(ev_encoder PUBLIC ev_common PRIVATE \${MPP_LIB})
+// 关键工程机制:
+//   - Decoder 启用 MPP_DEC_SET_IMMEDIATE_OUT 降低首帧吐出延迟，重连重置 DPB
+//   - Encoder 通过 EXT_DMA 导入 NV12 dma_fd 进行零拷贝硬编`
+  },
+  ev_rtsp: {
+    layerName: 'Layer 3 · 媒体协议私有隔离层 (PRIVATE FFmpeg)',
+    layerClass: 'is-private',
+    title: 'ev_rtsp_source / ev_rtsp_publisher — FFmpeg RTSP 拉流与发布器',
+    subtitle: 'CMake 静态库 · 屏蔽 AVFormatContext / AVPacket 复杂生命周期，支持等 IDR 重连',
+    cmakeDeps: ['ev_rtsp_source: PUBLIC ev_common, PRIVATE avformat avutil avcodec', 'ev_rtsp_publisher: PUBLIC ev_common, PRIVATE avformat avutil'],
+    files: 'src/stream/rtsp_source.hpp/.cpp, src/stream/rtsp_publisher.hpp/.cpp',
+    symbols: 'RtspSource, RtspPublisher, Annex-B 规范化, Wait-IDR 断线重连状态机',
+    why: '把 AVPacket Annex-B 过滤/规范化、TCP 传输超时与断流后丢弃非 IDR 残帧全部封装在 adapter 层内，保证上游/下游在双板网络抖动下不向 MPP 喂入损坏帧。',
+    snippetTitle: 'CMake PRIVATE 隔离 FFmpeg 头文件',
+    snippet: `target_link_libraries(ev_rtsp_source PUBLIC ev_common PRIVATE \${FFMPEG_DEC_LIBS})
+target_link_libraries(ev_rtsp_publisher PUBLIC ev_common PRIVATE \${FFMPEG_PUB_LIBS})
+// RtspSource -> 仅对外吐出规范化 Annex-B 帧包并保障重连首帧为 IDR 关键帧`
+  },
+  ev_postprocess: {
+    layerName: 'Layer 2 · 纯 C++17 核心引擎 (11/11 CTest)',
+    layerClass: 'is-pure',
+    title: 'ev_postprocess — YOLOv8 NEON 定点后处理与 NMS',
+    subtitle: 'CMake 静态库 · 纯 C++17 + ev_build_options，无任何板端 SDK 依赖',
+    cmakeDeps: ['PUBLIC: ev_build_options (纯 C++17 零 SDK 依赖)'],
+    files: 'src/inference/yolo_postprocess.hpp, src/inference/yolo_postprocess.cpp',
+    symbols: 'YoloPostProcess, DFL Softmax (16-bit NEON), INT8 整数阈值早滤, NMS',
+    why: '借助整数阈值先剔除海量低置信度 Anchor 再做 DFL Softmax 与 NMS，省去无谓反量化；纯 C++17 设计使其可以直接在主机和双板上进行黄金输出回归测试。',
+    snippetTitle: '纯算法零 SDK 隔离',
+    snippet: `add_library(ev_postprocess STATIC src/inference/yolo_postprocess.cpp)
+target_link_libraries(ev_postprocess PUBLIC ev_build_options)
+// 零 librknnrt 依赖: 只吃量化张量指针与 scale/zp 参数，输出标准 Detection 列表`
+  },
+  ev_npu_pool: {
+    layerName: 'Layer 2 · 纯 C++17 并发池与保序调度',
+    layerClass: 'is-pure',
+    title: 'ev_npu_pool + 逐路准入路由 — 3 核负载均衡与严格保序器',
+    subtitle: 'CMake 静态库 · 解耦「推理执行背压/乱序并行」与「单路严格递增帧序」',
+    cmakeDeps: ['LINK: ev_common, Threads::Threads (纯 C++17 可离板压测)'],
+    files: 'src/inference/npu_pool.hpp/.cpp, src/inference/reorder_buffer.hpp, src/pipeline/gateway_inference.hpp',
+    symbols: 'NpuPool, ReorderBuffer, ChannelInference (capacity = 4), InferenceChannels',
+    why: '3 个 Worker 并行推理必然导致同路帧乱序返回；ChannelInference 先做逐路 atomic in_flight < 4 准入并颁发 Lease RAII 令牌，再由 InferenceChannels 路由至各路 ReorderBuffer 按 frame_id 保序吐出。',
+    snippetTitle: 'gateway_inference.hpp 逐路准入契约',
+    snippet: `// 逐路并发上限 (ChannelInference::capacity = 4):
+bool submit(NpuPool& pool, std::shared_ptr<const FrameBuffer> frame) {
+  if (*in_flight_ >= capacity) { ++backpressure_drops_; return true; }
+  auto lease = std::make_shared<Lease>(std::move(frame), in_flight_);
+  lease->view.frame_id = next_;
+  lease->view.channel_id = id_;
+  if (!pool.submit(std::shared_ptr<const FrameBuffer>(lease, &lease->view))) return false;
+  ++next_; // 丢帧不占用序号，ReorderBuffer 零空洞等待
+  return true;
+}`
+  },
+  ev_tracking: {
+    layerName: 'Layer 2 · 纯 C++17 多目标跟踪引擎',
+    layerClass: 'is-pure',
+    title: 'ev_tracking — 0 依赖 ByteTrack (8D Kalman + 精确匈牙利)',
+    subtitle: 'CMake 静态库 · 自研线性代数与分配求解器，脱离 OpenCV / Eigen 独立单测',
+    cmakeDeps: ['PUBLIC: ev_build_options (纯 C++17 零第三方库依赖)'],
+    files: 'src/tracking/byte_tracker.hpp, src/tracking/byte_tracker.cpp',
+    symbols: 'ByteTracker::update(), TrackedObject, ByteTrackConfig, 8D Kalman Filter (B1 修复)',
+    why: '自实现 8D 卡尔曼状态预测与精确匈牙利指派，彻底绕开 OpenCV/Eigen 版本地狱；M4 Part A 中查清并修复了 Kalman 早期帧交叉导致 track_id 跳变的 B1 缺陷。',
+    snippetTitle: 'byte_tracker.hpp 零依赖追踪接口',
+    snippet: `add_library(ev_tracking STATIC src/tracking/byte_tracker.cpp)
+target_link_libraries(ev_tracking PUBLIC ev_build_options)
+
+// ByteTracker::update() -> 高/低置信度两段关联 + removed() 过期轨迹通知`
+  },
+  ev_osd: {
+    layerName: 'Layer 2 · 纯 C++17 原生 YUV 绘制器',
+    layerClass: 'is-pure',
+    title: 'ev_osd — 零 OpenCV NV12 5x7 点阵原地画框写字',
+    subtitle: 'CMake 静态库 · 直接修改 NV12 Y/UV 平面，消除 RGB 往返转换带宽开销',
+    cmakeDeps: ['LINK: ev_common, Threads::Threads (0 OpenCV)'],
+    files: 'src/output/osd_drawer.hpp, src/output/osd_drawer.cpp',
+    symbols: 'OsdDrawer::draw(const FrameBuffer& frame, const std::vector<TrackedObject>& tracks, int channel_id)',
+    why: '不用 cv::Mat / cv::putText，直接在 RGA 复制出来的独立 NV12 FrameBuffer 上写亮度与色度值，省去一次全高清 NV12<->BGR 转换及 30MB+ OpenCV 运行时依赖。',
+    snippetTitle: 'osd_drawer.hpp 原地绘制接口',
+    snippet: `// src/output/osd_drawer.hpp:
+bool draw(const FrameBuffer& frame, const std::vector<TrackedObject>& tracks, int channel_id = -1) const;
+// 直接写由 RGA3 隔离复制出的独立 NV12 Y/UV 平面，绘制 "CH<id>+#<track_id>"`
+  },
+  ev_mqtt: {
+    layerName: 'Layer 2 · 纯 C++17 IoT 协议客户端',
+    layerClass: 'is-pure',
+    title: 'ev_mqtt — 自研 POSIX TCP MQTT 3.1.1 客户端与 WakePipe 异步投递',
+    subtitle: 'CMake 静态库 · 无 libmosquitto 依赖，通过 WakePipe 消除 TSan 竞争与停机卡死',
+    cmakeDeps: ['LINK: ev_build_options, Threads::Threads (纯 POSIX Socket)'],
+    files: 'src/output/mqtt_client.hpp/.cpp, src/output/mqtt_reporter.hpp/.cpp',
+    symbols: 'MqttClient, MqttReporter, WakePipe (self-pipe 唤醒), JSON 结构化告警事件',
+    why: 'M4 Part A 通过 GCC 10.2 TSan 定位并引入 WakePipe 机制，使阻塞在 poll() 上的发送线程可被 stop() 瞬间无竞争唤醒退出；12h 实测 89,955 条 JSON 事件 100% 校验通过。',
+    snippetTitle: 'mqtt_reporter.hpp + WakePipe 停机闭环',
+    snippet: `// 1) MqttReporter: 异步事件队列 -> MqttClient (POSIX TCP MQTT 3.1.1 QoS0/QoS1)
+// 2) WakePipe 机制: 主线程 stop() 写管道 1 字节立即打断工作线程 poll() 阻塞
+//    -> M4 TSan 实测零数据竞争，M5 12h 长测 89,955 条事件全部校验一致`
+  },
+  ev_common: {
+    layerName: 'Layer 1 · 全仓库唯一公共底座',
+    layerClass: 'is-pure',
+    title: 'ev_common — FrameBuffer 契约 · BoundedQueue · thread_scheduling · DMA 同步原语',
+    subtitle: 'CMake 静态库 · 所有 Layer 2/3/4 通过这套底层契约与线程原语交互，解耦跨模块耦合',
+    cmakeDeps: ['PUBLIC: ev_build_options, Threads::Threads (所有模块共同底座)'],
+    files: 'src/common/frame_buffer.hpp, bounded_queue.hpp, thread_scheduling.hpp, dma_heap.hpp, dma_buf_sync.hpp, logger.hpp, scoped_timer.hpp',
+    symbols: 'FrameBuffer (stride/dma_fd/release_cb), BoundedQueue<T>, ThreadScheduling / ThreadRole / configure_current_thread(), IOCTL_SYNC',
+    why: '① FrameBuffer + release_cb 让 V4L2/MPP/RGA/OSD 在不同进程与线程间流转时无需知道对方内存来源；② BoundedQueue 用 std::list::splice 把被挤出旧节点移到锁外析构，彻底杜绝释放回调死锁；③ M5 新增 thread_scheduling 把 A76 绑核与 SCHED_FIFO 收拢到统一原语。',
+    snippetTitle: 'thread_scheduling.hpp (M5 新增核心契约)',
+    snippet: `// src/common/thread_scheduling.hpp — M5 Config C 核心调度原语:
+enum class ThreadRole { Ingest, Mqtt, Inference, ChannelOutput };
+struct ThreadScheduling {
+  bool pin_a76 = false;        // --pin-a76 -> affinity_mask 返回 0xf0 (CPU4-7)
+  int  rt_priority = 0;        // --rt-prio -> SCHED_FIFO + 无权限安全回退
+};
+RealtimeResult configure_current_thread(ThreadRole role, ThreadScheduling options);`
+  }
+};
+
+function initArchInspector() {
+  const inspector = document.getElementById('archInspector');
+  const svgWrap = document.getElementById('archDiagramWrap');
+  if (!inspector || !svgWrap || typeof svgWrap.querySelectorAll !== 'function') {
+    return;
+  }
+
+  const nodes = Array.from(svgWrap.querySelectorAll('.arch-node[data-arch-module]'));
+  if (!nodes.length) {
+    return;
+  }
+
+  let activeId = 'edge_vision';
+
+  function renderInspector(id) {
+    const info = archInspectorData[id];
+    if (!info) {
+      return;
+    }
+    activeId = id;
+
+    nodes.forEach((node) => {
+      const isMatch = node.dataset.archModule === id;
+      node.classList.toggle('active', isMatch);
+      node.setAttribute('aria-pressed', String(isMatch));
+    });
+
+    const targetLayer =
+      id === 'ev_ipc' || id === 'ev_capture'
+        ? 'capture'
+        : id === 'ev_preprocess'
+        ? 'preprocess'
+        : id === 'ev_infer_demo' || id === 'ev_inference' || id === 'ev_postprocess' || id === 'ev_npu_pool' || id === 'ev_tracking'
+        ? 'inference'
+        : id === 'tests_scripts'
+        ? 'tooling'
+        : id === 'ev_common'
+        ? 'common'
+        : 'stream';
+
+    inspector.innerHTML = `
+      <div class="arch-inspector-head">
+        <div>
+          <div class="arch-inspector-badges">
+            <span class="arch-chip ${escapeHtml(info.layerClass)}">${escapeHtml(info.layerName)}</span>
+            <span class="arch-chip">Target: ${escapeHtml(id)}</span>
+          </div>
+          <h4 class="arch-inspector-title">${escapeHtml(info.title)}</h4>
+          <p class="arch-inspector-sub">${escapeHtml(info.subtitle)}</p>
+        </div>
+        <div class="arch-inspector-actions">
+          <button type="button" class="arch-inspector-btn" data-jump-layer="${escapeHtml(targetLayer)}">
+            在下方模块卡片筛选定位 ↓
+          </button>
+        </div>
+      </div>
+      <div class="arch-inspector-body">
+        <div class="arch-inspector-meta">
+          <div class="arch-meta-row">
+            <div class="arch-meta-label">CMake 依赖关系</div>
+            <div class="arch-chip-list">
+              ${info.cmakeDeps
+                .map((dep) => {
+                  const isPriv = dep.indexOf('PRIVATE') !== -1 || dep.indexOf('OpenCV') !== -1;
+                  return `<span class="arch-chip ${isPriv ? 'is-private' : ''}">${escapeHtml(dep)}</span>`;
+                })
+                .join('')}
+            </div>
+          </div>
+          <div class="arch-meta-row">
+            <div class="arch-meta-label">源码文件与核心类 / 原语</div>
+            <div class="arch-meta-val"><strong>源码：</strong><code>${escapeHtml(info.files)}</code><br/><strong>关键符号：</strong><code>${escapeHtml(info.symbols)}</code></div>
+          </div>
+          <div class="arch-meta-row">
+            <div class="arch-meta-label">架构设计意图与踩坑闭环</div>
+            <div class="arch-meta-val">${escapeHtml(info.why)}</div>
+          </div>
+        </div>
+        <div class="arch-inspector-code-wrap">
+          <div class="arch-inspector-code-title">
+            <span>${escapeHtml(info.snippetTitle)}</span>
+            <span>CMake / C++17</span>
+          </div>
+          <pre class="arch-inspector-code"><code>${escapeHtml(info.snippet)}</code></pre>
+        </div>
+      </div>
+    `;
+
+    const jumpBtn = inspector.querySelector('[data-jump-layer]');
+    if (jumpBtn) {
+      jumpBtn.addEventListener('click', () => {
+        const filterBtn = document.querySelector(`#codeFilterBar .code-filter-btn[data-layer="${jumpBtn.dataset.jumpLayer}"]`);
+        if (filterBtn) {
+          filterBtn.click();
+        }
+        const grid = document.getElementById('codeArchGrid');
+        if (grid) {
+          grid.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      });
+    }
+  }
+
+  nodes.forEach((node) => {
+    node.addEventListener('click', () => {
+      renderInspector(node.dataset.archModule);
+    });
+    node.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        renderInspector(node.dataset.archModule);
+      }
+    });
+  });
+
+  renderInspector(activeId);
+}
+
 function initRgaStepper() {
   const nav = document.getElementById('rgaStepperNav');
   const card = document.getElementById('rgaStepperCard');
@@ -1740,6 +2188,7 @@ function initNavDropdown() {
 initNavDropdown();
 renderMilestones();
 initCodeArch();
+initArchInspector();
 renderEdgeAiFramework();
 initTabs();
 initCaptureStepper();

@@ -42,6 +42,10 @@
               <span class="nav-dd-title">M4 多路网关 · ByteTrack + MQTT</span>
               <span class="nav-dd-sub">59.95 FPS 四路 · 3,997 MQTT · 10/10 双板</span>
             </a>
+            <a href="#m5-tuning" role="menuitem">
+              <span class="nav-dd-title">M5 调优 · 驱动 · 12h 拷机 ✅</span>
+              <span class="nav-dd-sub">259万帧 60.00 FPS · 89,955 MQTT · IMX415</span>
+            </a>
           </div>
         </div>
         <a href="#v4l2-deep">V4L2 深化</a>
@@ -97,36 +101,36 @@
       <div class="container">
         <div class="hero-top">
           <div class="hero-copy">
-            <p class="eyebrow">持续演进项目文档 · M0–M4 全阶段已验收 ✅ · 下一站 M5 调优与 12h 拷机</p>
+            <p class="eyebrow">全项目正式结项 ✅ · M0–M5 全 6 阶段已验收（A 调优 · B IMX415 驱动 · C 12 小时跨夜拷机）</p>
             <h1>把每一行嵌入式代码，变成面试场上的硬核底气</h1>
             <p class="lead">
-              基于 <strong>鲁班猫 1N（RK3566 + 野火 IMX415）</strong> 作为前端 IPC 采集编码与 4 路模拟网关源、<strong>鲁班猫 4（RK3588S）</strong> 作为多路边缘 AI 分析盒子的真实双板工程。M4 已完成 <strong>4 路 59.955 FPS · 3,997 条 MQTT 100% 校验 · 双板 6 轮 10/10 全绿</strong> 验收闭环。
+              基于 <strong>鲁班猫 1N（RK3566 + 野火 IMX415 2-lane→rkisp）</strong> 与 <strong>鲁班猫 4（RK3588S · A76+FIFO 调度）</strong> 打造的端侧双板 AI 网关。M0→M5 全闭环收官：12 小时脱离 SSH 跨夜稳态发布 <strong>2,592,094 帧（60.0003 FPS）</strong>、<strong>89,955 条 MQTT 100% 校验</strong>、RSS 平台零泄漏与双板 <strong>11/11 全绿</strong>。
             </p>
             <div class="hero-actions">
-              <a class="btn btn-primary" href="#m4-gateway">查看 M4 多路网关 &amp; 5 大架构取舍</a>
-              <a class="btn btn-ghost" href="#interview">开始面试自检（60 题）</a>
+              <a class="btn btn-primary" href="#m5-tuning">查看 M5 调优 · IMX415 · 12h 跨夜闭环</a>
+              <a class="btn btn-ghost" href="#interview">开始面试自检（68 题）</a>
             </div>
           </div>
           <div class="kpi-grid">
             <div class="kpi-card">
-              <div class="kpi-label">四路网关 21m 汇总吞吐（M4 Part B ✅）</div>
-              <div class="kpi-value">59.955 <span>FPS</span></div>
-              <div class="kpi-note">75,623 帧 4 路并发 · NPU 三核 ~30.2% · 1,197 窗零空帧</div>
+              <div class="kpi-label">12 小时跨夜稳态吞吐（M5 Part C ✅）</div>
+              <div class="kpi-value">60.0003 <span>FPS</span></div>
+              <div class="kpi-note">2,592,094 帧 4 路 · s=60 零空窗 · 丢帧仅 0.0006%</div>
             </div>
             <div class="kpi-card">
-              <div class="kpi-label">三核 NPU 异步池（M3 H1 / M4 ✅）</div>
-              <div class="kpi-value">120.245 <span>FPS</span></div>
-              <div class="kpi-note">单核 30.5 → 3.92× · 50/50 零故障 · uncached-dma32</div>
+              <div class="kpi-label">perf 剖析 &amp; Config C 调度调优（M5A ✅）</div>
+              <div class="kpi-value">161.5 <span>ms P99</span></div>
+              <div class="kpi-note">A 170.5→C 161.5 (Max 278.5) · 揪 35.37% h264 热点</div>
             </div>
             <div class="kpi-card">
-              <div class="kpi-label">4 路板内延迟 P50 / P99（M4 实测 ✅）</div>
-              <div class="kpi-value">93.5–102.5 <span>ms</span></div>
-              <div class="kpi-note">各路 P99 146.5–167.5 ms · RGA 复制 1.5ms + OSD 0.5ms</div>
+              <div class="kpi-label">12h RSS 平台零泄漏 &amp; 温控（M5C ✅）</div>
+              <div class="kpi-value">126,948 <span>KiB</span></div>
+              <div class="kpi-note">Hour 5–12 恒定 (FD=179) · 4 号机 38.8°C (0 降频)</div>
             </div>
             <div class="kpi-card">
-              <div class="kpi-label">双板 6 轮门禁 &amp; MQTT 校验（M4 ✅）</div>
-              <div class="kpi-value">10/10 <span>CTest</span></div>
-              <div class="kpi-note">Release/ASan/TSan 全绿 · 3,997/3,997 JSON 合法 · FD=177</div>
+              <div class="kpi-label">双板 6 轮门禁 &amp; 12h MQTT（M5 ✅）</div>
+              <div class="kpi-value">11 / 11 <span>CTest</span></div>
+              <div class="kpi-note">Release/ASan/TSan 全绿 · 89,955/89,955 JSON 零漏</div>
             </div>
           </div>
         </div>
@@ -135,10 +139,10 @@
         <div class="panel topology-panel">
           <div class="panel-header">
             <div>
-              <h2>双板硬件与系统拓扑（已评审锁定）</h2>
-              <p>模拟海康 / 大华真实“前端智能 IPC + 边缘 AI 分析盒子”生产形态</p>
+              <h2>双板硬件与系统拓扑（M0–M5 全阶段已实机核验）</h2>
+              <p>模拟海康 / 大华真实“前端智能 IPC + 边缘 AI 分析盒子”生产形态 · 含活体 DTS/ISP/3A 与 Config C 12h 跨夜拓扑</p>
             </div>
-            <span class="status-pill status-done">M0–M4 已验收 ✅ · 下一站 M5 调优压测</span>
+            <span class="status-pill status-done">M0–M5 6/6 全阶段闭环 ✅ · 12h 259 万帧</span>
           </div>
           <div class="svg-wrap">
             <svg viewBox="0 0 1060 270" class="diagram-svg" role="img" aria-label="EdgeVision-RK 双板硬件拓扑图">
@@ -155,67 +159,67 @@
               <rect x="18" y="65" width="165" height="130" rx="12" fill="#f0fdfa" stroke="#0d9488" stroke-width="2" />
               <text x="100" y="96" text-anchor="middle" font-size="14" font-weight="700" fill="#0f172a">野火 IMX415</text>
               <text x="100" y="118" text-anchor="middle" font-size="12" fill="#0f766e">MIPI CSI-2 (2-lane)</text>
-              <text x="100" y="142" text-anchor="middle" font-size="11.5" fill="#475569">Sony 8MP Sensor</text>
-              <text x="100" y="162" text-anchor="middle" font-size="11.5" fill="#475569">I2C 1-001a · 15fps</text>
-              <rect x="48" y="172" width="104" height="18" rx="4" fill="#ccfbf1" />
-              <text x="100" y="185" text-anchor="middle" font-size="10.5" font-weight="600" fill="#115e59">M0/M1 已打通</text>
+              <text x="100" y="142" text-anchor="middle" font-size="11.5" fill="#475569">builtin · rkisp 直连</text>
+              <text x="100" y="162" text-anchor="middle" font-size="11.5" fill="#475569">1-001a · AIQ 3A 闭环</text>
+              <rect x="42" y="172" width="116" height="18" rx="4" fill="#ccfbf1" />
+              <text x="100" y="185" text-anchor="middle" font-size="10.2" font-weight="600" fill="#115e59">M5B 实机DTS闭环✅</text>
 
               <!-- Arrow Sensor -> 1N -->
               <line x1="183" y1="130" x2="232" y2="130" stroke="#0d9488" stroke-width="2.2" marker-end="url(#arrow-teal)" />
-              <text x="208" y="120" text-anchor="middle" font-size="10.5" fill="#0f766e">CSI0</text>
+              <text x="208" y="120" text-anchor="middle" font-size="10.5" fill="#0f766e">CSI-2</text>
 
               <!-- LubanCat 1N -->
               <rect x="238" y="25" width="265" height="215" rx="14" fill="#ffffff" stroke="#2563eb" stroke-width="2" />
               <rect x="238" y="25" width="265" height="36" rx="14" fill="#eff6ff" />
-              <text x="370" y="48" text-anchor="middle" font-size="13.5" font-weight="700" fill="#1d4ed8">鲁班猫 1N（RK3566 · 4 路供流）</text>
-              <text x="370" y="79" text-anchor="middle" font-size="11.5" fill="#64748b">Debian 12 · Kernel 6.1 · eth0: 192.168.10.1</text>
+              <text x="370" y="48" text-anchor="middle" font-size="13.5" font-weight="700" fill="#1d4ed8">鲁班猫 1N（RK3566 · 12h05m 供流）</text>
+              <text x="370" y="79" text-anchor="middle" font-size="11.5" fill="#64748b">Debian 12 · Linux 6.1.99 · eth0: 192.168.10.1</text>
 
               <rect x="256" y="92" width="229" height="44" rx="8" fill="#ecfdf5" stroke="#10b981" stroke-width="1.5" />
-              <text x="370" y="111" text-anchor="middle" font-size="12" font-weight="600" fill="#065f46">V4l2Camera + ev_ipc (M1/M3B ✅)</text>
-              <text x="370" y="128" text-anchor="middle" font-size="11" fill="#047857">IMX415 MPP 硬编 /cam · FD 恒 22</text>
+              <text x="370" y="111" text-anchor="middle" font-size="12" font-weight="600" fill="#065f46">V4l2 (1-plane NV12) + ev_ipc ✅</text>
+              <text x="370" y="128" text-anchor="middle" font-size="11" fill="#047857">12h 发布 652,509 帧 · 0 丢 · FD=22</text>
 
               <rect x="256" y="148" width="229" height="44" rx="8" fill="#ecfdf5" stroke="#10b981" stroke-width="1.5" />
-              <text x="370" y="167" text-anchor="middle" font-size="12" font-weight="600" fill="#065f46">1 真 + 3 实景回放 /sim1..3 (M4 ✅)</text>
-              <text x="370" y="184" text-anchor="middle" font-size="11" fill="#047857">-c:v copy ~60FPS · 1N CPU 23.38%</text>
+              <text x="370" y="167" text-anchor="middle" font-size="12" font-weight="600" fill="#065f46">1 真 + 3 回放 (/cam,/sim1..3) ✅</text>
+              <text x="370" y="184" text-anchor="middle" font-size="11" fill="#047857">RSS 稳居 29,228K · 脱离SSH 43,500s</text>
 
-              <text x="370" y="220" text-anchor="middle" font-size="11" fill="#64748b">GOP=15 无 B 帧 · 支持独立停 sim2</text>
+              <text x="370" y="220" text-anchor="middle" font-size="11" fill="#64748b">SoC 中位 74.4°C (18,195 样本≥75°C [?])</text>
 
               <!-- Gigabit Ethernet Link -->
               <line x1="503" y1="130" x2="598" y2="130" stroke="#2563eb" stroke-width="3" marker-end="url(#arrow-blue)" />
               <rect x="510" y="88" width="82" height="32" rx="6" fill="#eff6ff" stroke="#93c5fd" />
               <text x="551" y="102" text-anchor="middle" font-size="10.5" font-weight="700" fill="#1d4ed8">千兆直连</text>
-              <text x="551" y="115" text-anchor="middle" font-size="10" fill="#1e40af">4 路 ~60FPS</text>
+              <text x="551" y="115" text-anchor="middle" font-size="10" fill="#1e40af">4 路 60 FPS</text>
               <text x="551" y="150" text-anchor="middle" font-size="10.5" fill="#475569">eth0 RTSP/TCP</text>
 
               <!-- LubanCat 4 -->
               <rect x="604" y="25" width="438" height="215" rx="14" fill="#ffffff" stroke="#0f172a" stroke-width="2" />
               <rect x="604" y="25" width="438" height="36" rx="14" fill="#f1f5f9" />
-              <text x="823" y="48" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0f172a">鲁班猫 4（RK3588S 边缘 AI 多路分析网关）</text>
-              <text x="823" y="79" text-anchor="middle" font-size="11.5" fill="#64748b">Debian 11 · Kernel 5.10 · eth0: 192.168.10.2 · 6 TOPS 三核 NPU</text>
+              <text x="823" y="48" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0f172a">鲁班猫 4（RK3588S · Config C 12h 拷机节点）</text>
+              <text x="823" y="79" text-anchor="middle" font-size="11.5" fill="#64748b">Debian 11 · Kernel 5.10 · eth0: 192.168.10.2 · SoC 38.8°C (0 降频)</text>
 
               <!-- Pipeline boxes inside RK3588S -->
               <rect x="622" y="96" width="122" height="62" rx="8" fill="#ecfdf5" stroke="#10b981" stroke-width="1.6" />
-              <text x="683" y="118" text-anchor="middle" font-size="12" font-weight="700" fill="#065f46">4路硬解 + RGA3</text>
-              <text x="683" y="135" text-anchor="middle" font-size="10.5" fill="#047857">in_flight≤4 准入</text>
-              <text x="683" y="150" text-anchor="middle" font-size="10" font-weight="700" fill="#059669">M2/M4 零拷贝 ✅</text>
+              <text x="683" y="118" text-anchor="middle" font-size="12" font-weight="700" fill="#065f46">A55 收 + 硬解</text>
+              <text x="683" y="135" text-anchor="middle" font-size="10.5" fill="#047857">CPU0–3 · in_flight≤4</text>
+              <text x="683" y="150" text-anchor="middle" font-size="10" font-weight="700" fill="#059669">M4/M5 零拷贝 ✅</text>
 
               <line x1="744" y1="127" x2="764" y2="127" stroke="#2563eb" stroke-width="1.8" marker-end="url(#arrow-blue)" />
 
               <rect x="768" y="96" width="128" height="62" rx="8" fill="#ecfdf5" stroke="#10b981" stroke-width="1.6" />
-              <text x="832" y="118" text-anchor="middle" font-size="12" font-weight="700" fill="#065f46">3核池 + ByteTrack</text>
-              <text x="832" y="135" text-anchor="middle" font-size="10.5" fill="#047857">30.2% NPU · 59.95 FPS</text>
-              <text x="832" y="150" text-anchor="middle" font-size="10" font-weight="700" fill="#059669">M3/M4 ✅ 零跨路拖累</text>
+              <text x="832" y="118" text-anchor="middle" font-size="12" font-weight="700" fill="#065f46">A76+FIFO 3核池</text>
+              <text x="832" y="135" text-anchor="middle" font-size="10.5" fill="#047857">CPU4–7 · NPU 1GHz</text>
+              <text x="832" y="150" text-anchor="middle" font-size="10" font-weight="700" fill="#059669">2,592,094 帧 ✅</text>
 
               <line x1="896" y1="127" x2="916" y2="127" stroke="#2563eb" stroke-width="1.8" marker-end="url(#arrow-blue)" />
 
               <rect x="920" y="96" width="106" height="62" rx="8" fill="#ecfdf5" stroke="#10b981" stroke-width="1.6" />
               <text x="973" y="118" text-anchor="middle" font-size="12" font-weight="700" fill="#065f46">OSD/MPP/MQTT</text>
-              <text x="973" y="135" text-anchor="middle" font-size="10.5" fill="#047857">/ev0..3 + 告警</text>
-              <text x="973" y="150" text-anchor="middle" font-size="10" font-weight="700" fill="#059669">M4 ✅ 3,997条JSON</text>
+              <text x="973" y="135" text-anchor="middle" font-size="10.5" fill="#047857">89,955 MQTT</text>
+              <text x="973" y="150" text-anchor="middle" font-size="10" font-weight="700" fill="#059669">60.000 FPS 100% ✅</text>
 
               <rect x="622" y="176" width="404" height="44" rx="8" fill="#ecfdf5" stroke="#10b981" stroke-width="1.2" />
-              <text x="824" y="195" text-anchor="middle" font-size="11" font-weight="600" fill="#065f46">已验收：4路硬解 · 3核NPU · Reorder · ByteTrack · NV12 OSD · POSIX MQTT</text>
-              <text x="824" y="211" text-anchor="middle" font-size="10.5" fill="#047857">21m 4路长测 75,623 帧 · 整板 CPU 14.19% · FD 恒 177 · 双板 6 轮 10/10 全绿</text>
+              <text x="824" y="195" text-anchor="middle" font-size="11" font-weight="600" fill="#065f46">12h (43,200s) 跨夜零崩溃：RSS 恒 126,948K (Hour 5–12) · FD=179 · 丢帧 0.0006%</text>
+              <text x="824" y="211" text-anchor="middle" font-size="10.5" fill="#047857">双板 Release / ASan(-fno-pie) / Full TSan 全部 11/11 · 定时退出残留为 0</text>
             </svg>
           </div>
         </div>
@@ -385,140 +389,240 @@
     <section id="code-arch" class="section">
       <div class="container">
         <div class="section-head">
-          <h2>项目代码总览与分层软件架构（持续演进蓝图）</h2>
-          <p>从 <code>CMakeLists.txt</code> 目标依赖、核心类/函数契约到关键代码片段一图打通；清晰区分<strong>已验收模块（M0–M4 全阶段）</strong>与<strong>M5 性能调优与驱动闭环扩展位</strong>。</p>
+          <h2>项目代码总览与分层软件架构（M0–M5 全闭环终版）</h2>
+          <p>从 <code>CMakeLists.txt</code> 目标依赖、核心类/函数契约到关键代码片段一图打通；<strong>M0–M5 全 6 阶段已验收 ✅</strong>，所有核心引擎、调度调优、12h 监督器与 11 套自动化单测全部落地闭环。</p>
         </div>
 
         <!-- Panel 1: Layered Software Architecture & CMake Target Graph -->
         <div class="panel">
           <div class="panel-header">
             <div>
-              <h3>分层软件架构与 Modern CMake 依赖拓扑</h3>
-              <p>核心设计原则：<strong>无硬件依赖逻辑（<code>ev_common / ev_postprocess / ev_npu_pool / ev_osd / ev_tracking / ev_mqtt</code>）与板端 SDK 解耦</strong>，全部支持双板 CTest + ASan/TSan 脱离硬件验证</p>
+              <h3>分层软件架构与 Modern CMake 依赖全景（4 层 · 3 大主程序 · 13 库 · 11 CTest）</h3>
+              <p>核心设计一目了然：<strong>蓝框 = 硬件/媒体 SDK 私有隔离层（<code>PRIVATE</code> 链接，藏住库头文件）</strong>，<strong>绿框 = 纯 C++17 核心层（零板端依赖，11 套 CTest 可跑 ASan/TSan）</strong> · <strong>点击图中任意模块方框，下方实时展开 CMake 依赖、源码文件、核心类与关键代码</strong></p>
             </div>
-            <span class="status-pill status-done">C++17 · 10 CTest 双板 6 轮全绿</span>
+            <span class="status-pill status-done">4 层清晰解耦 · M0–M5 全闭环 ✅</span>
           </div>
 
-          <div class="svg-wrap">
-            <svg viewBox="0 0 1060 408" class="diagram-svg" role="img" aria-label="EdgeVision-RK 分层软件架构与 CMake Target 依赖全景图">
+          <div class="svg-wrap" id="archDiagramWrap">
+            <svg viewBox="0 0 1160 494" class="diagram-svg" role="img" aria-label="EdgeVision-RK 四层软件架构与 Modern CMake 依赖全景图">
               <defs>
+                <filter id="arch-shadow" x="-3%" y="-3%" width="106%" height="110%">
+                  <feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="#0f172a" flood-opacity="0.06" />
+                </filter>
                 <marker id="arr-arch-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
                   <path d="M 0 1 L 10 5 L 0 9 z" fill="#2563eb" />
                 </marker>
                 <marker id="arr-arch-slate" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
                   <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b" />
                 </marker>
-                <marker id="arr-arch-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
-                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#d97706" />
+                <marker id="arr-arch-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#059669" />
                 </marker>
               </defs>
 
-              <!-- Legend -->
-              <rect x="20" y="10" width="14" height="14" rx="3" fill="#ecfdf5" stroke="#10b981" stroke-width="1.5" />
-              <text x="40" y="21" font-size="11" fill="#065f46" font-weight="600">M0–M3 已验收</text>
-              <rect x="148" y="10" width="14" height="14" rx="3" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5" />
-              <text x="168" y="21" font-size="11" fill="#1d4ed8" font-weight="600">M4 多路网关/跟踪/MQTT 已验收（10/10 CTest ✅）</text>
-              <rect x="496" y="10" width="14" height="14" rx="3" fill="#fefce8" stroke="#eab308" stroke-width="1.5" stroke-dasharray="3 2" />
-              <text x="516" y="21" font-size="11" fill="#854d0e" font-weight="600">M5 调优与驱动闭环扩展位（按 docs/ROADMAP.md 演进）</text>
+              <!-- Top Color Legend -->
+              <rect x="142" y="8" width="14" height="14" rx="3" fill="#f1f5f9" stroke="#475569" stroke-width="1.5" />
+              <text x="162" y="19" font-size="11" fill="#334155" font-weight="600">Layer 4 进程入口与测试工具</text>
+              <rect x="334" y="8" width="14" height="14" rx="3" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5" />
+              <text x="354" y="19" font-size="11" fill="#1e40af" font-weight="600">Layer 3 SDK 私有隔离层 (PRIVATE 链接)</text>
+              <rect x="598" y="8" width="14" height="14" rx="3" fill="#ecfdf5" stroke="#10b981" stroke-width="1.5" />
+              <text x="618" y="19" font-size="11" fill="#065f46" font-weight="600">Layer 2 纯 C++17 无硬件核心 (11 CTest ✅)</text>
+              <rect x="898" y="8" width="14" height="14" rx="3" fill="#0f172a" />
+              <text x="918" y="19" font-size="11" fill="#0f172a" font-weight="600">Layer 1 ev_common 统一基建</text>
 
-              <!-- Row 1: Application / Entrypoints + M5 Layer -->
-              <rect x="20" y="36" width="198" height="72" rx="10" fill="#ecfdf5" stroke="#10b981" stroke-width="1.6" />
-              <text x="119" y="57" text-anchor="middle" font-size="12" font-weight="700" fill="#065f46">ev_ipc（1N 推流 ✅）</text>
-              <text x="119" y="75" text-anchor="middle" font-size="10.5" fill="#047857">src/ipc/ipc_main.cpp</text>
-              <text x="119" y="93" text-anchor="middle" font-size="10" fill="#059669">IMX415 /cam + /sim1..3</text>
+              <!-- Swimlane Band Backgrounds -->
+              <rect x="14" y="34" width="1132" height="94" rx="12" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2" />
+              <rect x="14" y="144" width="1132" height="102" rx="12" fill="#f8fbff" stroke="#bfdbfe" stroke-width="1.2" />
+              <rect x="14" y="264" width="1132" height="96" rx="12" fill="#f3fcf8" stroke="#a7f3d0" stroke-width="1.2" />
 
-              <rect x="236" y="36" width="234" height="72" rx="10" fill="#ecfdf5" stroke="#10b981" stroke-width="1.6" />
-              <text x="353" y="57" text-anchor="middle" font-size="12" font-weight="700" fill="#065f46">ev_infer_demo（离线池 ✅）</text>
-              <text x="353" y="75" text-anchor="middle" font-size="10.5" fill="#047857">src/inference/infer_demo.cpp</text>
-              <text x="353" y="93" text-anchor="middle" font-size="10" fill="#059669">单核 30.5 → 三核 120.2 FPS</text>
+              <!-- Left Layer Labels -->
+              <text x="76" y="72" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">Layer 4</text>
+              <text x="76" y="90" text-anchor="middle" font-size="10.5" fill="#475569">应用进程入口</text>
+              <text x="76" y="106" text-anchor="middle" font-size="9.5" fill="#64748b">按需拼装下层库</text>
 
-              <rect x="488" y="36" width="268" height="72" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="1.8" />
-              <text x="622" y="57" text-anchor="middle" font-size="12" font-weight="700" fill="#1e40af">edge_vision（4路网关 M4 ✅）</text>
-              <text x="622" y="75" text-anchor="middle" font-size="10.5" fill="#1d4ed8">stream_main.cpp + gateway_inference.hpp</text>
-              <text x="622" y="93" text-anchor="middle" font-size="10" fill="#2563eb">4路硬解→3核池→ByteTrack→OSD/MQTT</text>
+              <text x="76" y="185" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1e40af">Layer 3</text>
+              <text x="76" y="203" text-anchor="middle" font-size="10.5" fill="#1d4ed8">SDK 隔离封装层</text>
+              <text x="76" y="219" text-anchor="middle" font-size="9.5" fill="#3b82f6">V4L2/RGA/RKNN/MPP</text>
 
-              <rect x="774" y="36" width="266" height="72" rx="10" fill="#fefce8" stroke="#eab308" stroke-width="1.6" stroke-dasharray="5 3" />
-              <text x="907" y="57" text-anchor="middle" font-size="12" font-weight="700" fill="#854d0e">M5 调优与驱动闭环扩展位</text>
-              <text x="907" y="75" text-anchor="middle" font-size="10.5" fill="#a16207">devfreq 锁频 · perf · A76 绑核</text>
-              <text x="907" y="93" text-anchor="middle" font-size="10" fill="#a16207">100+实拍图 · 12h拷机 · imx415.c</text>
+              <text x="76" y="303" text-anchor="middle" font-size="11.5" font-weight="700" fill="#065f46">Layer 2</text>
+              <text x="76" y="321" text-anchor="middle" font-size="10.5" fill="#047857">纯 C++ 核心引擎</text>
+              <text x="76" y="337" text-anchor="middle" font-size="9.5" fill="#059669">脱离板子可单测</text>
 
-              <!-- Arrows Row 1 -> Row 2 -->
-              <line x1="119" y1="108" x2="119" y2="138" stroke="#64748b" stroke-width="1.6" marker-end="url(#arr-arch-slate)" />
-              <line x1="318" y1="108" x2="318" y2="138" stroke="#64748b" stroke-width="1.6" marker-end="url(#arr-arch-slate)" />
-              <line x1="398" y1="108" x2="540" y2="138" stroke="#64748b" stroke-width="1.6" marker-end="url(#arr-arch-slate)" />
-              <line x1="594" y1="108" x2="594" y2="138" stroke="#2563eb" stroke-width="1.5" stroke-dasharray="4 2" marker-end="url(#arr-arch-blue)" />
-              <line x1="879" y1="108" x2="879" y2="138" stroke="#d97706" stroke-width="1.5" stroke-dasharray="4 2" marker-end="url(#arr-arch-amber)" />
+              <!-- ==================== LAYER 4: Executables & Tooling ==================== -->
+              <g class="arch-node" data-arch-module="ev_ipc" role="button" tabindex="0">
+                <rect x="142" y="45" width="214" height="72" rx="9" fill="#ffffff" stroke="#475569" stroke-width="1.6" filter="url(#arch-shadow)" />
+                <text x="249" y="65" text-anchor="middle" font-size="11.8" font-weight="700" fill="#0f172a">ev_ipc (1N 采集推流进程)</text>
+                <text x="249" y="83" text-anchor="middle" font-size="9.8" font-family="monospace" fill="#475569">src/ipc/ipc_main.cpp</text>
+                <text x="249" y="102" text-anchor="middle" font-size="9.3" fill="#0f766e">链: capture + encoder + publisher</text>
+              </g>
 
-              <!-- Row 2: Hardware Integration Layer -->
-              <rect x="20" y="142" width="218" height="84" rx="10" fill="#ecfdf5" stroke="#10b981" stroke-width="1.6" />
-              <text x="129" y="164" text-anchor="middle" font-size="12" font-weight="700" fill="#065f46">ev_capture（输入源层）</text>
-              <text x="129" y="182" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#047857">V4l2Camera (MPLANE+EXPBUF)</text>
-              <text x="129" y="200" text-anchor="middle" font-size="10" fill="#059669">4× DMA-BUF · poll+eventfd</text>
-              <text x="129" y="216" text-anchor="middle" font-size="9.5" fill="#047857">+ RtspSource 多路 --channel</text>
+              <g class="arch-node" data-arch-module="edge_vision" role="button" tabindex="0">
+                <rect x="368" y="45" width="322" height="72" rx="9" fill="#eff6ff" stroke="#1d4ed8" stroke-width="2" filter="url(#arch-shadow)" />
+                <text x="529" y="65" text-anchor="middle" font-size="12" font-weight="700" fill="#1e3a8a">edge_vision (4 号机多路网关主程序)</text>
+                <text x="529" y="83" text-anchor="middle" font-size="9.5" font-family="monospace" fill="#1e40af">stream_main · stream_options · gateway_inference · metrics</text>
+                <text x="529" y="102" text-anchor="middle" font-size="9.3" fill="#2563eb">按 Config C 装配 Layer 3+2 全部采集/AI/跟踪/OSD/MQTT</text>
+              </g>
 
-              <rect x="256" y="142" width="218" height="84" rx="10" fill="#ecfdf5" stroke="#10b981" stroke-width="1.6" />
-              <text x="365" y="164" text-anchor="middle" font-size="12" font-weight="700" fill="#065f46">ev_preprocess（RGA 层）</text>
-              <text x="365" y="182" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#047857">RgaProcessor · RgaRgbTarget</text>
-              <text x="365" y="200" text-anchor="middle" font-size="10" fill="#059669">Letterbox + NV12 副本 (1.5 ms)</text>
-              <text x="365" y="216" text-anchor="middle" font-size="9.5" fill="#047857">私有链接 librga (im2d)</text>
+              <g class="arch-node" data-arch-module="ev_infer_demo" role="button" tabindex="0">
+                <rect x="702" y="45" width="198" height="72" rx="9" fill="#ffffff" stroke="#475569" stroke-width="1.6" filter="url(#arch-shadow)" />
+                <text x="801" y="65" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">ev_infer_demo (+ capture_demo)</text>
+                <text x="801" y="83" text-anchor="middle" font-size="9.5" font-family="monospace" fill="#475569">infer_demo.cpp · capture_demo</text>
+                <text x="801" y="102" text-anchor="middle" font-size="9.3" fill="#1d4ed8">链: preprocess + inference + OpenCV</text>
+              </g>
 
-              <rect x="492" y="142" width="268" height="84" rx="10" fill="#ecfdf5" stroke="#10b981" stroke-width="1.6" />
-              <text x="626" y="164" text-anchor="middle" font-size="12" font-weight="700" fill="#065f46">ev_inference（RKNN 集成层）</text>
-              <text x="626" y="182" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#047857">RknnDetector · npu_pool_rknn.cpp</text>
-              <text x="626" y="200" text-anchor="middle" font-size="10" fill="#059669">uncached-dma32 + rknn_dup_context</text>
-              <text x="626" y="216" text-anchor="middle" font-size="9.5" fill="#047857">三核长测均衡 ~30.2% · FD 恒定</text>
+              <g class="arch-node" data-arch-module="tests_scripts" role="button" tabindex="0">
+                <rect x="912" y="45" width="222" height="72" rx="9" fill="#ecfdf5" stroke="#059669" stroke-width="1.6" filter="url(#arch-shadow)" />
+                <text x="1023" y="65" text-anchor="middle" font-size="11.5" font-weight="700" fill="#065f46">11 CTest &amp; 运维脚本</text>
+                <text x="1023" y="83" text-anchor="middle" font-size="9.5" font-family="monospace" fill="#047857">tests/test_*.cpp · m5_12h_soak.py</text>
+                <text x="1023" y="102" text-anchor="middle" font-size="9.3" fill="#059669">脱离板子直测 Layer 2+1 (ASan/TSan)</text>
+              </g>
 
-              <rect x="778" y="142" width="262" height="84" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="1.6" />
-              <text x="909" y="164" text-anchor="middle" font-size="12" font-weight="700" fill="#1e40af">codec/stream/osd/mqtt（M4 ✅）</text>
-              <text x="909" y="182" text-anchor="middle" font-size="10.5" font-family="monospace" fill="#1d4ed8">MppEnc/Dec · OsdDrawer · MqttClient</text>
-              <text x="909" y="200" text-anchor="middle" font-size="10" fill="#2563eb">CH&lt;id&gt;+#&lt;track&gt; · WakePipe + poll()</text>
-              <text x="909" y="216" text-anchor="middle" font-size="10" fill="#059669">10 CTest: +tracker +gateway +mqtt</text>
+              <!-- Vertical Dependency Stems L4 -> L3/L2 -->
+              <line x1="242" y1="117" x2="242" y2="152" stroke="#64748b" stroke-width="1.6" marker-end="url(#arr-arch-slate)" />
+              <line x1="529" y1="117" x2="529" y2="152" stroke="#2563eb" stroke-width="1.8" marker-end="url(#arr-arch-blue)" />
+              <line x1="636" y1="117" x2="636" y2="152" stroke="#2563eb" stroke-width="1.6" marker-end="url(#arr-arch-blue)" />
+              <line x1="801" y1="117" x2="680" y2="152" stroke="#64748b" stroke-width="1.5" marker-end="url(#arr-arch-slate)" />
+              <line x1="1023" y1="117" x2="1023" y2="271" stroke="#059669" stroke-width="1.6" stroke-dasharray="4 2" marker-end="url(#arr-arch-green)" />
 
-              <!-- Arrows Row 2 -> Row 3 -->
-              <line x1="572" y1="226" x2="360" y2="254" stroke="#2563eb" stroke-width="1.6" marker-end="url(#arr-arch-blue)" />
-              <line x1="658" y1="226" x2="620" y2="254" stroke="#2563eb" stroke-width="1.6" marker-end="url(#arr-arch-blue)" />
-              <line x1="880" y1="226" x2="900" y2="254" stroke="#2563eb" stroke-width="1.6" marker-end="url(#arr-arch-blue)" />
-              <line x1="129" y1="226" x2="129" y2="332" stroke="#64748b" stroke-width="1.5" marker-end="url(#arr-arch-slate)" />
+              <!-- ==================== LAYER 3: Hardware / Media SDK Adapters ==================== -->
+              <g class="arch-node" data-arch-module="ev_capture" role="button" tabindex="0">
+                <rect x="142" y="156" width="186" height="78" rx="9" fill="#eff6ff" stroke="#2563eb" stroke-width="1.6" filter="url(#arch-shadow)" />
+                <text x="235" y="176" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1e40af">ev_capture</text>
+                <text x="235" y="194" text-anchor="middle" font-size="9.5" font-family="monospace" fill="#1d4ed8">V4l2Camera (MPLANE)</text>
+                <text x="235" y="211" text-anchor="middle" font-size="9" fill="#334155">Linux V4L2 · EXPBUF · eventfd</text>
+                <text x="235" y="226" text-anchor="middle" font-size="8.8" fill="#047857">1N 2-lane→rkisp (1-plane NV12)</text>
+              </g>
 
-              <!-- Row 3: Hardware-Independent Core Algorithms -->
-              <rect x="210" y="258" width="246" height="60" rx="10" fill="#ecfdf5" stroke="#10b981" stroke-width="1.6" />
-              <text x="333" y="280" text-anchor="middle" font-size="11.5" font-weight="700" fill="#065f46">ev_postprocess（纯 C++ 解码）</text>
-              <text x="333" y="298" text-anchor="middle" font-size="10" font-family="monospace" fill="#047857">YoloPostProcess · NEON 16-bit max</text>
-              <text x="333" y="312" text-anchor="middle" font-size="9.5" fill="#059669">整数阈值 · DFL Softmax · NMS</text>
+              <g class="arch-node" data-arch-module="ev_preprocess" role="button" tabindex="0">
+                <rect x="340" y="156" width="186" height="78" rx="9" fill="#eff6ff" stroke="#2563eb" stroke-width="1.6" filter="url(#arch-shadow)" />
+                <text x="433" y="176" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1e40af">ev_preprocess</text>
+                <text x="433" y="194" text-anchor="middle" font-size="9.5" font-family="monospace" fill="#1d4ed8">RgaProcessor · Target</text>
+                <text x="433" y="211" text-anchor="middle" font-size="9" font-weight="700" fill="#1d4ed8">PRIVATE librga (RGA3)</text>
+                <text x="433" y="226" text-anchor="middle" font-size="8.8" fill="#475569">Letterbox + NV12 DPB 隔离副本</text>
+              </g>
 
-              <rect x="472" y="258" width="290" height="60" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="1.6" />
-              <text x="617" y="280" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1e40af">ev_npu_pool + ChannelInference</text>
-              <text x="617" y="298" text-anchor="middle" font-size="10" font-family="monospace" fill="#1d4ed8">3 Workers · 逐路 in_flight≤4 · Reorder</text>
-              <text x="617" y="312" text-anchor="middle" font-size="9.5" fill="#2563eb">支持注入 Mock 脱离板子压测隔离与跳帧</text>
+              <g class="arch-node" data-arch-module="ev_inference" role="button" tabindex="0">
+                <rect x="538" y="156" width="204" height="78" rx="9" fill="#eff6ff" stroke="#2563eb" stroke-width="1.6" filter="url(#arch-shadow)" />
+                <text x="640" y="176" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1e40af">ev_inference</text>
+                <text x="640" y="194" text-anchor="middle" font-size="9.5" font-family="monospace" fill="#1d4ed8">RknnDetector · npu_pool_rknn</text>
+                <text x="640" y="211" text-anchor="middle" font-size="9" font-weight="700" fill="#1d4ed8">PRIVATE librknnrt + preprocess</text>
+                <text x="640" y="226" text-anchor="middle" font-size="8.8" fill="#475569">uncached-dma32 · 3核 dup_context</text>
+              </g>
 
-              <rect x="778" y="258" width="262" height="60" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="1.6" />
-              <text x="909" y="280" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1e40af">ev_tracking + ev_mqtt（M4 ✅）</text>
-              <text x="909" y="298" text-anchor="middle" font-size="10" font-family="monospace" fill="#1d4ed8">ByteTracker (8D Kalman) · MQTT 3.1.1</text>
-              <text x="909" y="312" text-anchor="middle" font-size="9.5" fill="#059669">纯 C++17 无 OpenCV/libmosquitto 依赖</text>
+              <g class="arch-node" data-arch-module="ev_codec" role="button" tabindex="0">
+                <rect x="754" y="156" width="184" height="78" rx="9" fill="#eff6ff" stroke="#2563eb" stroke-width="1.6" filter="url(#arch-shadow)" />
+                <text x="846" y="176" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1e40af">ev_decoder / ev_encoder</text>
+                <text x="846" y="194" text-anchor="middle" font-size="9.5" font-family="monospace" fill="#1d4ed8">MppDecoder · MppEncoder</text>
+                <text x="846" y="211" text-anchor="middle" font-size="9" font-weight="700" fill="#1d4ed8">PRIVATE librockchip_mpp</text>
+                <text x="846" y="226" text-anchor="middle" font-size="8.8" fill="#475569">EXT_DMA · DPB reset · NAL 扫描</text>
+              </g>
 
-              <!-- Arrow Row 3 -> Row 4 -->
-              <line x1="617" y1="318" x2="617" y2="334" stroke="#64748b" stroke-width="1.6" marker-end="url(#arr-arch-slate)" />
+              <g class="arch-node" data-arch-module="ev_rtsp" role="button" tabindex="0">
+                <rect x="950" y="156" width="184" height="78" rx="9" fill="#eff6ff" stroke="#2563eb" stroke-width="1.6" filter="url(#arch-shadow)" />
+                <text x="1042" y="176" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1e40af">ev_rtsp_source / pub</text>
+                <text x="1042" y="194" text-anchor="middle" font-size="9.5" font-family="monospace" fill="#1d4ed8">RtspSource · RtspPublisher</text>
+                <text x="1042" y="211" text-anchor="middle" font-size="9" font-weight="700" fill="#1d4ed8">PRIVATE FFmpeg avformat</text>
+                <text x="1042" y="226" text-anchor="middle" font-size="8.8" fill="#475569">Annex-B 规范化 · 等 IDR 重连</text>
+              </g>
 
-              <!-- Row 4: Base Common Infrastructure -->
-              <rect x="20" y="338" width="1020" height="58" rx="10" fill="#0f172a" />
-              <text x="530" y="361" text-anchor="middle" font-size="12.5" font-weight="700" fill="#f8fafc">ev_common（底层无硬件基建 · 所有上层模块的统一语言与并发原语）</text>
-              <text x="530" y="382" text-anchor="middle" font-size="11" font-family="monospace" fill="#93c5fd">FrameBuffer (零拷贝帧契约 + RAII release_cb)  ·  BoundedQueue&lt;T&gt; (DropOldest/Block + 锁外析构)  ·  sync_dma_buf()  ·  Logger  ·  ScopedTimer</text>
+              <!-- Internal Link: ev_inference -> ev_preprocess + PUBLIC ev_postprocess & ev_npu_pool -->
+              <line x1="538" y1="195" x2="528" y2="195" stroke="#2563eb" stroke-width="1.8" marker-end="url(#arr-arch-blue)" />
+              <line x1="585" y1="234" x2="310" y2="271" stroke="#2563eb" stroke-width="1.5" marker-end="url(#arr-arch-blue)" />
+              <line x1="640" y1="234" x2="480" y2="271" stroke="#2563eb" stroke-width="1.5" marker-end="url(#arr-arch-blue)" />
+
+              <!-- ==================== LAYER 2: Pure C++ Hardware-Independent Core ==================== -->
+              <g class="arch-node" data-arch-module="ev_postprocess" role="button" tabindex="0">
+                <rect x="142" y="275" width="186" height="74" rx="9" fill="#ecfdf5" stroke="#10b981" stroke-width="1.6" filter="url(#arch-shadow)" />
+                <text x="235" y="295" text-anchor="middle" font-size="11.5" font-weight="700" fill="#065f46">ev_postprocess</text>
+                <text x="235" y="313" text-anchor="middle" font-size="9.5" font-family="monospace" fill="#047857">YoloPostProcess</text>
+                <text x="235" y="329" text-anchor="middle" font-size="9" fill="#059669">16-bit NEON · 整数阈值 · NMS</text>
+              </g>
+
+              <g class="arch-node" data-arch-module="ev_npu_pool" role="button" tabindex="0">
+                <rect x="340" y="275" width="206" height="74" rx="9" fill="#ecfdf5" stroke="#10b981" stroke-width="1.6" filter="url(#arch-shadow)" />
+                <text x="443" y="295" text-anchor="middle" font-size="11.5" font-weight="700" fill="#065f46">ev_npu_pool + 准入路由</text>
+                <text x="443" y="313" text-anchor="middle" font-size="9.5" font-family="monospace" fill="#047857">NpuPool · ReorderBuffer</text>
+                <text x="443" y="329" text-anchor="middle" font-size="9" fill="#059669">3 Workers · 逐路 in_flight≤4</text>
+              </g>
+
+              <g class="arch-node" data-arch-module="ev_tracking" role="button" tabindex="0">
+                <rect x="558" y="275" width="182" height="74" rx="9" fill="#ecfdf5" stroke="#10b981" stroke-width="1.6" filter="url(#arch-shadow)" />
+                <text x="649" y="295" text-anchor="middle" font-size="11.5" font-weight="700" fill="#065f46">ev_tracking</text>
+                <text x="649" y="313" text-anchor="middle" font-size="9.5" font-family="monospace" fill="#047857">ByteTracker (0 依赖)</text>
+                <text x="649" y="329" text-anchor="middle" font-size="9" fill="#059669">8D Kalman · 精确匈牙利</text>
+              </g>
+
+              <g class="arch-node" data-arch-module="ev_osd" role="button" tabindex="0">
+                <rect x="752" y="275" width="182" height="74" rx="9" fill="#ecfdf5" stroke="#10b981" stroke-width="1.6" filter="url(#arch-shadow)" />
+                <text x="843" y="295" text-anchor="middle" font-size="11.5" font-weight="700" fill="#065f46">ev_osd</text>
+                <text x="843" y="313" text-anchor="middle" font-size="9.5" font-family="monospace" fill="#047857">OsdDrawer (0 OpenCV)</text>
+                <text x="843" y="329" text-anchor="middle" font-size="9" fill="#059669">NV12 5×7 点阵原地写 Y/UV</text>
+              </g>
+
+              <g class="arch-node" data-arch-module="ev_mqtt" role="button" tabindex="0">
+                <rect x="946" y="275" width="188" height="74" rx="9" fill="#ecfdf5" stroke="#10b981" stroke-width="1.6" filter="url(#arch-shadow)" />
+                <text x="1040" y="295" text-anchor="middle" font-size="11.5" font-weight="700" fill="#065f46">ev_mqtt</text>
+                <text x="1040" y="313" text-anchor="middle" font-size="9.5" font-family="monospace" fill="#047857">MqttClient · MqttReporter</text>
+                <text x="1040" y="329" text-anchor="middle" font-size="9" fill="#059669">POSIX TCP 3.1.1 · WakePipe</text>
+              </g>
+
+              <!-- Direct downward stems to ev_common -->
+              <line x1="158" y1="234" x2="158" y2="384" stroke="#64748b" stroke-width="1.5" marker-end="url(#arr-arch-slate)" />
+              <line x1="443" y1="349" x2="443" y2="384" stroke="#059669" stroke-width="1.6" marker-end="url(#arr-arch-green)" />
+              <line x1="843" y1="349" x2="843" y2="384" stroke="#059669" stroke-width="1.6" marker-end="url(#arr-arch-green)" />
+
+              <!-- ==================== LAYER 1: ev_common Base Infrastructure ==================== -->
+              <g class="arch-node" data-arch-module="ev_common" role="button" tabindex="0">
+                <rect x="14" y="388" width="1132" height="94" rx="12" fill="#0f172a" filter="url(#arch-shadow)" />
+                <text x="580" y="411" text-anchor="middle" font-size="12" font-weight="700" fill="#f8fafc">Layer 1 · ev_common（唯一全仓库底层语言：所有上层库通过共享帧契约与线程原语解耦交互）</text>
+
+                <rect x="32" y="424" width="266" height="44" rx="7" fill="#1e293b" stroke="#3b82f6" />
+                <text x="165" y="443" text-anchor="middle" font-size="10" font-weight="700" fill="#93c5fd">FrameBuffer + Lease RAII</text>
+                <text x="165" y="459" text-anchor="middle" font-size="8.8" fill="#cbd5e1">stride · dma_fd · release_cb 跨模块零拷贝</text>
+
+                <rect x="312" y="424" width="268" height="44" rx="7" fill="#1e293b" stroke="#10b981" />
+                <text x="446" y="443" text-anchor="middle" font-size="10" font-weight="700" fill="#6ee7b7">BoundedQueue&lt;T&gt;</text>
+                <text x="446" y="459" text-anchor="middle" font-size="8.8" fill="#cbd5e1">DropOldest/Block · splice 锁外析构防死锁</text>
+
+                <rect x="594" y="424" width="268" height="44" rx="7" fill="#1e293b" stroke="#f59e0b" />
+                <text x="728" y="443" text-anchor="middle" font-size="10" font-weight="700" fill="#fde68a">thread_scheduling (M5 ✅)</text>
+                <text x="728" y="459" text-anchor="middle" font-size="8.8" fill="#cbd5e1">--pin-a76 CPU4–7 · --rt-prio FIFO + 回退</text>
+
+                <rect x="876" y="424" width="252" height="44" rx="7" fill="#1e293b" stroke="#64748b" />
+                <text x="1002" y="443" text-anchor="middle" font-size="10" font-weight="700" fill="#e2e8f0">dma_heap/sync · Logger · Timer</text>
+                <text x="1002" y="459" text-anchor="middle" font-size="8.8" fill="#cbd5e1">uncached-dma32 · IOCTL_SYNC · 分级日志</text>
+              </g>
             </svg>
+          </div>
+
+          <div class="arch-inspector" id="archInspector" aria-live="polite"></div>
+
+          <div class="callout-grid" style="margin: 14px 0 0;">
+            <div class="callout">
+              <h4>怎么读这张图？3 句话看透「为什么这样分层」</h4>
+              <p>① <strong>为什么蓝框（Layer 3）都要用 CMake <code>PRIVATE</code> 链接？</strong>：<code>librga</code>、<code>librknnrt</code>、<code>librockchip_mpp</code>、<code>FFmpeg</code> 全被锁在各自 <code>.cpp</code> 与 Pimpl 后，上层模块与纯算法库（绿框 Layer 2）零头文件污染，换芯片或换推理引擎只需重写对应适配层；<br/>② <strong>为什么绿框（Layer 2）敢脱离板子跑满 <code>11/11 CTest</code>？</strong>：后处理、三核调度/保序、ByteTrack、NV12 OSD 与 POSIX MQTT 全部是纯 C++17，靠 <code>FrameBuffer</code> 接口与 Mock 输入就能在主机/两板毫秒级跑通 ASan/TSan。</p>
+            </div>
+            <div class="callout">
+              <h4>CMake 构建骨架：<code>4 个可执行进程</code> 如何按需拼装 <code>13 个静态库</code>？</h4>
+              <p>① <strong><code>ev_ipc</code>（1N）</strong>：只需前端采集推流，轻量链接 <code>ev_capture + ev_encoder + ev_rtsp_publisher</code>；<br/>
+              ② <strong><code>edge_vision</code>（4 号机）</strong>：网关装配中心（<code>stream_main / stream_options / gateway_inference</code>），同时拉齐编解、拉推流、<code>ev_inference</code>、<code>ev_tracking</code>、<code>ev_osd</code> 与 <code>ev_mqtt</code>；<br/>
+              ③ <strong><code>ev_infer_demo</code>（压测）</strong>：仅连 <code>ev_preprocess + ev_inference</code> 与局部 <code>OpenCV</code>（读图对照），主网关 <code>edge_vision</code> 全程 0 OpenCV 依赖！</p>
+            </div>
           </div>
 
           <!-- Full-Pipeline Threading Model Strip -->
           <div class="arch-flow-strip">
-            <div class="arch-flow-title">端到端数据与线程流（M1–M4 全阶段已跑通 · 4 路 59.955 FPS + 3,997 MQTT 100% 校验）</div>
+            <div class="arch-flow-title">端到端数据与线程流（M0–M5 全 6 阶段已闭环 ✅ · 12 小时 2,592,094 帧 60.0003 FPS + 89,955 MQTT 100% 校验）</div>
             <div class="arch-flow-steps">
-              <span class="flow-node done">① 1N 一真三录 → RTSP<br/><small>IMX415 /cam + /sim1..3 (-c:v copy)</small></span>
+              <span class="flow-node done">① 1N 2-lane→rkisp→RTSP<br/><small>1-plane NV12 /cam + /sim1..3</small></span>
               <span class="flow-arrow">→</span>
-              <span class="flow-node done">② 4 路硬解 + 逐路准入<br/><small>1920×1088 DRM · in_flight ≤ 4</small></span>
+              <span class="flow-node done">② A55 4路收流+硬解<br/><small>CPU0–3 · in_flight ≤ 4</small></span>
               <span class="flow-arrow">→</span>
-              <span class="flow-node done">③ 3 核 NpuPool + 分路重排<br/><small>uncached-dma32 · 30.2% 均衡</small></span>
+              <span class="flow-node done">③ A76+FIFO 3核推理<br/><small>CPU4–7 · NPU 1 GHz · Reorder</small></span>
               <span class="flow-arrow">→</span>
-              <span class="flow-node done">④ ByteTrack + RGA 复制 + OSD<br/><small>CH&lt;id&gt;+#&lt;track&gt; · 零 DPB 污染</small></span>
+              <span class="flow-node done">④ ByteTrack+NV12 OSD<br/><small>CH&lt;id&gt;+#&lt;track&gt; · 零 DPB 污染</small></span>
               <span class="flow-arrow">→</span>
-              <span class="flow-node done">⑤ MPP 硬编 /ev0..3 &amp; MQTT<br/><small>WakePipe 异步上报 · M5 调优预留</small></span>
+              <span class="flow-node done">⑤ MPP 硬编 &amp; 12h MQTT ✅<br/><small>259万帧 · RSS平台 · 89,955 JSON</small></span>
             </div>
           </div>
         </div>
@@ -530,18 +634,18 @@
               <h3>核心模块代码地图与关键类 / 函数速查</h3>
               <p>按分层筛选浏览全仓库核心头文件与实现；展开每张卡片的「查看关键代码」可直接对照真实 C++17 / Python 源码复习</p>
             </div>
-            <span class="status-pill status-done" id="codeModuleCount">12 个架构模块</span>
+            <span class="status-pill status-done" id="codeModuleCount">12 个架构模块（M0–M5 ✅）</span>
           </div>
 
           <div class="code-arch-toolbar" id="codeFilterBar" role="tablist" aria-label="代码模块分层筛选">
             <button type="button" class="code-filter-btn active" data-layer="all">全部模块</button>
-            <button type="button" class="code-filter-btn" data-layer="common">common 基建</button>
+            <button type="button" class="code-filter-btn" data-layer="common">common 与调度</button>
             <button type="button" class="code-filter-btn" data-layer="capture">capture 采集</button>
             <button type="button" class="code-filter-btn" data-layer="preprocess">preprocess RGA</button>
             <button type="button" class="code-filter-btn" data-layer="inference">inference 与 ByteTrack</button>
             <button type="button" class="code-filter-btn" data-layer="stream">codec / stream / osd / mqtt</button>
-            <button type="button" class="code-filter-btn" data-layer="tooling">scripts &amp; tests</button>
-            <button type="button" class="code-filter-btn" data-layer="future">M5 调优扩展位</button>
+            <button type="button" class="code-filter-btn" data-layer="tooling">scripts &amp; tests (11 CTest)</button>
+            <button type="button" class="code-filter-btn" data-layer="future">M5 调优 / 驱动 / 12h ✅</button>
           </div>
 
           <div class="code-module-grid" id="codeArchGrid"></div>
@@ -551,8 +655,8 @@
         <div class="panel" style="margin-top: 18px;">
           <div class="panel-header">
             <div>
-              <h3>工程目录树（当前实态 + 后续演进位）与 4 条架构不腐化铁律</h3>
-              <p>所有新增里程碑代码严格落入对应分层目录，保持边界清晰、测试可控、零隐藏全局状态</p>
+              <h3>工程目录树（M0–M5 全闭环实态）与 4 条架构不腐化铁律</h3>
+              <p>所有里程碑代码严格落入对应分层目录，保持边界清晰、测试可控、零隐藏全局状态</p>
             </div>
           </div>
 
@@ -563,32 +667,31 @@
 ├── CMakeLists.txt                # Modern CMake: EV_BUILD_CAPTURE / RK3588 / ASAN / TSAN
 ├── docs/
 │   ├── ARCHITECTURE.md           # 分层边界、FrameBuffer 契约与线程模型
-│   ├── ROADMAP.md                # M0–M5 里程碑验收标准
+│   ├── ROADMAP.md                # M0–M5 里程碑验收标准（6/6 全通过）
 │   ├── ENV_REPORT.md             # 双板驱动/SDK/网络实测基线
-│   ├── BENCHMARK_TEMPLATE.md     # M2/M3/M4 实测性能对照表
-│   ├── M2_DEBUG_LESSONS.md       # M2 RGA2/Cache/perf 排障记录
-│   ├── M3_DEBUG_LESSONS.md       # M3 全阶段 7 大排障复盘 + 面试问答与练习
-│   ├── M4_DEBUG_LESSONS.md       # M4 五大方案对比 + B1/B2/故障隔离/21m 长测
+│   ├── BENCHMARK_TEMPLATE.md     # M2/M3/M4/M5 及 12h 跨夜实测对照表
+│   ├── M{2,3,4,5}_DEBUG_LESSONS.md # 各里程碑一手排障复盘 + 面试问答与练习
+│   ├── IMX415_DRIVER_NOTES.md    # M5 Part B: 1N DTS/media-ctl/V4L2/imx415.c 驱动笔记
 │   └── site/                     # 本可视化架构与面试复习站
 ├── scripts/
 │   ├── export_yolov8_rknn.py     # ONNX 校验 + 校准图去重/Letterbox + FP16/INT8 导出
-│   ├── m3{b,c}_mediamtx.yml      # MediaMTX v1.21.3 推流与 writeQueueSize=2048 配置
-│   └── m4_{1n,4}_mediamtx.yml &amp; m4_1n_sim_streams.sh  # M4 1真3录模拟流 &amp; 4路发布配置
+│   ├── m3{b,c}_mediamtx.yml &amp; m4_{1n,4}_mediamtx.yml · m4_1n_sim_streams.sh
+│   └── m5_12h_soak.py            # M5 脱离 SSH 监督器 + 逐秒采样 + flock 锁 + 定时退场
 ├── models/
 │   ├── yolov8n.onnx              # 9 路分头静态计算图（640×640）
 │   ├── yolov8n_{fp16,i8}.rknn    # RK3588 编译产物 + yolov8n_manifest.json 指纹
 ├── src/
-│   ├── common/                   # [M0–M4 ✅] FrameBuffer · BoundedQueue · dma_heap · dma_buf_sync
-│   ├── capture/                  # [M1 ✅] V4l2Camera · capture_demo
+│   ├── common/                   # [M0–M5 ✅] FrameBuffer · BoundedQueue · thread_scheduling (--pin-a76/--rt-prio)
+│   ├── capture/                  # [M1/M5 ✅] V4l2Camera (MPLANE 1-plane NV12 + EXPBUF) · capture_demo
 │   ├── preprocess/               # [M2/M3 ✅] letterbox · RgaProcessor (RGA3 Letterbox &amp; NV12 复制)
 │   ├── inference/                # [M2/M3A ✅] RknnDetector · YoloPostProcess · NpuPool · ReorderBuffer
 │   ├── tracking/                 # [M4 ✅] ByteTracker (8D Kalman + 精确匈牙利 + 二阶段关联)
-│   ├── codec/                    # [M3B/C ✅] MppEncoder · MppDecoder (1920×1088 DRM 池 + DPB reset)
+│   ├── codec/                    # [M3B/C/M5 ✅] MppEncoder · MppDecoder (1920×1088 DRM 池 + DPB reset)
 │   ├── stream/                   # [M3B/C ✅] RtspPublisher (等 IDR 重连) · RtspSource (Annex-B)
 │   ├── output/                   # [M3C/M4 ✅] OsdDrawer (CH&lt;id&gt;+#&lt;track&gt;) · MqttClient · MqttReporter
-│   ├── pipeline/                 # [M3C/M4 ✅] stream_main.cpp · gateway_inference.hpp (in_flight≤4) · metrics
+│   ├── pipeline/                 # [M3C–M5 ✅] stream_main.cpp · stream_options · gateway_inference · metrics
 │   └── ipc/ &amp; main.cpp           # [M3B/M4 ✅] ipc_main.cpp (ev_ipc) · 无硬件构建占位入口
-└── tests/                        # [10 CTest ✅] common · queue · postprocess · reorder · npu_pool · h264 · osd · tracker · gateway · mqtt</code></pre>
+└── tests/                        # [11 CTest ✅] common · queue · postprocess · reorder · npu_pool · h264 · osd · tracker · gateway · mqtt · stream_tuning</code></pre>
             </div>
 
             <div class="arch-rules-grid">
@@ -4830,8 +4933,740 @@
       </div>
     </section>
 
+    <!-- M5 Section: System Tuning, IMX415 Driver Closure & 12-Hour Overnight Soak -->
+    <section id="m5-tuning" class="section">
+      <div class="container">
+        <div class="section-head">
+          <h2>M5 结项收官：系统级调优 · IMX415 驱动闭环 · 12 小时跨夜 259 万帧压测</h2>
+          <p>严格依据 <code>docs/site/SYNC_BRIEF.md</code>、<code>docs/M5_DEBUG_LESSONS.md</code>、<code>docs/IMX415_DRIVER_NOTES.md</code> 与 <code>docs/BENCHMARK_TEMPLATE.md</code>：完成 <strong>M0→M5 全 6 阶段正式闭环 ✅</strong>。</p>
+        </div>
+
+        <div class="m5-closure-banner">
+          <strong>全项目 6 阶段正式闭环（M0 ✅ · M1 ✅ · M2 ✅ · M3 ✅ · M4 ✅ · M5 ✅）</strong>：
+          双板脱离 SSH 定时跨夜跑满 <strong>43,200.0004 s（12.000 h）/ 43,500.0006 s（12h05m）</strong>，发布并标注 <strong>2,592,094 帧（60.0003 FPS，仅差 16 帧 = 0.000617%）</strong>、<strong>89,955 / 89,955（100%）</strong> MQTT 合法校验；4 号机 RSS Hour 5–12 恒定 <strong>126,948 KiB（FD=179）</strong>、1N 恒定 <strong>29,228 KiB（FD=22）</strong>，双板 6 轮 <strong>11/11 CTest 全绿</strong>并完成 IMX415 实机 DTS/ISP/3A/VB2 驱动闭环。
+        </div>
+
+        <div class="m3-kpi-strip">
+          <div class="m3-kpi-card accent-emerald">
+            <div class="m3-kpi-label">12h 跨夜四路发布（Config C ✅）</div>
+            <div class="m3-kpi-val">2,592,094 <span>帧</span></div>
+            <div class="m3-kpi-sub">60.0003 FPS · Hour 1–12 稳态 60.001–60.006 · 0 崩溃/重启</div>
+          </div>
+          <div class="m3-kpi-card accent-blue">
+            <div class="m3-kpi-label">PMU perf #1 CPU 自耗热点</div>
+            <div class="m3-kpi-val">35.37% <span>h264_nal</span></div>
+            <div class="m3-kpi-sub">1,820 样本 0 丢失 · 远高于 YoloPostProcess (7.99%)</div>
+          </div>
+          <div class="m3-kpi-card accent-amber">
+            <div class="m3-kpi-label">12h RSS 平台 &amp; 双板温控</div>
+            <div class="m3-kpi-val">38.85 <span>°C (4)</span></div>
+            <div class="m3-kpi-sub">4 恒 126,948K (0/43.2k ≥75°C) · 1N 74.44°C (29,228K)</div>
+          </div>
+          <div class="m3-kpi-card accent-ink">
+            <div class="m3-kpi-label">12h MQTT 交付 &amp; 双板门禁</div>
+            <div class="m3-kpi-val">89,955 <span>/ 89,955</span></div>
+            <div class="m3-kpi-sub">0 丢失 · 0 断连 · 0 错误 · 双板 6 轮 11/11 全绿</div>
+          </div>
+        </div>
+
+        <div class="tabs" data-tab-group="m5-deep" role="tablist" aria-label="M5 系统调优驱动与 12h 长测切换">
+          <button class="tab active" role="tab" aria-selected="true" data-tab="m5-overview">1. M5 全闭环数据流与验证边界</button>
+          <button class="tab" role="tab" aria-selected="false" data-tab="m5-perf">2. perf 35.37% · A/B/C/D · 证伪 devfreq</button>
+          <button class="tab" role="tab" aria-selected="false" data-tab="m5-driver">3. IMX415 驱动、DTS 与 VB2 闭环</button>
+          <button class="tab" role="tab" aria-selected="false" data-tab="m5-debug">4. Part A/B/C 7 大 Debug 与 11/11 门禁</button>
+          <button class="tab" role="tab" aria-selected="false" data-tab="m5-soak">5. 12h 曲线 · 259 万帧 · [?] 诚实边界</button>
+          <button class="tab" role="tab" aria-selected="false" data-tab="m5-practice">6. 90s 口播 · DoD · 4 项练习</button>
+        </div>
+
+        <!-- M5 Tab 1: End-to-End Flow & Verification Boundaries -->
+        <div class="tab-panel active" data-panel-group="m5-deep" id="panel-m5-overview">
+          <div class="panel">
+            <div class="panel-header">
+              <div>
+                <h3>M5 三阶段协同数据流：Part A 受控调优 + Part B 活体驱动查证 → Part C 脱离 SSH 12h 跨夜闭环</h3>
+                <p>对应源码与报告：<code>thread_scheduling.hpp</code>、<code>stream_options.hpp</code>、<code>scripts/m5_12h_soak.py</code>、<code>IMX415_DRIVER_NOTES.md</code></p>
+              </div>
+              <span class="status-pill status-done">Part A ✅ · Part B ✅ · Part C ✅</span>
+            </div>
+
+            <div class="svg-wrap">
+              <svg viewBox="0 0 1120 356" class="diagram-svg" role="img" aria-label="EdgeVision-RK M5 Part A调优、Part B驱动查证与Part C 12小时跨夜闭环流程图">
+                <defs>
+                  <filter id="m5o-shadow" x="-4%" y="-4%" width="108%" height="114%">
+                    <feDropShadow dx="0" dy="2" stdDeviation="2.5" flood-color="#0f172a" flood-opacity="0.06" />
+                  </filter>
+                  <marker id="arr-m5o-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="#2563eb" />
+                  </marker>
+                  <marker id="arr-m5o-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="#0d9488" />
+                  </marker>
+                  <marker id="arr-m5o-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="#059669" />
+                  </marker>
+                </defs>
+
+                <!-- Left: Part A & Part B -->
+                <rect x="14" y="14" width="318" height="172" rx="12" fill="#eff6ff" stroke="#2563eb" stroke-width="1.6" filter="url(#m5o-shadow)" />
+                <rect x="26" y="24" width="294" height="24" rx="6" fill="#dbeafe" />
+                <text x="173" y="40" text-anchor="middle" font-size="11" font-weight="700" fill="#1e40af">Part A · 系统剖析与受控调度（4 号机）</text>
+                <text x="28" y="68" font-size="9.5" fill="#334155">• perf record -g (1,820 样本)：h264_nal_types 占 35.37%</text>
+                <text x="28" y="88" font-size="9.5" fill="#1d4ed8">• 180s A/B/C/D 矩阵 → 选 Config C (--pin-a76 --rt-prio 20)</text>
+                <text x="28" y="108" font-size="9.5" fill="#334155">• 单路 NPU governor 对照：均 1GHz → 证伪 M4 devfreq 假设</text>
+                <text x="28" y="128" font-size="9.5" fill="#334155">• MPP_DEC_SET_IMMEDIATE_OUT 保留隔离试验（ch3 P99↑）</text>
+                <rect x="28" y="144" width="290" height="28" rx="6" fill="#ecfdf5" stroke="#6ee7b7" />
+                <text x="173" y="162" text-anchor="middle" font-size="9.5" font-weight="700" fill="#065f46">FD 探针归因 3→6 + 双板 11/11 + 实流 ASan ✅</text>
+
+                <rect x="14" y="200" width="318" height="140" rx="12" fill="#f0fdfa" stroke="#0d9488" stroke-width="1.6" filter="url(#m5o-shadow)" />
+                <rect x="26" y="210" width="294" height="24" rx="6" fill="#ccfbf1" />
+                <text x="173" y="226" text-anchor="middle" font-size="11" font-weight="700" fill="#115e59">Part B · 1N IMX415 活体取证（Linux 6.1.99）</text>
+                <text x="28" y="253" font-size="9.5" fill="#334155">• DTS 双向解析：2-lane CSI-2 → csi2-dphy0 → rkisp</text>
+                <text x="28" y="272" font-size="9.5" fill="#dc2626">• 纠偏：rkcif 已禁用；MPLANE 暴露 1 平面连续 NV12</text>
+                <text x="28" y="291" font-size="9.5" fill="#334155">• AIQ (/dev/video8→9→subdev3) 曝光/增益/VBLANK 闭环</text>
+                <text x="28" y="310" font-size="9.5" fill="#047857">• EXPBUF dma_fd → MPP，释放末引用后持锁 QBUF</text>
+                <text x="173" y="329" text-anchor="middle" font-size="9" font-weight="600" fill="#0f766e">imx415 builtin · 精确内核 commit 保留 [?]</text>
+
+                <!-- Arrows into Part C -->
+                <path d="M 332 100 L 368 100 L 368 148 L 392 148" fill="none" stroke="#2563eb" stroke-width="1.8" marker-end="url(#arr-m5o-blue)" />
+                <path d="M 332 270 L 368 270 L 368 220 L 392 220" fill="none" stroke="#0d9488" stroke-width="1.8" marker-end="url(#arr-m5o-teal)" />
+
+                <!-- Center: Part C 12h Autonomous Soak -->
+                <rect x="396" y="14" width="424" height="326" rx="14" fill="#ffffff" stroke="#059669" stroke-width="2" filter="url(#m5o-shadow)" />
+                <rect x="410" y="26" width="396" height="28" rx="8" fill="#d1fae5" />
+                <text x="608" y="45" text-anchor="middle" font-size="11.5" font-weight="700" fill="#065f46">Part C · 双板脱离 SSH 跨夜拷机（12h / 12h05m）</text>
+
+                <rect x="412" y="66" width="392" height="72" rx="9" fill="#f0fdfa" stroke="#5eead4" />
+                <text x="608" y="85" text-anchor="middle" font-size="10.5" font-weight="700" fill="#0f766e">1N（m5_12h_soak.py · 43,500.0006 s · 先启后退）</text>
+                <text x="608" y="103" text-anchor="middle" font-size="9.5" fill="#334155">IMX415 /cam 实采 652,509 帧 (15.000 FPS, 0 丢) + /sim1..3 (-c:v copy)</text>
+                <text x="608" y="121" text-anchor="middle" font-size="9.2" font-family="monospace" fill="#047857">ev_ipc RSS Hour 2–12 恒 29,228 KiB · FD 恒 22 · exit=0</text>
+
+                <line x1="608" y1="138" x2="608" y2="162" stroke="#2563eb" stroke-width="2" marker-end="url(#arr-m5o-blue)" />
+                <rect x="524" y="141" width="168" height="18" rx="9" fill="#eff6ff" stroke="#93c5fd" />
+                <text x="608" y="153" text-anchor="middle" font-size="8.8" font-weight="700" fill="#1d4ed8">eth0 千兆直连 · 4 路 RTSP/TCP</text>
+
+                <rect x="412" y="166" width="392" height="104" rx="9" fill="#eff6ff" stroke="#93c5fd" />
+                <text x="608" y="185" text-anchor="middle" font-size="10.5" font-weight="700" fill="#1e40af">4 号机 Config C（43,200.0004 s · CPU4–7 FIFO20）</text>
+                <text x="608" y="204" text-anchor="middle" font-size="9.5" fill="#334155">4× MppDecoder → 共享 3 核 NPU (1 GHz) → Reorder + ByteTrack</text>
+                <text x="608" y="222" text-anchor="middle" font-size="9.5" fill="#047857">RGA3 副本 + NV12 原地 OSD → 4× MPP 硬编 (/ev0..3)</text>
+                <text x="608" y="240" text-anchor="middle" font-size="9.5" font-weight="700" fill="#1d4ed8">总发布 2,592,094 帧 · 60.0003 FPS · s=60 后 0 空窗</text>
+                <text x="608" y="257" text-anchor="middle" font-size="9.2" font-family="monospace" fill="#065f46">edge_vision RSS Hour 5–12 恒 126,948 KiB · FD 恒 179</text>
+
+                <rect x="412" y="280" width="392" height="46" rx="8" fill="#0f172a" />
+                <text x="608" y="299" text-anchor="middle" font-size="9.8" font-weight="700" fill="#93c5fd">O_CREAT|O_EXCL 非阻塞 flock · 逐秒采 RSS/FD/温度/频点</text>
+                <text x="608" y="315" text-anchor="middle" font-size="9.2" fill="#6ee7b7">单调时钟到时逆序 SIGTERM 退场 · exit=0 · 无 SSH 会话依赖</text>
+
+                <!-- Arrow Part C -> Verification -->
+                <line x1="820" y1="177" x2="854" y2="177" stroke="#059669" stroke-width="2" marker-end="url(#arr-m5o-green)" />
+
+                <!-- Right: MQTT + Offline Integrity Verification -->
+                <rect x="858" y="14" width="248" height="326" rx="14" fill="#f8fafc" stroke="#64748b" stroke-width="1.6" filter="url(#m5o-shadow)" />
+                <rect x="870" y="26" width="224" height="26" rx="7" fill="#e2e8f0" />
+                <text x="982" y="43" text-anchor="middle" font-size="11" font-weight="700" fill="#0f172a">自动退场与离线逐账复核</text>
+
+                <rect x="872" y="66" width="220" height="82" rx="9" fill="#ffffff" stroke="#d97706" />
+                <text x="982" y="86" text-anchor="middle" font-size="10.5" font-weight="700" fill="#92400e">12h MQTT 3.1.1 实测对账</text>
+                <text x="982" y="105" text-anchor="middle" font-size="10.2" font-weight="700" fill="#059669">89,955 / 89,955 (100%)</text>
+                <text x="982" y="122" text-anchor="middle" font-size="9" fill="#334155">sent = recv = 89,955 (0 drops)</text>
+                <text x="982" y="138" text-anchor="middle" font-size="8.8" fill="#64748b">M5 结构 + M4 生命周期双过 ✅</text>
+
+                <rect x="872" y="160" width="220" height="84" rx="9" fill="#ffffff" stroke="#10b981" />
+                <text x="982" y="180" text-anchor="middle" font-size="10.5" font-weight="700" fill="#065f46">SHA-256 回收与温控结论</text>
+                <text x="982" y="198" text-anchor="middle" font-size="9" fill="#334155">4: 15 文件 295MB · 1N: 12 文件</text>
+                <text x="982" y="214" text-anchor="middle" font-size="9" fill="#047857">4 SoC 37.9–41.6°C (0 降频)</text>
+                <text x="982" y="230" text-anchor="middle" font-size="9" fill="#b45309">1N 63.3–76.9°C (短时微降频[?])</text>
+
+                <rect x="872" y="256" width="220" height="70" rx="9" fill="#ecfdf5" stroke="#10b981" />
+                <text x="982" y="275" text-anchor="middle" font-size="10" font-weight="700" fill="#065f46">两板退场审计全部归零</text>
+                <text x="982" y="293" text-anchor="middle" font-size="9" fill="#047857">残留进程=0 · 监听=0 · 私钥未变</text>
+                <text x="982" y="310" text-anchor="middle" font-size="9" fill="#059669">M0–M5 全项目正式闭环 ✅</text>
+              </svg>
+            </div>
+
+            <div class="sub-table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>M5 分段验证边界</th>
+                    <th>验收对象与方法</th>
+                    <th>实测覆盖范围与明确边界</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><strong>Part A · 双板门禁与带载剖析</strong></td>
+                    <td>默认 CLI、A76 掩码、FIFO 回退、1,820 样本 PMU <code>perf</code>、180s A/B/C/D、NPU governor、Immediate Out、60s 干跑</td>
+                    <td>Release / ASan(-fno-pie) / Full TSan 双板全部 <strong>11/11</strong>（0 警告），加实流 ASan（4 20s / 1N 72.7s）与 live FD 探针</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Part B · 1N 活体驱动查证</strong></td>
+                    <td>只读交叉查证 <code>/proc/device-tree</code>、<code>media-ctl</code>、<code>v4l2-ctl</code>、<code>rkaiq_3A</code>、内核配置与公开参考 <code>imx415.c</code></td>
+                    <td>实锤 2-lane CSI-2 → <code>csi2-dphy0</code> → <code>rkisp</code> → <code>1-plane NV12</code>；严格保留“缺板端内核源码树 commit / 无镜面 AF 实测” <code>[?]</code></td>
+                  </tr>
+                  <tr>
+                    <td><strong>Part C · 双板 12h 跨夜与复核</strong></td>
+                    <td>脱离 SSH 各自定时计时（4 用 Config C 43,200 s / 1N 43,500 s），离线全量脚本逐小时校验视频计数、RSS/FD、温度与 MQTT</td>
+                    <td>口径截止到 4 号机本机 RTSP 发布与回环 Broker；整夜不跑 ASan/TSan、PC 连续 12h 拉流未纳入（延用 M4 验证边界）</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- M5 Tab 2: perf 35.37%, A/B/C/D Scheduling Matrix, 4 Architectural Choices & Devfreq Falsification -->
+        <div class="tab-panel" data-panel-group="m5-deep" id="panel-m5-perf">
+          <div class="panel">
+            <div class="panel-header">
+              <div>
+                <h3>PMU <code>perf</code> 热点（<code>35.37% h264_nal_types</code>）、A/B/C/D 调度选型 &amp; 4 大架构方案取舍</h3>
+                <p>用硬核观测数据拒绝“拍脑袋优化”：先查 PMU 热点、再用受控实验证伪 M4 <code>devfreq</code> 猜测、并用 Max 尾延迟约束选出 Config C</p>
+              </div>
+              <span class="status-pill status-done">Config C (--pin-a76 --rt-prio 20) 胜出 ✅</span>
+            </div>
+
+            <div class="svg-wrap" style="margin-bottom: 16px;">
+              <svg viewBox="0 0 1100 242" class="diagram-svg" role="img" aria-label="M5 PMU perf热点分布与 A/B/C/D 四组调度 P99 和 Max 对照图">
+                <defs>
+                  <filter id="m5p-shadow" x="-4%" y="-4%" width="108%" height="114%">
+                    <feDropShadow dx="0" dy="2" stdDeviation="2.5" flood-color="#0f172a" flood-opacity="0.06" />
+                  </filter>
+                </defs>
+
+                <!-- Left: perf self cycles Top 4 -->
+                <rect x="14" y="14" width="530" height="214" rx="12" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5" filter="url(#m5p-shadow)" />
+                <text x="279" y="38" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">硬件 PMU perf record -g Top 4 热点（1,820 样本 · 0 丢失）</text>
+
+                <text x="26" y="70" font-size="10" font-weight="700" fill="#b91c1c">ev::h264_nal_types</text>
+                <rect x="184" y="58" width="160" height="16" rx="4" fill="#ef4444" />
+                <text x="352" y="70" font-size="10" font-weight="700" fill="#991b1b">35.37% (ev-output 扫描起始码!)</text>
+
+                <text x="26" y="104" font-size="10" font-weight="700" fill="#1e40af">ev::YoloPostProcess::run</text>
+                <rect x="184" y="92" width="38" height="16" rx="4" fill="#3b82f6" />
+                <text x="230" y="104" font-size="10" font-family="monospace" fill="#1e3a8a">7.99% (ev-npu NEON后处理)</text>
+
+                <text x="26" y="138" font-size="10" font-weight="700" fill="#065f46">decode_distance</text>
+                <rect x="184" y="126" width="12" height="16" rx="4" fill="#10b981" />
+                <text x="204" y="138" font-size="10" font-family="monospace" fill="#047857">2.43% (ev-npu 检测框解码)</text>
+
+                <text x="26" y="172" font-size="10" font-weight="700" fill="#475569">__pi___inval_dcache_area</text>
+                <rect x="184" y="160" width="10" height="16" rx="4" fill="#64748b" />
+                <text x="202" y="172" font-size="10" font-family="monospace" fill="#334155">2.06% (rknpu_gem_sync_ioctl)</text>
+
+                <text x="279" y="206" text-anchor="middle" font-size="9.3" fill="#64748b">线程 CPU 占比：3×ev-npu 各 10.95–11.71% · 4×ev-output 各 6.38–7.38% · 4×ingest 各 2.0–2.43%</text>
+
+                <!-- Right: A/B/C/D Controlled Matrix Comparison -->
+                <rect x="560" y="14" width="526" height="214" rx="12" fill="#0f172a" filter="url(#m5p-shadow)" />
+                <text x="823" y="38" text-anchor="middle" font-size="11.5" font-weight="700" fill="#93c5fd">A/B/C/D 四组 180s 受控对照：最高通道 P99 vs 最大尖峰 (ms)</text>
+
+                <text x="576" y="70" font-size="10" fill="#e2e8f0">A · Baseline</text>
+                <rect x="692" y="58" width="90" height="14" rx="3" fill="#94a3b8" />
+                <text x="790" y="69" font-size="9.5" font-family="monospace" fill="#cbd5e1">P99 170.5 · Max 256.9 ms (59.69 FPS)</text>
+
+                <text x="576" y="104" font-size="10" fill="#fde68a">B · --pin-a76</text>
+                <rect x="692" y="92" width="82" height="14" rx="3" fill="#f59e0b" />
+                <text x="782" y="103" font-size="9.5" font-family="monospace" fill="#fca5a5">P99 154.0 · Max 512.76 ms (尖峰!)</text>
+
+                <text x="576" y="138" font-size="10" font-weight="700" fill="#6ee7b7">C · A76+FIFO 20 ✅</text>
+                <rect x="692" y="126" width="86" height="14" rx="3" fill="#10b981" />
+                <text x="786" y="137" font-size="9.5" font-weight="700" font-family="monospace" fill="#6ee7b7">P99 161.5 · Max 278.53 ms (稳健!)</text>
+
+                <text x="576" y="172" font-size="10" fill="#cbd5e1">D · C + NPU perf</text>
+                <rect x="692" y="160" width="85" height="14" rx="3" fill="#3b82f6" />
+                <text x="785" y="171" font-size="9.5" font-family="monospace" fill="#fca5a5">P99 160.0 · Max 501.61 ms (尖峰!)</text>
+
+                <rect x="576" y="186" width="494" height="30" rx="6" fill="#1e293b" stroke="#334155" />
+                <text x="823" y="205" text-anchor="middle" font-size="9.3" fill="#93c5fd">证伪 M4 devfreq：单路 ondemand vs performance 均 1,000MHz · P50 25.0 vs 25.5 ms（真实 26→18 ms 待解 [?]）</text>
+              </svg>
+            </div>
+
+            <!-- 4 Core Architectural Decisions Table -->
+            <div class="sub-table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>M5 四大架构与调优决策</th>
+                    <th>✅ M5 采用方案</th>
+                    <th>对照方案与局限</th>
+                    <th>为什么选它、实测数据 &amp; 边界（<code>[?]</code>）</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><strong>① 线程亲和性与调度矩阵</strong></td>
+                    <td><strong>Config C（<code>--pin-a76 --rt-prio 20</code>）</strong>：<code>ev-npu/output</code> 绑 <code>CPU4–7</code> + <code>SCHED_FIFO 20</code>；<code>ingest/mqtt</code> 留 <code>CPU0–3</code></td>
+                    <td>A (默认 CFS)、B (仅绑核 <code>SCHED_OTHER</code>)、D (C + NPU <code>performance</code>)</td>
+                    <td>A/B/C/D 冷却 ≤41.5°C 串行 180s：C 将最高通道 P99 从 A 的 <strong>170.5 压至 161.5 ms</strong>（ch1–3 稳定在 122–129 ms），且将 Max 压在 <strong>278.531 ms</strong>；避开了 B（<code>512.757 ms</code>）与 D（<code>501.611 ms</code>）的半秒尖峰，4 个 MPP 编码子线程继承 FIFO。<br/><span class="badge-boundary">[?]</span> 每组仅单轮 180s，罕见尖峰触发方差未多次复测。</td>
+                  </tr>
+                  <tr>
+                    <td><strong>② MPP 解码低延迟开关</strong></td>
+                    <td><strong>保留常规解码用于 12h 长测</strong>；将 <code>MPP_DEC_SET_IMMEDIATE_OUT</code> 保留在隔离分支</td>
+                    <td>全局默认开启 <code>RK_U32{1}</code> 即时输出</td>
+                    <td>60s 同起点（39.77°C）A/B 实测：4 个解码控制调用均返回 0，ch0/ch1 解码 P50 从 <code>66/63.5 ms</code> 骤降至 <strong><code>2.5/3.5 ms</code></strong>（ch0 总 P99 168→94 ms），但 ch2 仍 <code>61.5 ms</code>、ch3 板内 P99 从 <code>106.5 → 128.5 ms</code> 恶化，因此克制不冒进改主线。<br/><span class="badge-boundary">[?]</span> 等待来源及编码 P99 与 IDR 关系留待按包精准对齐取证。</td>
+                  </tr>
+                  <tr>
+                    <td><strong>③ 12h 跨夜执行监督机制</strong></td>
+                    <td><strong>板端脱离 SSH 监督器（<code>m5_12h_soak.py</code>）</strong>：<code>start_new_session=True</code> + <code>O_CREAT|O_EXCL</code> 非阻塞 <code>flock</code> + 定时退场</td>
+                    <td>PC 侧开长连接 SSH 前台挂机执行</td>
+                    <td>1N（43,500s）先供流、4 号机（43,200s）后启先退，逐秒采集写入本地磁盘且按 2× 速率 + 128 MiB 做磁盘预检，PC 休眠或 Wi-Fi 闪断完全不影响拷机与自动收尾。</td>
+                  </tr>
+                  <tr>
+                    <td><strong>④ 1N 驱动/ISP 拓扑查证法</strong></td>
+                    <td><strong>活体 DTS 双向 phandle + <code>media-ctl</code> 启用链 + <code>v4l2-ctl</code> + AIQ 日志交叉定位</strong>，再回对公开 Linux 6.1 参考树</td>
+                    <td>按任务书或网文纸面经验（4-lane / <code>rkcif</code> / <code>NM12</code>）套用</td>
+                    <td>一举推翻 3 项错误假设，坐实 2-lane CSI-2 直连 <code>rkisp</code>、单平面 <code>NV12</code> 与 <code>imx415 builtin</code> 事实；严守板端无 <code>source</code> 树事实，不把公开驱动行号强认成板端二进制逐字实现。</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- M5 Tab 3: IMX415 Driver, Live DTS, Media/ISP/AIQ 3A & VB2/DMA-BUF Closure -->
+        <div class="tab-panel" data-panel-group="m5-deep" id="panel-m5-driver">
+          <div class="panel">
+            <div class="panel-header">
+              <div>
+                <h3>Part B · 鲁班猫 1N 活体驱动与设备树闭环（<code>IMX415_DRIVER_NOTES.md</code> · Linux <code>6.1.99-rk356x #9</code>）</h3>
+                <p>从 I²C/DTS 探测、<code>csi2-dphy0</code> → <code>rkisp</code> 媒体链、<code>rkaiq_3A_server</code> 闭环，到 <code>V4l2Camera</code> 单平面 NV12 + <code>EXPBUF</code> DMA-BUF 零拷贝全栈串通</p>
+              </div>
+              <span class="status-pill status-done">纠正 3 大纸面误判 · builtin 实证 ✅</span>
+            </div>
+
+            <div class="svg-wrap" style="margin-bottom: 16px;">
+              <svg viewBox="0 0 1100 284" class="diagram-svg" role="img" aria-label="鲁班猫1N IMX415物理传感器到RKISP媒体链、AIQ 3A反馈环及用户态VB2 DMA-BUF流转图">
+                <defs>
+                  <marker id="arr-m5d-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="#0d9488" />
+                  </marker>
+                  <marker id="arr-m5d-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="#2563eb" />
+                  </marker>
+                  <marker id="arr-m5d-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="#d97706" />
+                  </marker>
+                </defs>
+
+                <!-- Sensor & Hardware Inputs -->
+                <rect x="14" y="16" width="186" height="142" rx="11" fill="#f0fdfa" stroke="#0d9488" stroke-width="1.6" />
+                <text x="107" y="38" text-anchor="middle" font-size="11" font-weight="700" fill="#115e59">IMX415 (1-001a builtin)</text>
+                <text x="107" y="56" text-anchor="middle" font-size="9.2" fill="#334155">I²C1 100kHz · ID = 0xe0</text>
+                <text x="107" y="73" text-anchor="middle" font-size="9.2" fill="#0f766e">MCLK: xvclk 37.125 MHz</text>
+                <text x="107" y="90" text-anchor="middle" font-size="9.2" fill="#334155">reset(L) / pwdn(H) / dummy规</text>
+                <rect x="26" y="102" width="162" height="44" rx="6" fill="#ffffff" stroke="#5eead4" />
+                <text x="107" y="120" text-anchor="middle" font-size="9.5" font-weight="700" fill="#047857">pad0: SGBRG10_1X10</text>
+                <text x="107" y="137" text-anchor="middle" font-size="9.2" font-family="monospace" fill="#065f46">3864×2192 @ 15fps</text>
+
+                <!-- CSI-2 2-lane -->
+                <line x1="200" y1="86" x2="248" y2="86" stroke="#0d9488" stroke-width="2" marker-end="url(#arr-m5d-teal)" />
+                <text x="224" y="72" text-anchor="middle" font-size="8.8" font-weight="700" fill="#0f766e">2-lane</text>
+                <text x="224" y="102" text-anchor="middle" font-size="8.5" font-family="monospace" fill="#047857">&lt;1 2&gt;</text>
+
+                <!-- D-PHY + Disabled CIF callout -->
+                <rect x="252" y="16" width="160" height="86" rx="10" fill="#ffffff" stroke="#93c5fd" stroke-width="1.5" />
+                <text x="332" y="38" text-anchor="middle" font-size="10.5" font-weight="700" fill="#1e40af">csi2-dphy0 (subdev2)</text>
+                <text x="332" y="57" text-anchor="middle" font-size="9.2" fill="#334155">446 MHz DDR · ~892 Mbps/lane</text>
+                <text x="332" y="75" text-anchor="middle" font-size="9.2" fill="#047857">直连 rkisp-vir0 (不用 CIF!)</text>
+                <text x="332" y="92" text-anchor="middle" font-size="8.8" fill="#64748b">endpoint@2 ↔ rkisp</text>
+
+                <rect x="252" y="114" width="160" height="44" rx="8" fill="#fef2f2" stroke="#fca5a5" stroke-dasharray="4 2" />
+                <text x="332" y="133" text-anchor="middle" font-size="9.2" font-weight="700" fill="#991b1b">❌ rkcif_mipi_lvds</text>
+                <text x="332" y="148" text-anchor="middle" font-size="8.8" fill="#b91c1c">DT status = disabled</text>
+
+                <line x1="412" y1="59" x2="444" y2="59" stroke="#2563eb" stroke-width="2" marker-end="url(#arr-m5d-blue)" />
+
+                <!-- RKISP + Crop -->
+                <rect x="448" y="16" width="194" height="142" rx="11" fill="#eff6ff" stroke="#2563eb" stroke-width="1.6" />
+                <text x="545" y="38" text-anchor="middle" font-size="11" font-weight="700" fill="#1e40af">rkisp-csi → rkisp-isp (subdev0)</text>
+                <text x="545" y="58" text-anchor="middle" font-size="9.2" fill="#334155">crop (12,16) / 3840×2160</text>
+                <text x="545" y="76" text-anchor="middle" font-size="9.2" fill="#1d4ed8">去马赛克 + 色彩 + 缩放至 YUV</text>
+                <rect x="462" y="90" width="166" height="54" rx="7" fill="#ffffff" stroke="#93c5fd" />
+                <text x="545" y="109" text-anchor="middle" font-size="9.5" font-weight="700" fill="#065f46">rkisp_mainpath (/dev/video0)</text>
+                <text x="545" y="125" text-anchor="middle" font-size="9" font-family="monospace" fill="#1e40af">MPLANE · NV12 · num_planes=1</text>
+                <text x="545" y="139" text-anchor="middle" font-size="8.8" fill="#475569">1920×1080 · 3,110,400 B (非NM12)</text>
+
+                <line x1="642" y1="86" x2="674" y2="86" stroke="#2563eb" stroke-width="2" marker-end="url(#arr-m5d-blue)" />
+
+                <!-- V4l2Camera / VB2 Ownership -->
+                <rect x="678" y="16" width="224" height="142" rx="11" fill="#ecfdf5" stroke="#10b981" stroke-width="1.6" />
+                <text x="790" y="38" text-anchor="middle" font-size="11" font-weight="700" fill="#065f46">V4l2Camera + VB2 零拷贝</text>
+                <text x="790" y="57" text-anchor="middle" font-size="9.2" font-family="monospace" fill="#047857">S_FMT → REQBUFS → QUERYBUF</text>
+                <text x="790" y="75" text-anchor="middle" font-size="9.2" fill="#047857">EXPBUF 导出 plane 0 → dma_fd</text>
+                <rect x="690" y="88" width="200" height="56" rx="7" fill="#ffffff" stroke="#6ee7b7" />
+                <text x="790" y="106" text-anchor="middle" font-size="9.2" font-weight="700" fill="#065f46">所有权与防覆写生命周期闭环</text>
+                <text x="790" y="122" text-anchor="middle" font-size="8.8" fill="#334155">Aliasing shared_ptr + HeldFrame</text>
+                <text x="790" y="136" text-anchor="middle" font-size="8.8" fill="#059669">MPP 末引用析构后持锁 QBUF 归还!</text>
+
+                <line x1="902" y1="86" x2="932" y2="86" stroke="#059669" stroke-width="2" marker-end="url(#arr-m5d-teal)" />
+
+                <!-- MPP H.264 -->
+                <rect x="936" y="28" width="150" height="118" rx="11" fill="#0f172a" />
+                <text x="1011" y="54" text-anchor="middle" font-size="11" font-weight="700" fill="#93c5fd">MPP H.264 硬编</text>
+                <text x="1011" y="76" text-anchor="middle" font-size="9" font-family="monospace" fill="#e2e8f0">MPP_BUFFER_TYPE_EXT_DMA</text>
+                <text x="1011" y="96" text-anchor="middle" font-size="9.2" fill="#6ee7b7">零像素拷贝导入 dma_fd</text>
+                <text x="1011" y="116" text-anchor="middle" font-size="9" fill="#cbd5e1">uv_offset = 1920×1080</text>
+                <text x="1011" y="134" text-anchor="middle" font-size="9" fill="#fde68a">推流 /cam (652,509 帧)</text>
+
+                <!-- Bottom: AIQ 3A Feedback Loop -->
+                <rect x="14" y="176" width="1072" height="92" rx="12" fill="#fffbeb" stroke="#d97706" stroke-width="1.5" />
+                <text x="550" y="198" text-anchor="middle" font-size="11" font-weight="700" fill="#92400e">rkaiq_3A_server (AE / AWB / AF 反馈控制环) · IQ JSON: imx415_CMK-OT1522-FG3_CS-P1150-IRC-8M-FAU.json</text>
+
+                <rect x="40" y="212" width="224" height="42" rx="7" fill="#ffffff" stroke="#fcd34d" />
+                <text x="152" y="230" text-anchor="middle" font-size="9.5" font-weight="700" fill="#92400e">1. ISP 统计导出 (/dev/video8)</text>
+                <text x="152" y="246" text-anchor="middle" font-size="8.8" fill="#78350f">rkisp-statistics → PID 307 AIQ</text>
+
+                <line x1="264" y1="233" x2="306" y2="233" stroke="#d97706" stroke-width="1.8" marker-end="url(#arr-m5d-amber)" />
+
+                <rect x="310" y="212" width="268" height="42" rx="7" fill="#ffffff" stroke="#fcd34d" />
+                <text x="444" y="230" text-anchor="middle" font-size="9.5" font-weight="700" fill="#92400e">2. 参数回写 ISP (/dev/video9)</text>
+                <text x="444" y="246" text-anchor="middle" font-size="8.8" fill="#78350f">rkisp-input-params → sink pad1 (AE/AWB增益)</text>
+
+                <line x1="578" y1="233" x2="620" y2="233" stroke="#d97706" stroke-width="1.8" marker-end="url(#arr-m5d-amber)" />
+
+                <rect x="624" y="212" width="436" height="42" rx="7" fill="#ffffff" stroke="#fcd34d" />
+                <text x="842" y="230" text-anchor="middle" font-size="9.5" font-weight="700" fill="#92400e">3. Subdev 控制曝光/增益 (/dev/v4l-subdev3 实测快照)</text>
+                <text x="842" y="246" text-anchor="middle" font-size="8.8" font-family="monospace" fill="#78350f">VTS=2192+58=2250 · EXPOSURE=1688(4..2242) · GAIN=4(0..240) · AF[未见lens实体]</text>
+              </svg>
+            </div>
+
+            <div class="sub-table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>核验层次</th>
+                    <th>1N 实机观测事实（<code>IMX415_DRIVER_NOTES.md</code>）</th>
+                    <th>纠偏意义 &amp; 用户态工程对照</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><strong>① 驱动 builtin 定位</strong></td>
+                    <td><code>CONFIG_VIDEO_IMX415=y</code>；<code>/sbin/modinfo imx415</code> 报 <code>(builtin)</code>；sysfs <code>1-001a/driver</code> 指向 <code>imx415</code>，日志识别 ID <code>0xe0</code></td>
+                    <td>修正 <code>lsmod</code> 为空误判与非交互 <code>PATH</code> 缺 <code>/sbin</code>（exit 127）陷阱；精确板端源码 commit 因缺 <code>source</code> 链接保留 <code>[?]</code></td>
+                  </tr>
+                  <tr>
+                    <td><strong>② DTS 与媒体路由</strong></td>
+                    <td>双向 <code>remote-endpoint</code> 确认双 lane（<code>&lt;1 2&gt;</code>）直连 <code>rkisp-vir0</code>；<code>rkcif_mipi_lvds</code> 与 <code>sditf</code> 均 <code>disabled</code></td>
+                    <td>若按 4-lane 或 <code>rkcif</code> 查流会彻底跑偏；另查明 <code>pwdn-gpios</code> 与驱动 <code>power-gpios</code> 命名差异及 dummy regulator</td>
+                  </tr>
+                  <tr>
+                    <td><strong>③ MPLANE vs 单平面 NV12</strong></td>
+                    <td>虽然调用 <code>VIDEO_CAPTURE_MPLANE</code>，<code>ENUM_FMT</code>/<code>S_FMT</code> 实返回 <code>NV12</code>、<code>num_planes=1</code>、<code>sizeimage=3,110,400</code></td>
+                    <td>Y 与交错 UV 放在同一连续内存平面（UV 偏移 <code>1920×1080</code>），仅导出 <code>plane 0</code> 的 <code>dma_fd</code> 即送入 <code>MppEncoder</code></td>
+                  </tr>
+                  <tr>
+                    <td><strong>④ <code>s_stream</code> 与 VB2 所有权</strong></td>
+                    <td>空入队 → ISP DMA → <code>DQBUF</code> → <code>MPP_BUFFER_TYPE_EXT_DMA</code> → <code>HeldFrame</code> 末引用析构时在 <code>pool mutex</code> 下安全 <code>QBUF</code></td>
+                    <td>保护这批像素不被 ISP 提前覆写（仅仅保住 fd 不够！）；历史 <code>write reg array error</code> 对应双 lane <code>global_reg_list=NULL</code></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- M5 Tab 4: Part A/B/C Debug Cases & Dual-Board 11/11 CTest -->
+        <div class="tab-panel" data-panel-group="m5-deep" id="panel-m5-debug">
+          <div class="panel">
+            <div class="panel-header">
+              <div>
+                <h3>M5 全阶段一手 Debug 实录（7 大典型排障 + 双板 11/11 Release/ASan/TSan 与实流 ASan）</h3>
+                <p>从 PMU 缺包拆分、特权共享锁 <code>EACCES</code>、单路 <code>devfreq</code> 证伪、<code>3→6</code> FD 实锤，到 12h 演练 <code>smoke-01</code> 与 MQTT 零基校验器修复</p>
+              </div>
+              <span class="status-pill status-done">双板 6 轮 11/11 · 0 警告 ✅</span>
+            </div>
+
+            <div class="m3-case-grid">
+              <div class="m3-case-card">
+                <div class="m3-case-head">
+                  <h4>1. Part A · <code>perf_5.10</code> 缺失与报告超时拆分</h4>
+                  <span class="tag tag-done">PMU 实证 ✅</span>
+                </div>
+                <p><strong>现象→修复</strong>：4 号机系统包装器缺 <code>perf_5.10</code>，补装后监督器内首次 <code>perf report --stdio</code> 超时（<code>exit=None</code>）。改从板端 APT 索引校验安装 <code>linux-perf-5.10 (5.10.262) + libopencsd0</code>，将 <code>perf record -g</code>（1,820 样本 0 lost）与离线生成 <code>self/full</code> 报告拆开，精准定位 <code>ev::h264_nal_types</code> 占 <strong>35.37%</strong>。</p>
+              </div>
+
+              <div class="m3-case-card">
+                <div class="m3-case-head">
+                  <h4>2. Part A · 共享锁 <code>EACCES</code> 阻断特权矩阵</h4>
+                  <span class="tag tag-done">锁权限修复 ✅</span>
+                </div>
+                <p><strong>现象→修复</strong>：<code>sudo -n</code> 首轮 A/B/C/D 的 <code>start</code> 均返回 0，但后续 <code>status</code> 全退出 1——监督器以创建模式打开 `/tmp/edgevision-m3-hardware.lock` 踩中特权下权限限制 <code>EACCES</code>。改为优先只读打开、仅缺失时用 <code>O_CREAT|O_EXCL</code> 创建并重开 <code>flock</code> 后，4 组 180s 矩阵顺利跑完。</p>
+              </div>
+
+              <div class="m3-case-card">
+                <div class="m3-case-head">
+                  <h4>3. Part A · 证伪 NPU <code>devfreq</code> + 闭合 <code>3→6</code> FD</h4>
+                  <span class="tag tag-done">悬案结案 ✅</span>
+                </div>
+                <p><strong>双项定音</strong>：① 固定 1N <code>/sim1</code> 切 <code>rknpu_ondemand</code> vs <code>performance</code>，60s 全程皆为 1,000 MHz，P50 <strong>25.0 vs 25.5 ms</strong>，直接证伪 M4 猜想；② 4 号机 live FD 探针证实 <code>closelog()</code> 后多出的 3 个句柄正是 <code>/dev/dma_heap/system-uncached</code>、<code>/dev/dri/card1</code> 与 <code>/dev/rga</code>。</p>
+              </div>
+
+              <div class="m3-case-card">
+                <div class="m3-case-head">
+                  <h4>4. Part B · <code>modinfo</code> 路径 127 与空全局表排查</h4>
+                  <span class="tag tag-done">驱动取证 ✅</span>
+                </div>
+                <p><strong>排查闭环</strong>：非交互 <code>PATH</code> 缺 <code>/sbin</code> 致 <code>modinfo</code> 返回 127，改调 <code>/sbin/modinfo imx415</code> 证实 <code>(builtin)</code>；板端headers 目录无 <code>source</code> 链接保留精确 commit <code>[?]</code>；并把历史 <code>write reg array error</code> 定位到参考 2-lane RAW10 设置 <code>global_reg_list = NULL</code>。</p>
+              </div>
+
+              <div class="m3-case-card">
+                <div class="m3-case-head">
+                  <h4>5. Part C 演练 · <code>smoke-01</code> 漏枚举回放进程</h4>
+                  <span class="tag tag-done">监督器升级 ✅</span>
+                </div>
+                <p><strong>现象→复验</strong>：<code>smoke-01</code> 发现监督器未能枚举并独立追踪 <code>sim-streams</code> 下 3 个 FFmpeg 子进程及 <code>mqtt-json</code> 退出。修订按进程组+启动标识纳管全部回放子进程并分离 <code>mqtt-json stderr</code>；<code>smoke-02</code> 双板干跑（1N 95s / 4 35s）全退出 0（wrapper <code>143</code> 为预期 SIGTERM）。</p>
+              </div>
+
+              <div class="m3-case-card">
+                <div class="m3-case-head">
+                  <h4>6. Phase 1 口径误差 &amp; SSH 就绪窗越界</h4>
+                  <span class="tag tag-done">脚本纠偏 ✅</span>
+                </div>
+                <p><strong>现象→修复</strong>：首版脚本误把逐秒 <code>gateway_stats</code> 窗口 <code>published</code> 当作累计值做减法；且 4 号机首条健康 SSH 在 <code>132.972 s</code> 才返回超过 <code>90–120s</code>。修正为按窗口帧数重算，并以板端 s=90–119 的 30 个样本验证覆盖，退出由 1 转 0（启动清单如实保留超时注记）。</p>
+              </div>
+
+              <div class="m3-case-card full-span">
+                <div class="m3-case-head">
+                  <h4>7. Phase 2 离线分析 · <code>frame_id=0</code> 启动告警假阳性修复 → 双校验器 <code>89,955 / 89,955 (100%)</code></h4>
+                  <span class="tag tag-done">零丢失对账 ✅</span>
+                </div>
+                <p><strong>问题发现→根治</strong>：首版 M5 离线校验脚本误判拒绝了 6 条合法的 <strong><code>frame_id = 0</code> 启动告警</strong>（<code>ch1 / ch2 / ch3</code> 在各自第 0 帧首次建轨立即触发，各 2 条）。修订规则按非负 <code>frame_id >= 0</code> 校验后，M5 schema 校验器与 M4 独立生命周期校验器分别给出 <strong>89,955 / 89,955（100.00%）</strong>，<code>errors=[]</code>、<code>mqtt_sent == mqtt_recv</code>、<code>mqtt_drops=0</code>、<code>mqtt_reconnects=0</code>。</p>
+              </div>
+            </div>
+
+            <!-- Dual-Board 11/11 Gate Matrix + Live ASan -->
+            <div class="sub-table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>构建与动态检测模式</th>
+                    <th>核心标志与测试规模（新增 <code>test_stream_tuning</code>）</th>
+                    <th>鲁班猫 4（RK3588S）</th>
+                    <th>鲁班猫 1N（RK3566）</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><strong>Release 门禁</strong></td>
+                    <td><code>-Wall -Wextra -Werror -O3</code> + <code>test_stream_tuning</code>（非 root 回退 <code>EPERM</code>）</td>
+                    <td>0/0/0 · <strong>11/11 ✅</strong>（2.86 s · 0 警告）</td>
+                    <td>0/0/0 · <strong>11/11 ✅</strong>（2.84 s · 0 警告）</td>
+                  </tr>
+                  <tr>
+                    <td><strong>ASan + LSan 门禁</strong></td>
+                    <td><code>-fno-pie -no-pie · detect_leaks=1:halt_on_error=1 · exitcode=23</code></td>
+                    <td>0/0/0 · <strong>11/11 ✅</strong>（56.19 s · 0 泄漏）</td>
+                    <td>0/0/0 · <strong>11/11 ✅</strong>（79.16 s · 0 泄漏）</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Full TSan 门禁</strong></td>
+                    <td><code>halt_on_error=1:exitcode=66</code>（全套并发 + 调度 + 队列）</td>
+                    <td>0/0/0 · <strong>11/11 ✅</strong>（5.05 s · 0 竞争）</td>
+                    <td>0/0/0 · <strong>11/11 ✅</strong>（7.49 s · 0 竞争）</td>
+                  </tr>
+                  <tr>
+                    <td><strong>硬件实流 ASan/LSan</strong></td>
+                    <td>接实流实跑（M5 Part C 主拷机使用 Release，复用短时实流 ASan 证据）</td>
+                    <td><code>20.000506 s</code> · exit 0 · 0 诊断 ✅</td>
+                    <td><code>72.699130 s</code> · exit 0 · 0 诊断 ✅</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- M5 Tab 5: 12-Hour Overnight Soak Data, RSS Plateaus, Thermal & [?] Boundaries -->
+        <div class="tab-panel" data-panel-group="m5-deep" id="panel-m5-soak">
+          <div class="panel">
+            <div class="panel-header">
+              <div>
+                <h3>12 小时跨夜实测（2,592,094 帧 · 60.0003 FPS）、RSS 平台期、温控曲线与 <code>[?]</code> 诚实边界</h3>
+                <p>4 号机（Config C）实跑 <code>43,200.0004 s</code> / 1N 实跑 <code>43,500.0006 s</code>（2026-12-03 ~ 12-04）；全程脱离 SSH 自主运行并定时收尾</p>
+              </div>
+              <span class="status-pill status-done">Hour 1–12 稳态 60.001–60.006 FPS ✅</span>
+            </div>
+
+            <!-- 12h Steady-State & Thermal/RSS SVG -->
+            <div class="svg-wrap" style="margin-bottom: 16px;">
+              <svg viewBox="0 0 1100 248" class="diagram-svg" role="img" aria-label="12小时跨夜压测逐小时吞吐、RSS平台期与双板温控对比图">
+                <!-- Left Card: 12-Hour Flat FPS & RSS Plateau -->
+                <rect x="14" y="14" width="532" height="220" rx="12" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5" />
+                <text x="280" y="38" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">Hour 1 → Hour 12 跨夜平稳曲线（FPS + 4/1N RSS 中位平台期）</text>
+
+                <!-- Hour Grid (1..12) -->
+                <line x1="60" y1="62" x2="520" y2="62" stroke="#e2e8f0" stroke-dasharray="3 3" />
+                <line x1="60" y1="112" x2="520" y2="112" stroke="#e2e8f0" stroke-dasharray="3 3" />
+                <line x1="60" y1="168" x2="520" y2="168" stroke="#94a3b8" stroke-width="1.2" />
+
+                <!-- Line 1: Aggregate FPS 60.001..60.006 (flat line!) -->
+                <path d="M 68 68 L 109 68 L 150 68 L 191 68 L 232 68 L 273 68 L 314 68 L 355 68 L 396 68 L 437 68 L 478 68 L 514 68" fill="none" stroke="#10b981" stroke-width="3" />
+                <text x="68" y="56" font-size="9.5" font-weight="700" fill="#065f46">4 路聚合 FPS: 60.00597 → 60.00182 (Hour 1–12 纹丝不动 · 0 空窗)</text>
+
+                <!-- Line 2: 4 edge_vision RSS plateau (Hour 1: 126,044 -> Hour 5..12: 126,948 flat) -->
+                <path d="M 68 106 L 109 106 L 150 104 L 191 104 L 232 100 L 273 100 L 314 100 L 355 100 L 396 100 L 437 100 L 478 100 L 514 100" fill="none" stroke="#2563eb" stroke-width="2.8" />
+                <circle cx="232" cy="100" r="4" fill="#2563eb" />
+                <text x="68" y="94" font-size="9.2" font-weight="700" fill="#1e40af">4 号机 edge_vision RSS: 126,044 → Hour 5–12 恒定 126,948 KiB (FD=179)</text>
+
+                <!-- Line 3: 1N ev_ipc RSS plateau (Hour 1: 28,964 -> Hour 2..12: 29,228 flat) -->
+                <path d="M 68 152 L 109 148 L 150 148 L 191 148 L 232 148 L 273 148 L 314 148 L 355 148 L 396 148 L 437 148 L 478 148 L 514 148" fill="none" stroke="#0d9488" stroke-width="2.6" />
+                <circle cx="109" cy="148" r="4" fill="#0d9488" />
+                <text x="68" y="139" font-size="9.2" font-weight="700" fill="#0f766e">1N ev_ipc RSS: 28,964 → Hour 2–12 恒定 29,228 KiB (FD=22)</text>
+
+                <!-- Hour labels -->
+                <text x="68" y="185" text-anchor="middle" font-size="8.8" fill="#64748b">H1</text>
+                <text x="150" y="185" text-anchor="middle" font-size="8.8" fill="#64748b">H3</text>
+                <text x="232" y="185" text-anchor="middle" font-size="8.8" font-weight="700" fill="#1e40af">H5平台</text>
+                <text x="314" y="185" text-anchor="middle" font-size="8.8" fill="#64748b">H7</text>
+                <text x="396" y="185" text-anchor="middle" font-size="8.8" fill="#64748b">H9</text>
+                <text x="514" y="185" text-anchor="middle" font-size="8.8" font-weight="700" fill="#065f46">H12</text>
+                <text x="280" y="212" text-anchor="middle" font-size="9.2" fill="#475569">小时窗口 P50 恒稳在 95.5–96.5 ms · 窗口 P99 中位数 109.5–119.0 ms（无持续积压）</text>
+
+                <!-- Right Card: Thermal & Frequency Profile -->
+                <rect x="562" y="14" width="524" height="220" rx="12" fill="#0f172a" />
+                <text x="824" y="38" text-anchor="middle" font-size="11.5" font-weight="700" fill="#93c5fd">12h 双板温控与频率观测（43,200 / 43,500 逐秒样本）</text>
+
+                <rect x="578" y="54" width="492" height="72" rx="9" fill="#1e293b" stroke="#10b981" />
+                <text x="594" y="75" font-size="10.5" font-weight="700" fill="#6ee7b7">✅ 鲁班猫 4（RK3588S · 4 路 Config C · 43,200 样本）</text>
+                <text x="594" y="95" font-size="9.5" fill="#e2e8f0">SoC 温度：min 37.923 / 中位 38.846 / max 41.615 °C · NPU 恒 1,000 MHz</text>
+                <text x="594" y="114" font-size="9.3" font-family="monospace" fill="#a7f3d0">达到 75°C 被动阈值样本 = 0 / 43,200 · 内核温控日志 = 0 · 确认零热降频！</text>
+
+                <rect x="578" y="138" width="492" height="80" rx="9" fill="#1e293b" stroke="#f59e0b" />
+                <text x="594" y="159" font-size="10.5" font-weight="700" fill="#fde68a">⚠ 鲁班猫 1N（RK3566 · 4 路供流 · 43,500 样本 · 诚实 [?]）</text>
+                <text x="594" y="179" font-size="9.5" fill="#e2e8f0">SoC 温度：63.333 / 中位 74.444 / max 76.875 °C（GPU 最高 74.444 °C · NPU 恒 900 MHz）</text>
+                <text x="594" y="198" font-size="9.2" fill="#fcd34d">18,195 / 43,500 样本 ≥75°C，热区仍采到 CPU 1,800 MHz 且无降频日志；</text>
+                <text x="594" y="212" font-size="9" fill="#cbd5e1">因未逐秒采冷却态与频率上限，无法排除未入日志的亚秒级短时热限频 [?]</text>
+              </svg>
+            </div>
+
+            <!-- 12h Per-Channel Table -->
+            <div class="sub-table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>通道</th>
+                    <th>输入 / 解码 / 发布（标注全满）</th>
+                    <th>发布 FPS</th>
+                    <th>板内 P50 / P99 / Max（ms）</th>
+                    <th>丢帧（源/背压/Stale · 解/发/序/推均0）</th>
+                    <th>MQTT 12h 交付（<code>new / active / lost</code>）</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><strong><code>ch0 (/cam)</code></strong></td>
+                    <td>648,013 / 648,012 / <strong>648,004</strong></td>
+                    <td><strong>14.9996</strong></td>
+                    <td>96.5 / 161.5 / 204.970</td>
+                    <td>0 / 7 / 1 · 零窗 0</td>
+                    <td><code>422 / 11,974 / 418</code>（小计 12,814）</td>
+                  </tr>
+                  <tr>
+                    <td><strong><code>ch1 (/sim1)</code></strong></td>
+                    <td>648,017 / 648,016 / <strong>648,016</strong></td>
+                    <td><strong>14.9999</strong></td>
+                    <td>93.5 / 124.5 / 374.554</td>
+                    <td>8 / 0 / 0 · 零窗 0</td>
+                    <td><code>3 / 25,710 / 0</code>（小计 25,713）</td>
+                  </tr>
+                  <tr>
+                    <td><strong><code>ch2 (/sim2)</code></strong></td>
+                    <td>648,010 / 648,009 / <strong>648,007</strong></td>
+                    <td><strong>14.9997</strong></td>
+                    <td>95.0 / 126.5 / 497.177</td>
+                    <td>6 / 2 / 0 · 零窗 0</td>
+                    <td><code>3 / 25,712 / 0</code>（小计 25,715）</td>
+                  </tr>
+                  <tr>
+                    <td><strong><code>ch3 (/sim3)</code></strong></td>
+                    <td>648,070 / 648,069 / <strong>648,067</strong></td>
+                    <td><strong>15.0011</strong></td>
+                    <td>93.0 / 126.0 / 501.537</td>
+                    <td>6 / 2 / 0 · 零窗 0</td>
+                    <td><code>3 / 25,710 / 0</code>（小计 25,713）</td>
+                  </tr>
+                  <tr>
+                    <td><strong>4 路合计</strong></td>
+                    <td>2,592,110 / 2,592,106 / <strong>2,592,094</strong></td>
+                    <td><strong>60.0003</strong></td>
+                    <td>差仅 16 帧（<code>0.000617%</code>）</td>
+                    <td>20 / 11 / 1 · 零窗 <strong>0</strong></td>
+                    <td><strong>89,955 / 89,955（100% ✅ · 0 drops）</strong></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="callout-grid">
+              <div class="callout">
+                <h4>全项目 4 项诚实 <code>[?]</code> 科学边界（面试彰显架构师分寸）</h4>
+                <p>① <strong>NPU 26 → 18 ms 根因 <code>[?]</code></strong>：M5 证伪“低频驻留”，真实并行/缓存差异仍开放；② <strong>1N 短时微降频 <code>[?]</code></strong>：18,195 样本 ≥75°C 但无降频日志，缺逐秒冷却/上限态；③ <strong>IMX415 精准 commit <code>[?]</code></strong>：1N 缺 <code>source</code> 目录，参考 6.1 代码不能逐字等于板端二进制，且未实测镜头 AF；④ <strong>M2 R5（非阻塞）</strong>：20 张 COCO 图下盆栽/办公桌置信偏低，待 100+ 实拍校准图试验混合量化。</p>
+              </div>
+              <div class="callout">
+                <h4>隐私脱敏与实机口径边界严格声明</h4>
+                <p>① <code>12h</code> 采用 Part A 门禁同源 Release 二进制（未跨夜跑 ASan/TSan/Valgrind，短时实流 ASan 另覆盖）；② 全程延时指标均指 <strong>4 号机收包 → 本机 RTSP 发布</strong> 的板内口径，跨板 SEI 端到端与 PC 12h 播放未含在本轮；③ 站内严格仅用流程图、统计 JSON、脱敏模式与聚合数，严禁暴露任何本机路径、设备身份、凭据或含人像工位原图。</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- M5 Tab 6: 90s Pitch, DoD & 4 Offline Progressive Exercises -->
+        <div class="tab-panel" data-panel-group="m5-deep" id="panel-m5-practice">
+          <div class="panel">
+            <div class="panel-header">
+              <div>
+                <h3>M5 90 秒面试口播标准稿 · 4 个离线递进练习（全项目 68 题见下方题库）</h3>
+                <p>对应源码与复盘：<code>M5_DEBUG_LESSONS.md §6.1–§6.3</code>（12 道 M5 高频追问与 IMX415 驱动专题已收录进底部 <code>68 题</code> 题库）</p>
+              </div>
+              <span class="status-pill status-done">EdgeVision-RK 全 6 阶段可复算结项 ✅</span>
+            </div>
+
+            <div class="m3-pitch-box" style="margin-bottom: 16px;">
+              <span class="pitch-label">M5 90 秒项目结项口播稿（M5_DEBUG_LESSONS.md §6.1 · 全实证数字版）</span>
+              <div>
+                M5 给双板四路视觉网关做了系统调优、驱动核对和 12 小时跨夜验收。我先在 4 号机跑硬件 PMU <code>perf record -g</code>（1,820 样本），发现 CPU 自耗最高的是 MPP 输出包后扫描 Annex-B 起始码的 <code>ev::h264_nal_types</code>，占 <strong>35.37%</strong>。针对 M4 留下的 NPU 26→18 ms 猜测，我固定 1N 单路输入切换 <code>rknpu_ondemand</code> 与 <code>performance</code>，结果逐秒频率都在 <strong>1 GHz</strong>、P50 同为 ~25 ms，亲手<strong>证伪了低频驻留假设</strong>。调度上四组 180s A/B/C/D 对照选中 <strong>Config C（<code>--pin-a76 --rt-prio 20</code>）</strong>，最高通道 P99 从 170.5 降到 <strong>161.5 ms</strong> 同时避开 B/D 组半秒级尖峰；<code>MPP_DEC_SET_IMMEDIATE_OUT</code> 虽压低 ch0/1 至 2.5 ms 但恶化 ch3，留作隔离试验。1N 上沿活体 DTS、<code>media-ctl</code> 和控件推翻了四 lane/rkcif 误判，确认 <code>imx415</code> builtin 双 lane 直连 <code>rkisp</code> 并通过 <code>MPLANE</code> 输出单平面连续 <code>NV12</code>。最后脱离 SSH 跨夜跑满 <strong>12 小时（43,200 s）</strong>，发布并标注 <strong>2,592,094 帧（60.0003 FPS）</strong>、<strong>89,955 条 MQTT 100% 校验</strong>；4 号机 RSS Hour 5–12 恒定 <strong>126,948 KiB（FD=179）</strong>、SoC ≤41.6°C 零降频，同时保留 1N 高温区间 <code>[?]</code> 微降频的诚实边界。
+              </div>
+            </div>
+
+            <div class="sub-table-wrap" style="margin-top: 0;">
+              <table>
+                <thead>
+                  <tr>
+                    <th>M5 离线递进练习</th>
+                    <th>你要亲手验证 / 推导什么？</th>
+                    <th>核对证据入口</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><strong>1. 从 JSON 重算配置与即时解码决策</strong></td>
+                    <td>对 A/B/C/D 取最高通道 P99 与全局 Max 算 C 相对 A 降幅；按 15 FPS（66.7 ms/帧）换算 Immediate Out 四路收益与 ch3 退化，交付选型对照表</td>
+                    <td><code>outputs/edgevision-m5-part-a/comparison.json</code> · <code>mpp-immediate-build.log</code></td>
+                  </tr>
+                  <tr>
+                    <td><strong>2. 把 1N 活体 DTS 画成硬件/VB2 图</strong></td>
+                    <td>双向解析 <code>remote-endpoint</code> 确认 2-lane→RKISP 与禁用 CIF，由 <code>video0.log</code> 算出 Y 大小和 UV 起点，串联 <code>EXPBUF → DQBUF → release_cb QBUF</code></td>
+                    <td><code>device-tree-properties.log</code> · <code>media-media0.log</code> · <code>video0.log</code> · <code>v4l2_camera.cpp</code></td>
+                  </tr>
+                  <tr>
+                    <td><strong>3. 对齐 PMU、线程策略与 FD 探针</strong></td>
+                    <td>对照 <code>dry-profile-perf-self.log</code> Top3、Config C 首尾 <code>chrt</code>，并将 <code>startup / after_closelog / destructor</code> 三点快照排成 3→6 FD 归因时间线</td>
+                    <td><code>dry-profile-perf-self.log</code> · <code>C/threads-*.log</code> · <code>fd-live/edge_vision.log</code></td>
+                  </tr>
+                  <tr>
+                    <td><strong>4. 独立完成 12h 跨夜签字审计</strong></td>
+                    <td>流式重算 Hour 1–12 FPS、RSS 中位平台与 ≥75°C 样本数，核对 6 条 <code>frame_id=0</code> 启动 MQTT 事件与双校验器输出，注明瞬时热限频证据缺口</td>
+                    <td><code>4/soak/edge_vision.log</code> · <code>resources.jsonl</code> · <code>mqtt-json.log</code> · <code>soak-12h-summary.json</code></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- Edge AI Deployment Learning Framework -->
-    <section id="edge-ai-guide" class="section">
+    <section id="edge-ai-guide" class="section section-alt">
       <div class="container">
         <div class="section-head">
           <h2>端侧 AI 部署完整学习框架（从模型导出到板端极致性能）</h2>
@@ -6247,11 +7082,11 @@
     </section>
 
     <!-- Real Evidence / Metrics -->
-    <section id="metrics" class="section section-alt">
+    <section id="metrics" class="section">
       <div class="container">
         <div class="section-head">
-          <h2>板端实测证据墙（简历可直接引用）</h2>
-          <p>所有数字均来自 <code>docs/ENV_REPORT.md</code>、<code>docs/BENCHMARK_TEMPLATE.md</code>、<code>M3_DEBUG_LESSONS.md</code> 与 <code>M4_DEBUG_LESSONS.md</code> 实机日志，已完整同步至 <strong>M4（Part A / Part B）</strong> 验收数据。</p>
+          <h2>板端实测证据墙（简历可直接引用 · M0–M5 全 6 阶段已闭环）</h2>
+          <p>所有数字均来自 <code>docs/ENV_REPORT.md</code>、<code>docs/BENCHMARK_TEMPLATE.md</code>、<code>M2–M5_DEBUG_LESSONS.md</code> 与 <code>IMX415_DRIVER_NOTES.md</code> 实机日志，已完整同步至 <strong>M0–M5 结项验收</strong>。</p>
         </div>
 
         <div class="table-wrap">
@@ -6331,11 +7166,23 @@
                 <td>1N 一真三录（<code>23.381% CPU</code>）；4 号机 <code>1,260 s</code> 总入 75,641 / 发 <strong>75,623 帧（59.9547 FPS）</strong>、每路 1,197 窗零空帧、板内 P50 <strong>93.5–102.5 / P99 ≤167.5 ms</strong>、三核 NPU <strong>30.0/30.3/30.4%</strong>、整板 CPU <strong>14.192%</strong>、FD 恒 <strong>177</strong>；<code>mosquitto_sub</code> <strong>3,997/3,997</strong> 合法 JSON；停 <code>sim2</code> 12.0s / 停 Broker 18.2s 健康路稳跑 14.94–15.02 FPS 并自愈</td>
                 <td>共享 3 核配逐路 <code>in_flight≤4</code> 隔离；纯 C++17 ByteTrack 零额外 NPU 开销；异步 <code>DropOldest(256)</code> 解耦视频与告警；如实保留 NPU 26→18 ms <code>[?]</code> 待锁频假设与 FD <code>3→6</code> 待查边界</td>
               </tr>
-              <tr class="row-upcoming">
-                <td><span class="tag tag-wip">M5 下一阶段</span></td>
-                <td>锁频验证 · perf/A76 绑核 · 12h 拷机 · 驱动</td>
-                <td><em>固定频点 vs devfreq 复测 · 解码/IDR 尾部剖析 · 100+ 实拍校准图 · 12h 长测 · imx415.c</em></td>
-                <td>闭环 M4 NPU <code>26→18 ms</code> <code>[?]</code> 假设、用 <code>fd-probe.c</code> 归因退出 <code>3→6</code> 句柄，推进混合量化实验与驱动源码闭环</td>
+              <tr>
+                <td><span class="tag tag-done">M5 Part A ✅</span></td>
+                <td>PMU <code>perf</code> · A/B/C/D 调度 · 证伪与 11/11</td>
+                <td>1,820 样本 PMU：头号热点 <code>ev::h264_nal_types</code> <strong>35.37%</strong>（超后处理 7.99%）；Config C (<code>--pin-a76 --rt-prio 20</code>) 压降最高通道 P99 <strong>170.5→161.5 ms</strong>（Max 278.5）；单路对照均 <strong>1,000 MHz</strong>（25.0 vs 25.5 ms）证伪 <code>devfreq</code>；双板 <strong>11/11 全绿</strong> + 实流 ASan 0 报错</td>
+                <td>先 <code>perf</code> 再调优，拒绝 B/D 组 501–512 ms 尖峰；live FD 探针闭环 <code>3→6</code> 为 <code>dma_heap/dri/rga</code>；严守科学边界保留真因 <code>[?]</code></td>
+              </tr>
+              <tr>
+                <td><span class="tag tag-done">M5 Part B ✅</span></td>
+                <td>1N IMX415 活体驱动与设备树闭环</td>
+                <td>Linux <code>6.1.99-rk356x #9</code> · <code>imx415 builtin</code>；纠偏确认 <strong>2-lane CSI-2 → csi2-dphy0 → rkisp_mainpath</strong>（<code>rkcif disabled</code>）、<code>MPLANE 1-plane NV12 (3,110,400B)</code>、AIQ <code>video8→9→subdev3</code> 3A 闭环</td>
+                <td>打通“DTS/I²C → Media Graph → 3A → VB2 EXPBUF/QBUF 所有权 → MPP EXT_DMA”驱动与应用全栈，澄清纸面 4-lane/NM12 误判</td>
+              </tr>
+              <tr>
+                <td><span class="tag tag-done">M5 Part C ✅</span></td>
+                <td>双板 12 小时脱离 SSH 跨夜拷机结项</td>
+                <td>4 号机 <code>43,200.0004 s</code> / 1N <code>43,500.0006 s</code> 全自动退出 0：发布并标注 <strong>2,592,094 帧（60.0003 FPS）</strong>、仅差 16 帧（<code>0.000617%</code>）、s=60 后 0 空窗；4 号机 RSS Hour 5–12 恒 <strong>126,948 KiB (FD=179)</strong>、SoC ≤41.6°C（0 降频）；1N 652,509 帧（RSS 29,228K / FD=22）；<strong>89,955/89,955 MQTT</strong> 100% 校验</td>
+                <td>全 6 阶段正式结项实证：零崩溃/零重启/零泄漏/零丢 MQTT；保留 1N 76.88°C 短时微降频与 M2 R5 100+ 实拍混合量化独立边界</td>
               </tr>
             </tbody>
           </table>
@@ -6519,16 +7366,16 @@
     </section>
 
     <!-- Interview Q&A Interactive Cards -->
-    <section id="interview" class="section">
+    <section id="interview" class="section section-alt">
       <div class="container">
         <div class="section-head interview-head">
           <div>
-            <h2>嵌入式面试高频追问（M0–M4 全阶段 60 题）</h2>
+            <h2>嵌入式面试高频追问（M0–M5 全阶段 68 题）</h2>
             <p>点击卡片展开“面试官考察点 + 高分答题思路”，勾选掌握状态会自动保存在浏览器本地。</p>
           </div>
           <div class="progress-box">
             <span>当前掌握度</span>
-            <strong id="masteryCount">0 / 60</strong>
+            <strong id="masteryCount">0 / 68</strong>
           </div>
         </div>
 

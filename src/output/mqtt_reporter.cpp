@@ -128,6 +128,7 @@ struct MqttReporter::Impl {
     }
 
     void run() {
+        configure_current_thread(ThreadRole::Mqtt, config.scheduling);
         bool connected_before = false;
         auto backoff = 500ms;
         while (!stopping) {

@@ -359,3 +359,121 @@ mosquitto_sub -h 127.0.0.1 -p 1883 -t edgevision/alerts
   --model models/yolov8n_i8.rknn --pool 3 --mqtt 127.0.0.1:1883 \
   --mqtt-topic edgevision/alerts --alert-cooldown-ms 5000 --track-buffer 30
 ```
+
+## M5 Part A 系统级调优环境（2026-12-03）
+
+使用原有 SSH 身份和已固定的主机公钥。测试工作目录为两板的 `/tmp/edgevision-m5-part-a-20261203`，板端通过 `flock -n /tmp/edgevision-m3-hardware.lock` 排除同板并行工作。4 为 Debian 11 aarch64、Linux `5.10.160 #16`，1N 为 Debian 12 aarch64、Linux `6.1.99-rk356x #9`。4 到 1N 的直连路由为 `192.168.10.1 dev eth0 src 192.168.10.2`。 [4 预检](../../outputs/edgevision-m5-part-a/4/preflight.log) · [1N 预检](../../outputs/edgevision-m5-part-a/1n/preflight.log) · [4 路由及 FIFO 预检](../../outputs/edgevision-m5-part-a/4/runtime-probe.log)
+
+在各板工作目录执行以下命令。4 使用 `EV_BUILD_RK3588=ON`，1N 使用 `OFF`。顺序为 4 的三组门禁，然后是 1N 的三组。各配置、完整构建、完整 CTest 和额外的非 root 回退单测均退出 0。 [4 门禁环境](../../outputs/edgevision-m5-part-a/4/gates-supervisor.log) · [1N 门禁环境](../../outputs/edgevision-m5-part-a/1n/gates-supervisor.log) · [门禁脚本](../../outputs/edgevision-m5-part-a/gates.sh)
+
+```bash
+# 在 Bash 中按板卡设置 rk=ON 或 rk=OFF
+common=(-DEV_BUILD_CAPTURE=ON -DEV_BUILD_IPC=ON -DEV_BUILD_TESTS=ON
+  "-DEV_BUILD_RK3588=$rk" -DCMAKE_EXPORT_COMPILE_COMMANDS=ON)
+cmake -S . -B release -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS='-Wall -Wextra -Werror' \
+  -DEV_ENABLE_ASAN=OFF -DEV_ENABLE_TSAN=OFF "${common[@]}"
+cmake --build release --parallel 3
+(cd release && ctest --output-on-failure)
+
+cmake -S . -B asan -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_FLAGS='-Wall -Wextra -Werror -fno-pie' \
+  -DEV_ENABLE_ASAN=ON -DEV_ENABLE_TSAN=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=OFF \
+  -DCMAKE_EXE_LINKER_FLAGS=-no-pie "${common[@]}"
+cmake --build asan --parallel 3
+(cd asan && ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 LSAN_OPTIONS=exitcode=23 ctest --output-on-failure)
+
+cmake -S . -B tsan -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_FLAGS='-Wall -Wextra -Werror' \
+  -DEV_ENABLE_ASAN=OFF -DEV_ENABLE_TSAN=ON "${common[@]}"
+cmake --build tsan --parallel 3
+(cd tsan && TSAN_OPTIONS=halt_on_error=1:exitcode=66 ctest --output-on-failure)
+```
+
+4 的 `/usr/bin/perf` 包装器缺少 `perf_5.10`。从 Debian Archive 取得 `linux-perf-5.10_5.10.262-1_arm64.deb` 与 `libopencsd0_0.14.4-1_arm64.deb`，按板端 APT 索引核验 SHA-256，再用 `dpkg-deb -x` 解包至临时工作目录。解包版 `perf --version` 返回 `5.10.262`，PMU 预检 `perf record -g -N -o perf-tools/probe.data -- sleep 1` 退出 0。 [APT 索引](../../outputs/edgevision-m5-part-a/4/runtime-probe.log) · [下载及哈希](../../outputs/edgevision-m5-part-a/4/perf-package.log) · [解包](../../outputs/edgevision-m5-part-a/4/perf-dependency-staged.log) · [PMU 预检](../../outputs/edgevision-m5-part-a/4/perf-pmu-probe.log) · [Debian Archive](https://archive.debian.org/debian-archive/debian-security/pool/updates/main/l/linux/?C=N%3BO%3DD)
+
+1N 通过 `ev_ipc` 以 1920×1080、15 FPS、5 Mbps 发布直接摄像头流。从该流拍摄三段回放素材，使用 `-stream_loop -1 -re -c:v copy` 扇出 `sim1..sim3`。录制脚本退出 0，素材的时长、帧数和 SHA-256 写入板端日志。4 使用新 SSH 连接对四路逐个运行 `ffprobe`，退出 0。四路均为 H.264 1920×1080、`r_frame_rate=15/1`、`has_b_frames=0`。首次跨板验流命令含多余的 `+`，`ffprobe` 返回 1；修正后重新完成全部四路验流和 1N 的 60 秒试运行。 [录制和素材哈希](../../outputs/edgevision-m5-part-a/1n/clip-capture-probe.log) · [首次验流](../../outputs/edgevision-m5-part-a/4/first-attempt-dry-run-1n-inputs.log) · [四路复测](../../outputs/edgevision-m5-part-a/4/dry-run-1n-inputs.log)
+
+两板的 Python supervisor 使用独立会话和日志文件。下列 `start` 命令及新连接中的 `status` 均退出 0。逐秒资源日志使用 JSON Lines，应用日志记录每秒吞吐、延迟和 MQTT 计数。自动到时通过 SIGTERM 停止子进程，各子进程状态与 governor 核验写入 `exit.json`。脚本默认时长为 43,200 s，本轮干跑显式使用 60 s。 [脚本](../scripts/m5_12h_soak.py) · [1N 状态](../../outputs/edgevision-m5-part-a/1n/dry-run-status.log) · [4 状态](../../outputs/edgevision-m5-part-a/4/dry-profile-status.log)
+
+```bash
+# 1N，启动 SSH
+python3 scripts/m5_12h_soak.py start --board 1n --run-dir dry-run --duration-sec 60 \
+  --clips clips/sim1.mp4 clips/sim2.mp4 clips/sim3.mp4
+# 1N，新 SSH
+python3 scripts/m5_12h_soak.py status --run-dir dry-run
+
+# 4，1N 保持同一组输入，启动 SSH
+python3 scripts/m5_12h_soak.py start --board 4 --run-dir dry-profile --duration-sec 60 \
+  --profile --perf /tmp/edgevision-m5-part-a-20261203/perf-tools/run-perf
+# 4，新 SSH
+python3 scripts/m5_12h_soak.py status --run-dir dry-profile
+```
+
+剖析进程、线程及退出码均记录在 4 的 supervisor 日志。首次即时生成 `perf report` 超出 5 秒子进程等待预算。随后在负载停止后使用同一份 `perf.data` 重放并取得完整报告，退出 0。脚本中的分析等待时间调整为 60 秒。 [剖析命令](../../outputs/edgevision-m5-part-a/4/dry-profile/supervisor.log) · [初次报告状态](../../outputs/edgevision-m5-part-a/4/dry-profile/perf-report.log) · [离线报告](../../outputs/edgevision-m5-part-a/4/dry-profile-perf-report.log)
+
+四组矩阵沿用同一个 1N 输入会话、模型和 4 路配置。每次在 4 上等待 `soc-thermal` 降至 41.500 °C 或以下，再启动 supervisor。四组都由 `sudo -n` 启动，确保进程身份一致，再用 `--rt-prio 20` 区分 FIFO 组。首次尝试因 root 使用创建模式打开 `/tmp` 下已有的共享锁而返回 `EACCES`，各 supervisor 在启动子进程前退出 1。修正为先只读打开已有锁后，root 非阻塞锁探测退出 0。 [首次矩阵日志](../../outputs/edgevision-m5-part-a/4/matrix-first-attempt/campaign.log) · [root 锁复测](../../outputs/edgevision-m5-part-a/4/shared-lock-root-probe-retry.log)
+
+```bash
+# 1N，四组测试期间共用同一输入会话
+python3 scripts/m5_12h_soak.py start --board 1n --run-dir matrix-feed-retry --duration-sec 3600 \
+  --clips clips/sim1.mp4 clips/sim2.mp4 clips/sim3.mp4
+# 4，顺序执行。每组 status 完成后才启动下一组。
+sudo -n python3 scripts/m5_12h_soak.py start --board 4 --duration-sec 180 --run-dir A
+sudo -n python3 scripts/m5_12h_soak.py start --board 4 --duration-sec 180 --run-dir B --pin-a76
+sudo -n python3 scripts/m5_12h_soak.py start --board 4 --duration-sec 180 --run-dir C --pin-a76 --rt-prio 20
+sudo -n python3 scripts/m5_12h_soak.py start --board 4 --duration-sec 180 --run-dir D --pin-a76 --rt-prio 20 --governor performance
+
+# 4，单路 NPU governor 对照
+python3 scripts/m5_12h_soak.py start --board 4 --duration-sec 60 --run-dir NPU-default --single-source sim1
+python3 scripts/m5_12h_soak.py start --board 4 --duration-sec 60 --run-dir NPU-performance --single-source sim1 --governor performance
+```
+
+复测矩阵 A–D 的启动、完成状态与矩阵控制脚本均退出 0。1N 输入会话在矩阵完成后收到 SIGTERM，持续 752.001 s，supervisor 和 `ev_ipc` 退出 0。D 与单路 `performance` 对照都把 `/sys/class/devfreq/fdab0000.npu/governor` 恢复为 `rknpu_ondemand`，退出日志记录修改前后各 governor 一致。 [矩阵命令与退出码](../../outputs/edgevision-m5-part-a/4/campaign.log) · [1N 会话收尾](../../outputs/edgevision-m5-part-a/1n/matrix-feed-retry/exit.json) · [D 收尾](../../outputs/edgevision-m5-part-a/4/D/supervisor.log) · [单路收尾](../../outputs/edgevision-m5-part-a/4/NPU-performance/supervisor.log)
+
+实际流的 ASan/LSan 退出检查使用 `ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 LSAN_OPTIONS=exitcode=23`。1N 的 `asan/ev_ipc` 在 72.699 s 时经 supervisor 收到 SIGTERM。4 的 supervisor 以 `--single-source cam --binary asan/edge_vision` 启动单路，计时 20.001 s 后自动发送 SIGTERM。两应用均退出 0，未产生 ASan 或 LSan 报告。4 的 15 s FD 探针确认，`stream_fds before=3 after=6` 的三个附加目标为 `/dev/dma_heap/system-uncached`、`/dev/dri/card1` 与 `/dev/rga`。前两项随后在析构阶段关闭，RGA 描述符随进程退出回收。 [1N ASan 命令](../../outputs/edgevision-m5-part-a/1n/asan-live-launch.log) · [1N 应用日志](../../outputs/edgevision-m5-part-a/1n/asan-live/ev_ipc.log) · [4 ASan 命令](../../outputs/edgevision-m5-part-a/4/asan-live-launch.log) · [4 应用日志](../../outputs/edgevision-m5-part-a/4/asan-live/edge_vision.log) · [FD 探针](../../outputs/edgevision-m5-part-a/4/fd-live/edge_vision.log)
+
+4 的 Release CLI `--help` 退出 0，`--rt-prio 100` 退出 1。最终板端审计和本轮临时工作目录清理均退出 0。两板测试进程及 TCP 8554、1883 的测试监听计数均为 0，`authorized_keys_unchanged=yes`。1N 的 Wi‑Fi 节能保持 `off`，4 保持 `on`。 [CLI 核验](../../outputs/edgevision-m5-part-a/4/release-cli-smoke.log) · [4 最终审计](../../outputs/edgevision-m5-part-a/4/post-run-audit.log) · [1N 最终审计](../../outputs/edgevision-m5-part-a/1n/post-run-audit.log) · [4 临时目录清理](../../outputs/edgevision-m5-part-a/4/scratch-cleanup.log) · [1N 临时目录清理](../../outputs/edgevision-m5-part-a/1n/scratch-cleanup.log)
+
+## M5 Part C · Phase 2 跨夜压测收尾（2026-12-04）
+
+按 4（192.168.1.135）再 1N（192.168.1.139）串行回收，工作目录均为 /home/cat/edgevision-m5-part-c-12h，远端日志为其中的 soak/。启动清单中的 supervisor/app PID 为 4 的 145678/145711 和 1N 的 1787733/1787903。Phase 1 的 4 号板健康 SSH 在启动后 132.972 s 发起，晚于 120 s 窗口。板端资源日志保留了第 90–119 s 的 30 个样本。 [启动清单](../../outputs/edgevision-m5-part-c/launch-manifest.json)
+
+从仓库根目录执行以下 PowerShell 命令。collect、cleanup、完整分析和既有 MQTT 校验器复核均退出 0。文件逐一对照板端清单核验字节数和 SHA-256，随后才清理。第 4 号板的 15 个文件共 295,279,420 B，第 1N 号板的 12 个文件共 55,340,922 B。 [采集脚本](../../outputs/edgevision-m5-part-c/collect-12h.py) · [4 传输](../../outputs/edgevision-m5-part-c/final/4/transfer-verification.json) · [1N 传输](../../outputs/edgevision-m5-part-c/final/1n/transfer-verification.json)
+
+```powershell
+python -B ..\outputs\edgevision-m5-part-c\collect-12h.py collect
+python -B ..\outputs\edgevision-m5-part-c\collect-12h.py cleanup
+python -B ..\outputs\edgevision-m4-part-b\validate-alerts.py ..\outputs\edgevision-m5-part-c\final\4\soak\mqtt-json.log ..\outputs\edgevision-m5-part-c\mqtt-m4-validator-crosscheck.json
+python -B ..\outputs\edgevision-m5-part-c\analyze-12h.py
+```
+
+以下为实际的远程状态和归档命令。每板的 SSH 状态、清单核查、tar、内核日志、温控阈值读取和清理退出码均为 0。清单及清理都用 sudo -n python3 -，完整标准输入与实际命令保存在对应日志。清理程序重算远端文件哈希并复核进程和 TCP/UDP 8554/1883 监听，通过后用 shutil.rmtree 删除指定目录，然后再次核查。 [4 状态](../../outputs/edgevision-m5-part-c/final/4/completion-status.log) · [1N 状态](../../outputs/edgevision-m5-part-c/final/1n/completion-status.log) · [4 清单命令](../../outputs/edgevision-m5-part-c/final/4/remote-inventory.log) · [1N 清单命令](../../outputs/edgevision-m5-part-c/final/1n/remote-inventory.log) · [4 清理命令](../../outputs/edgevision-m5-part-c/final/4/post-cleanup.log) · [1N 清理命令](../../outputs/edgevision-m5-part-c/final/1n/post-cleanup.log)
+
+```bash
+# 4
+cd /home/cat/edgevision-m5-part-c-12h && sudo -n python3 scripts/m5_12h_soak.py status --run-dir soak
+sudo -n tar -C /home/cat/edgevision-m5-part-c-12h -czf - -- soak
+sudo -n journalctl -k --since @1796296612 --until @1796339813 --no-pager --output=short-unix
+
+# 1N
+cd /home/cat/edgevision-m5-part-c-12h && python3 scripts/m5_12h_soak.py status --run-dir soak
+tar -C /home/cat/edgevision-m5-part-c-12h -czf - -- soak
+sudo -n journalctl -k --since @1796296607 --until @1796340108 --no-pager --output=short-unix
+```
+
+| 板卡 | Supervisor 计时（s） | 退出 | 清理后 |
+| --- | ---: | --- | --- |
+| 4 | 43200.000420346994 | supervisor=0、edge_vision=0、mqtt-json=0、mosquitto=0、mediamtx=0 | 目录已删除，authorized_keys_unchanged=yes，NPU rknpu_ondemand，Wi-Fi power_save=on，residual_process_count=0，residual_listeners=0 |
+| 1N | 43500.000557716005 | supervisor=0、ev_ipc=0、mediamtx=0、sim-streams=143（定时 SIGTERM） | 目录已删除，authorized_keys_unchanged=yes，NPU rknpu_ondemand，Wi-Fi power_save=off，residual_process_count=0，residual_listeners=0 |
+
+4 发布并标注 2,592,094 帧，合计 60.0003 FPS，s=60 后各通道无零发布窗口。1N 相机发布 652,509 帧，15.000 FPS。四路丢帧计数为 source 20、backpressure 11、stale 1、decode/publish/reorder/inference 均为 0。Config C 在线程前后快照均通过。89,955 条 MQTT 消息全部通过校验，丢弃和重连均为 0。初次离线校验错误拒绝了 6 条 frame_id=0 的有效启动消息。按应用的零基帧号修正后，两种校验器均确认 100%。 [分析报告](../../outputs/edgevision-m5-part-c/soak-12h-summary.md) · [原始 MQTT](../../outputs/edgevision-m5-part-c/final/4/soak/mqtt-json.log) · [MQTT 复核](../../outputs/edgevision-m5-part-c/mqtt-m4-validator-crosscheck.json)
+
+4 的 edge_vision 从 s=60 的 125,360 KiB 增至 126,948 KiB，FD 恒为 179，1N 的 ev_ipc 从 28,512 KiB 增至 29,228 KiB，FD 恒为 22。4/1N 最高 SoC 温度 41.615/76.875 °C。1N 有 18,195 个样本达到或超过 75 °C 被动温控阈值，当中 CPU 仍采到 1800 MHz。内核日志未见热降频事件，采样缺少 cooling state 和频率上限，无法排除短时降频。4 在结束秒断开后，1N MediaMTX 记录了 4 条 TCP reset。 [4 资源](../../outputs/edgevision-m5-part-c/final/4/soak/resources.jsonl) · [1N 资源](../../outputs/edgevision-m5-part-c/final/1n/soak/resources.jsonl) · [1N RTSP](../../outputs/edgevision-m5-part-c/final/1n/soak/mediamtx.log) · [1N 内核日志](../../outputs/edgevision-m5-part-c/final/1n/kernel-journal.log)
+
+Release 的完整配置如下。4 的 rk=ON，1N 的 rk=OFF，编译与 ctest 均退出 0，均为 11/11。Part A ASan/LSan 与 Full TSan 及实流 ASan/LSan 沿用已完成的板端证据。Phase 2 没有重跑硬件或 sanitizer。 [4 构建](../../outputs/edgevision-m5-part-c/4/release-build.log) · [1N 构建](../../outputs/edgevision-m5-part-c/1n/release-build.log) · [完整 sanitizer flags](../../outputs/edgevision-m5-part-c/soak-12h-summary.md#release-and-sanitizer-gates)
+
+```bash
+cmake -S . -B release -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS="-Wall -Wextra -Werror" \
+  -DEV_BUILD_CAPTURE=ON -DEV_BUILD_IPC=ON -DEV_BUILD_TESTS=ON -DEV_BUILD_RK3588="$rk" \
+  -DEV_ENABLE_ASAN=OFF -DEV_ENABLE_TSAN=OFF -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+cmake --build release --parallel 3
+(cd release && ctest --output-on-failure)
+```

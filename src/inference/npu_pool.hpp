@@ -1,6 +1,7 @@
 #pragma once
 
 #include "common/bounded_queue.hpp"
+#include "common/thread_scheduling.hpp"
 #include "inference/reorder_buffer.hpp"
 
 #include <array>
@@ -21,7 +22,7 @@ public:
     using ResultSink = std::function<void(InferenceResult)>;
 
     NpuPool(std::size_t queue_capacity, std::uint64_t reorder_window, std::uint64_t first_frame_id = 0,
-            std::size_t worker_count = 3, ResultSink sink = {});
+            std::size_t worker_count = 3, ResultSink sink = {}, ThreadScheduling scheduling = {});
     ~NpuPool();
 
     // One start per instance. All processors are ready before accepting frames.
@@ -48,6 +49,7 @@ private:
     ReorderBuffer output_;
     const std::size_t worker_count_;
     const ResultSink sink_;
+    const ThreadScheduling scheduling_;
     std::mutex lifecycle_;
     bool started_or_stopped_ = false;
     std::atomic<bool> accepting_{false};

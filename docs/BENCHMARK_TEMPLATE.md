@@ -200,10 +200,145 @@ Windows 对 `/ev0` 至 `/ev3` 的 RTSP/TCP 探测和 PNG 抓帧均返回 0。四
 
 ---
 
+### 4.5 M5 Part A 系统级调优与受控对照（2026-12-03）
+
+`edge_vision` 默认沿用常规调度。显式使用 `--pin-a76` 时，推理和通道输出线程请求 CPU4–7，RTSP 接收和 MQTT 线程请求 CPU0–3。`--rt-prio` 接受 1–99，仅对推理和通道输出线程请求 `SCHED_FIFO`。两板以 UID 1000 运行的单测均记录 `EPERM`，并用 `pthread_getschedparam` 核验回退后的 `SCHED_OTHER` 与优先级 0。 [4 回退证据](../../outputs/edgevision-m5-part-a/4/gates/release-fallback.log) · [1N 回退证据](../../outputs/edgevision-m5-part-a/1n/gates/release-fallback.log)
+
+| 板卡 | 构建 | CMake / Build / CTest 退出码 | 编译告警 | 通过 | CTest 时间（s） | 原始日志 |
+| --- | --- | --- | ---: | ---: | ---: | --- |
+| 4 | Release | 0 / 0 / 0 | 0 | 11/11 | 2.86 | [配置](../../outputs/edgevision-m5-part-a/4/gates/release-configure.log) · [构建](../../outputs/edgevision-m5-part-a/4/gates/release-build.log) · [CTest](../../outputs/edgevision-m5-part-a/4/gates/release-ctest.log) |
+| 4 | ASan/LSan | 0 / 0 / 0 | 0 | 11/11 | 56.19 | [配置](../../outputs/edgevision-m5-part-a/4/gates/asan-configure.log) · [构建](../../outputs/edgevision-m5-part-a/4/gates/asan-build.log) · [CTest](../../outputs/edgevision-m5-part-a/4/gates/asan-ctest.log) |
+| 4 | Full TSan | 0 / 0 / 0 | 0 | 11/11 | 5.05 | [配置](../../outputs/edgevision-m5-part-a/4/gates/tsan-configure.log) · [构建](../../outputs/edgevision-m5-part-a/4/gates/tsan-build.log) · [CTest](../../outputs/edgevision-m5-part-a/4/gates/tsan-ctest.log) |
+| 1N | Release | 0 / 0 / 0 | 0 | 11/11 | 2.84 | [配置](../../outputs/edgevision-m5-part-a/1n/gates/release-configure.log) · [构建](../../outputs/edgevision-m5-part-a/1n/gates/release-build.log) · [CTest](../../outputs/edgevision-m5-part-a/1n/gates/release-ctest.log) |
+| 1N | ASan/LSan | 0 / 0 / 0 | 0 | 11/11 | 79.16 | [配置](../../outputs/edgevision-m5-part-a/1n/gates/asan-configure.log) · [构建](../../outputs/edgevision-m5-part-a/1n/gates/asan-build.log) · [CTest](../../outputs/edgevision-m5-part-a/1n/gates/asan-ctest.log) |
+| 1N | Full TSan | 0 / 0 / 0 | 0 | 11/11 | 7.49 | [配置](../../outputs/edgevision-m5-part-a/1n/gates/tsan-configure.log) · [构建](../../outputs/edgevision-m5-part-a/1n/gates/tsan-build.log) · [CTest](../../outputs/edgevision-m5-part-a/1n/gates/tsan-ctest.log) |
+
+**四路调优矩阵。** 4 从 1N 拉取同一组 `cam + sim1..sim3`，标称合计 60 FPS。四组均通过 `sudo -n` 启动以保持测试身份一致。每组在四路开始发布后计时 180.000 s，留存 180 个资源样本，应用、broker、MediaMTX 及 supervisor 均退出 0。FPS 和延迟使用应用退出汇总，包含启动与排空。A 的线程为 CPU0–7、`SCHED_OTHER`。B–D 的推理和输出线程为 CPU4–7，接收和 MQTT 线程为 CPU0–3。C、D 的 7 个应用热路径线程在首尾快照均为 `policy=1`、FIFO 优先级 20。4 个 MPP 编码线程也继承了其父线程的 FIFO 配置。 [矩阵命令、冷却与退出](../../outputs/edgevision-m5-part-a/4/campaign.log) · [A 线程](../../outputs/edgevision-m5-part-a/4/A/threads-start.log) · [B 线程](../../outputs/edgevision-m5-part-a/4/B/threads-start.log) · [C 线程](../../outputs/edgevision-m5-part-a/4/C/threads-start.log) · [D 线程](../../outputs/edgevision-m5-part-a/4/D/threads-start.log)
+
+| 组 | 合计输入 / 输出 FPS | SoC 首样本 / 峰值（°C） | CPU0–3 / 4–5 / 6–7 中位频率（MHz） | NPU 中位频率（MHz） | NPU 三核中位负载（%） |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A 默认 | 59.75 / 59.69 | 40.69 / 41.62 | 1200 / 408 / 408 | 1000 | 30 / 31 / 31 |
+| B A76 | 59.74 / 59.59 | 38.85 / 40.69 | 816 / 408 / 816 | 1000 | 31 / 31 / 32 |
+| C A76 + FIFO 20 | 59.74 / 59.61 | 38.85 / 40.69 | 1008 / 600 / 600 | 1000 | 31 / 31 / 31 |
+| D A76 + FIFO 20 + performance | 59.80 / 59.63 | 39.77 / 40.69 | 1416 / 600 / 600 | 1000 | 30 / 31 / 31 |
+
+| 组 | 通道 | 输出 FPS | 板内延迟 P50 / P99 / Max（ms） | NPU P50 / P99（ms） |
+| --- | ---: | ---: | ---: | ---: |
+| A | 0 | 14.93 | 101.5 / 170.5 / 210.407 | 18.5 / 24.5 |
+| A | 1 | 14.93 | 43.5 / 151.5 / 216.475 | 19 / 25.5 |
+| A | 2 | 14.91 | 95 / 147 / 179.578 | 17.5 / 23.5 |
+| A | 3 | 14.93 | 38 / 122.5 / 256.902 | 18.5 / 26 |
+| B | 0 | 14.90 | 34.5 / 154 / 512.757 | 19 / 23.5 |
+| B | 1 | 14.89 | 98.5 / 133 / 175.082 | 19 / 24 |
+| B | 2 | 14.90 | 96 / 121.5 / 158.254 | 17 / 22 |
+| B | 3 | 14.89 | 37 / 117.5 / 162.193 | 19 / 24 |
+| C | 0 | 14.90 | 96 / 161.5 / 278.531 | 18.5 / 23.5 |
+| C | 1 | 14.90 | 95.5 / 129 / 187.546 | 18.5 / 24 |
+| C | 2 | 14.90 | 96 / 123.5 / 182.480 | 17.5 / 22.5 |
+| C | 3 | 14.90 | 96 / 122 / 180.501 | 18 / 23.5 |
+| D | 0 | 14.91 | 95.5 / 160 / 501.611 | 18 / 23 |
+| D | 1 | 14.90 | 96 / 126 / 162.983 | 17.5 / 22.5 |
+| D | 2 | 14.91 | 94 / 123 / 158.393 | 17.5 / 23 |
+| D | 3 | 14.90 | 91 / 117.5 / 149.075 | 17 / 22.5 |
+
+B 的最高通道 P99 从 A 的 170.5 ms 降至 154.0 ms，同时全组最大帧延迟从 256.902 ms 升至 512.757 ms。C 的最高通道 P99 回升至 161.5 ms。D 的 NPU 频率保持 1 GHz，最高通道 P99 为 160.0 ms，最大帧延迟为 501.611 ms。各组吞吐接近，P99 与极端尾延迟呈现不同变化。逐路丢帧、RSS、FD、MQTT 计数和 CPU/NPU 逐秒样本见对照附件。 [对照表](../../outputs/edgevision-m5-part-a/comparison.md) · [对照 JSON](../../outputs/edgevision-m5-part-a/comparison.json) · [A 应用](../../outputs/edgevision-m5-part-a/4/A/edge_vision.log) · [B 应用](../../outputs/edgevision-m5-part-a/4/B/edge_vision.log) · [C 应用](../../outputs/edgevision-m5-part-a/4/C/edge_vision.log) · [D 应用](../../outputs/edgevision-m5-part-a/4/D/edge_vision.log)
+
+**单路 NPU governor 对照。** 4 通过 `eth0` 连续两次拉取同一份 1N `sim1`，以三核池处理 1080p、标称 15 FPS 的 H.264。两组的首个 SoC 样本均为 38.846 °C，峰值均为 40.692 °C。`rknpu_ondemand` 和 `performance` 的 60 个逐秒频率样本均为 1,000 MHz。切换 governor 后，NPU P50 从 25.0 ms 变为 25.5 ms，P99 均为 30.5 ms。相同实验中的四路带载剖析在 `rknpu_ondemand` 下测得 NPU P50 为 17.5 ms，逐秒频率同为 1,000 MHz。这组复现代入 M4 的观察后，实测频率与 governor 对照均解释不了 26→18 ms 的差异。 [默认 governor 日志](../../outputs/edgevision-m5-part-a/4/NPU-default/edge_vision.log) · [默认频率样本](../../outputs/edgevision-m5-part-a/4/NPU-default/resources.jsonl) · [performance 日志](../../outputs/edgevision-m5-part-a/4/NPU-performance/edge_vision.log) · [performance 频率样本](../../outputs/edgevision-m5-part-a/4/NPU-performance/resources.jsonl) · [四路剖析频率样本](../../outputs/edgevision-m5-part-a/4/dry-profile/resources.jsonl)
+
+**脱离 SSH 的短时验收。** 两板均在启动 SSH 返回后，以新连接查询状态与回收日志。1N 和 4 的测量窗口各为 60.000 s，各采集 60 个资源样本。1N 的 IPC 发布 917 帧，捕获队列与发布丢帧均为 0，应用 FD 快照为 8→8，运行中为 22。4 的四路合计 59.103 FPS，应用运行中持有 153–155 个 FD，进程退出前的 FD 快照为 3→6。MQTT 发送 209 条，丢弃和重连均为 0。两板的 supervisor、应用和 MediaMTX 均退出 0，4 的 Mosquitto 退出 0。1N 的三个 FFmpeg 在收到 SIGTERM 后均返回 255。两板的状态文件均记录残留进程为 0、残留监听为空。 [1N 启动](../../outputs/edgevision-m5-part-a/1n/dry-run-launch.log) · [1N 应用](../../outputs/edgevision-m5-part-a/1n/dry-run/ev_ipc.log) · [1N 逐秒样本](../../outputs/edgevision-m5-part-a/1n/dry-run/resources.jsonl) · [1N 状态](../../outputs/edgevision-m5-part-a/1n/dry-run-status.log) · [4 启动](../../outputs/edgevision-m5-part-a/4/dry-profile-launch.log) · [4 应用](../../outputs/edgevision-m5-part-a/4/dry-profile/edge_vision.log) · [4 状态](../../outputs/edgevision-m5-part-a/4/dry-profile-status.log)
+
+**四路 CPU 剖析。** `perf record -g` 采集 1,820 个 `cycles` 样本并退出 0，离线 `perf report --stdio` 退出 0，报告丢失 0 个样本。按自耗周期排序，主要函数为输出线程的 `ev::h264_nal_types`（35.37%）、推理线程的 `ev::YoloPostProcess::run`（7.99%）及 `decode_distance`（2.43%）。部分 `librknnrt.so` 调用只能解析到地址。按 `/proc/<pid>/task/*/stat` 两次快照之间的 CPU 时间计算，三个推理线程各用 10.95–11.71% 的单核 CPU，四个输出线程各用 6.38–7.38%，四个接收线程各用 2.00–2.43%。`top -H` 的线程排名与该快照一致。 [采集日志](../../outputs/edgevision-m5-part-a/4/dry-profile/perf-record.log) · [完整报告](../../outputs/edgevision-m5-part-a/4/dry-profile-perf-report.log) · [自耗周期报告](../../outputs/edgevision-m5-part-a/4/dry-profile-perf-self.log) · [逐线程 stat](../../outputs/edgevision-m5-part-a/4/dry-profile/thread-stat.jsonl) · [top -H](../../outputs/edgevision-m5-part-a/4/dry-profile/top-H.log)
+
+**MPP 解码配置对照。** 使用同一组四路输入，每组实测 60.000 s，首个 SoC 样本均为 39.769 °C。在隔离变体中以 `RK_U32{1}` 在 `mpp_init` 前调用 `MPP_DEC_SET_IMMEDIATE_OUT`，四个解码器调用均返回 0，应用均退出 0。解码段从接收压缩包后记录的时间戳开始，包含等待 MPP 输出的时间。ch0 和 ch1 的解码 P50 明显下降，ch2 保留约一帧延迟，ch3 P99 增加。该控制保留在实验变体中。 [变体补丁与构建](../../outputs/edgevision-m5-part-a/4/mpp-immediate-build.log) · [常规配置](../../outputs/edgevision-m5-part-a/4/decoder-default/edge_vision.log) · [即时输出](../../outputs/edgevision-m5-part-a/4/decoder-immediate/edge_vision.log) · [Rockchip MPP 控制实现](https://raw.githubusercontent.com/rockchip-linux/mpp/develop/mpp/mpp.c)
+
+| 通道 | 常规解码 P50 / P99（ms） | 即时输出 P50 / P99（ms） |
+| --- | ---: | ---: |
+| ch0 | 66 / 134 | 2.5 / 8.5 |
+| ch1 | 63.5 / 90 | 3.5 / 82.5 |
+| ch2 | 65 / 88.5 | 61.5 / 88 |
+| ch3 | 2.5 / 73.5 | 2.5 / 80 |
+
+---
+
 ## 5. 稳定性压测记录（M5 填写）
 
-* **压测时长**：___ 小时
-* **初始 RSS 内存**：___ MB → **结束 RSS 内存**：___ MB（判断是否存在内存泄漏）
-* **最高 SoC 温度**：___ ℃（是否触发降频）
-* **ASan / Valgrind 排查记录**：（记录发现并修复的典型 Bug）
-* **M2 评审建议（非阻塞）**：M5 前补采至少 100 张 IMX415 实拍校准图，试验混合量化，复核低置信度盆栽和办公桌框的表现。
+12 月 3 日至 4 日（UTC+08:00），1N 用 IMX415 的 cam 和三个 H.264 回放流 sim1–sim3，经直连网口送至 4。4 以 3 核 RKNN、ByteTrack、NV12 OSD 和 MPP 发布四路 1080p，并向 Mosquitto 发布跟踪事件。Config C 使用 --pin-a76 --rt-prio 20。开始和结束均有 3 个 ev-npu 与 4 个 ev-output 线程在 CPU4–7 上以 SCHED_FIFO 20 运行，两次 chrt 均退出 0。 [启动清单](../../outputs/edgevision-m5-part-c/launch-manifest.json) · [4 起始线程](../../outputs/edgevision-m5-part-c/final/4/soak/threads-start.log) · [4 结束线程](../../outputs/edgevision-m5-part-c/final/4/soak/threads-end.log)
+
+| 板卡 | Supervisor 计时（s） | Supervisor 退出码 | 子进程退出码 |
+| --- | ---: | ---: | --- |
+| 4 | 43200.000420346994（12 小时） | 0 | edge_vision=0、mqtt-json=0、mosquitto=0、mediamtx=0 |
+| 1N | 43500.000557716005（12 小时 5 分钟） | 0 | ev_ipc=0、mediamtx=0、sim-streams=143（定时 SIGTERM） |
+
+两板均到时自动收尾。未观察到进程重启或崩溃，4 仅记录启动时的 4 次 RTSP 连接。1N 的 MediaMTX 在读端 4 关停的同一秒记录 4 条 TCP reset，日志时间只精确到秒。1N 的 3 个 FFmpeg 各记录收到 SIGTERM 后正常退出，独立退出码未记录。 [4 退出](../../outputs/edgevision-m5-part-c/final/4/soak/exit.json) · [1N 退出](../../outputs/edgevision-m5-part-c/final/1n/soak/exit.json) · [1N RTSP](../../outputs/edgevision-m5-part-c/final/1n/soak/mediamtx.log) · [1N 回放进程](../../outputs/edgevision-m5-part-c/final/1n/soak/sim-streams.log)
+
+### 5.1 四路吞吐、丢帧与延迟
+
+| 通道 | 输入 | 解码 | 编码 | 发布 | 标注 | 发布 FPS | 板内 P50 / P99 / Max（ms） | s=60 后零发布窗口 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | ---: |
+| ch0 | 648,013 | 648,012 | 648,004 | 648,004 | 648,004 | 14.9996 | 96.5 / 161.5 / 204.970 | 0 |
+| ch1 | 648,017 | 648,016 | 648,016 | 648,016 | 648,016 | 14.9999 | 93.5 / 124.5 / 374.554 | 0 |
+| ch2 | 648,010 | 648,009 | 648,007 | 648,007 | 648,007 | 14.9997 | 95.0 / 126.5 / 497.177 | 0 |
+| ch3 | 648,070 | 648,069 | 648,067 | 648,067 | 648,067 | 15.0011 | 93.0 / 126.0 / 501.537 | 0 |
+| 合计 | 2,592,110 | 2,592,106 | 2,592,094 | 2,592,094 | 2,592,094 | 60.0003 | 分通道统计见上表 | 0 |
+
+应用累计计时 43201.4 s，含 supervisor 计时窗口外的启动及收尾。输入与发布相差 16 帧，占输入 0.000617%。source 计数在应用输入边界之前记录，丢帧计数表与输入、发布差值采用不同口径。1N 的 ev_ipc 在应用计时 43501.098 s 内采集、编码并发布 652,509 帧（15.000 FPS），队列与发布丢帧均为 0。 [4 应用](../../outputs/edgevision-m5-part-c/final/4/soak/edge_vision.log) · [1N 应用](../../outputs/edgevision-m5-part-c/final/1n/soak/ev_ipc.log)
+
+| 通道 | Source | Backpressure | Decode | Stale | Publish | Reorder | Inference |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| ch0 | 0 | 7 | 0 | 1 | 0 | 0 | 0 |
+| ch1 | 8 | 0 | 0 | 0 | 0 | 0 | 0 |
+| ch2 | 6 | 2 | 0 | 0 | 0 | 0 | 0 |
+| ch3 | 6 | 2 | 0 | 0 | 0 | 0 | 0 |
+| 合计 | 20 | 11 | 0 | 1 | 0 | 0 | 0 |
+
+| 小时 | 发布帧 | 合计 FPS | 板内 P50 / P99（ms） | 4 应用 RSS 中位（KiB） | 1N 应用 RSS 中位（KiB） |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 216,006 | 60.00597 | 96 / 116.5 | 126,044 | 28,964 |
+| 2 | 215,990 | 60.00206 | 95.5 / 116 | 126,044 | 29,228 |
+| 3 | 216,005 | 60.00142 | 96.5 / 119 | 126,308 | 29,228 |
+| 4 | 216,045 | 60.00144 | 96 / 117 | 126,308 | 29,228 |
+| 5 | 215,950 | 60.00149 | 96 / 111.5 | 126,948 | 29,228 |
+| 6 | 216,030 | 60.00114 | 96.5 / 110.5 | 126,948 | 29,228 |
+| 7 | 216,001 | 60.00233 | 96 / 109.5 | 126,948 | 29,228 |
+| 8 | 216,021 | 60.00104 | 96.5 / 109.5 | 126,948 | 29,228 |
+| 9 | 216,019 | 60.00111 | 96.5 / 111 | 126,948 | 29,228 |
+| 10 | 215,963 | 60.00163 | 96.5 / 109.5 | 126,948 | 29,228 |
+| 11 | 216,051 | 60.00144 | 96.5 / 109.5 | 126,948 | 29,228 |
+| 12 | 215,970 | 60.00182 | 96.5 / 111 | 126,948 | 29,228 |
+
+每小时按窗口结束时刻归档，FPS 为该组发布帧数除以累计窗口时长。板内延迟为非空窗口 P50、P99 各自的中位数。原始日志只保存窗口分位数，无法还原每小时所有帧的精确合并分位数。完整逐通道小时表、样本区间和结束前的未单独输出帧数见分析附件。 [完整分析](../../outputs/edgevision-m5-part-c/soak-12h-summary.md) · [结构化数据](../../outputs/edgevision-m5-part-c/soak-12h-summary.json)
+
+### 5.2 RSS 与 FD
+
+| 板卡 / 进程 | s=60 RSS（KiB） | 结束 RSS（KiB） | 最小–最大（KiB） | 净变动（KiB / MB） | s=60 后 OLS（KiB/h） | FD 最小 / 最大 / 首次 / 末次 |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| 4 / edge_vision | 125,360 | 126,948 | 116,660–126,948 | +1,588 / +1.6261 | +96.899 | 179 / 179 / 179 / 179 |
+| 4 / mediamtx | 48,148 | 46,412 | 37,192–52,732 | −1,736 / −1.7777 | −22.052 | 11 / 11 / 11 / 11 |
+| 4 / mosquitto | 5,964 | 5,964 | 5,964–5,964 | 0 / 0 | 0 | 8 / 8 / 8 / 8 |
+| 4 / mqtt-json | 1,804 | 1,804 | 1,804–1,804 | 0 / 0 | 0 | 6 / 6 / 6 / 6 |
+| 1N / ev_ipc | 28,512 | 29,228 | 26,848–29,228 | +716 / +0.7332 | +6.124 | 22 / 22 / 22 / 22 |
+| 1N / mediamtx | 45,872 | 46,568 | 39,692–54,952 | +696 / +0.7127 | +88.860 | 12 / 16 / 12 / 12 |
+| 1N / sim-streams | 2,588 | 2,588 | 2,588–2,588 | 0 / 0 | 0 | 4 / 4 / 4 / 4 |
+
+4 的 edge_vision 从 128.3686 MB 升至 129.9948 MB，第 5 小时起逐小时中位数恒为 126,948 KiB。1N 的 ev_ipc 从 29.1963 MB 升至 29.9295 MB，第 2 小时起中位数恒为 29,228 KiB。1N MediaMTX 的小时中位数从 46,244 升至 47,376 KiB，结束读数为 46,568 KiB。主应用 RSS 在观测窗口内进入平台期，进程 FD 未持续增长。应用自身退出快照为 4 的 3→6 和 1N 的 8→8。Part A 的探针对应 4 的 DMA heap、DRM、RGA 三个描述符，两板退出及清理核查均无残留。 [4 资源](../../outputs/edgevision-m5-part-c/final/4/soak/resources.jsonl) · [1N 资源](../../outputs/edgevision-m5-part-c/final/1n/soak/resources.jsonl) · [各进程 RSS 小时中位数](../../outputs/edgevision-m5-part-c/soak-12h-summary.md#rss-and-file-descriptors) · [Part A FD 探针](../../outputs/edgevision-m5-part-a/4/fd-live/edge_vision.log)
+
+### 5.3 温度与频率
+
+4 的 SoC 最小 / 中位 / 最大为 37.923 / 38.846 / 41.615 °C，NPU 为 37.923 / 38.846 / 40.692 °C，两簇大核和小核的各自范围均为 37.923–42.538 °C，中位均为 38.846 °C。小核 CPU 408–1800 MHz，两簇大核均为 408–2256 MHz，NPU 恒为 1000 MHz。4 的 43,200 个样本中没有达到 75 °C 被动温控阈值的样本，内核日志无温控事件。 [4 温控阈值](../../outputs/edgevision-m5-part-c/final/4/thermal-trip-points.log) · [4 内核日志](../../outputs/edgevision-m5-part-c/final/4/kernel-journal.log)
+
+1N 的 SoC 为 63.333 / 74.444 / 76.875 °C，GPU 为 62.222 / 72.222 / 74.444 °C。该板未暴露独立的 CPU 核或 NPU 温度区。CPU 1104–1800 MHz，NPU 恒为 900 MHz。43,500 个样本中，18,195 个 SoC 样本达到或超过 75 °C 被动温控阈值，热区间内 CPU 仍采到 1800 MHz。内核日志无降频事件，未发现持续限频的证据。温控设备状态和频率上限未逐秒采集，无法排除短时热限频。 [1N 温控阈值](../../outputs/edgevision-m5-part-c/final/1n/thermal-trip-points.log) · [1N 内核日志](../../outputs/edgevision-m5-part-c/final/1n/kernel-journal.log) · [温度与频率明细](../../outputs/edgevision-m5-part-c/soak-12h-summary.json)
+
+### 5.4 MQTT 与 Sanitizer
+
+MQTT 共收到 89,955 行，全部通过 ev.alert.v1 JSON、字段及类型校验（100.00%）。既有 M4 校验器也对全部消息做了生命周期检查并退出 0。mqtt_sent=89955、mqtt_drops=0、mqtt_reconnects=0、schema 错误=0。 [MQTT 原始日志](../../outputs/edgevision-m5-part-c/final/4/soak/mqtt-json.log) · [结构校验](../../outputs/edgevision-m5-part-c/mqtt-12h-validation.json) · [生命周期复核](../../outputs/edgevision-m5-part-c/mqtt-m4-validator-crosscheck.json) · [Broker](../../outputs/edgevision-m5-part-c/final/4/soak/mosquitto.log)
+
+| 通道 | track_new | track_active | track_lost |
+| --- | ---: | ---: | ---: |
+| ch0 | 422 | 11,974 | 418 |
+| ch1 | 3 | 25,710 | 0 |
+| ch2 | 3 | 25,712 | 0 |
+| ch3 | 3 | 25,710 | 0 |
+
+两板本次使用 Release，开启 -Wall -Wextra -Werror，ASan/TSan 均关闭。两板 Release 构建与 ctest --output-on-failure 均退出 0，均为 11/11、0 警告。Part A 双板 Debug ASan/LSan 与 Full TSan 复用既有门禁证据，每项 11/11、0 警告且退出 0。Part A 实流 ASan/LSan 为 4 的 20.000506 s 和 1N 的 72.699130 s，两板应用和 supervisor 均退出 0，未发现 ASan/LSan 诊断。12 小时 ASan、硬件实流 TSan 和 Valgrind 未运行。完整 flags 和命令见分析附件。 [4 Release](../../outputs/edgevision-m5-part-c/4/release-build.log) · [1N Release](../../outputs/edgevision-m5-part-c/1n/release-build.log) · [4 ASan](../../outputs/edgevision-m5-part-a/4/gates/asan-ctest.log) · [1N ASan](../../outputs/edgevision-m5-part-a/1n/gates/asan-ctest.log) · [4 TSan](../../outputs/edgevision-m5-part-a/4/gates/tsan-ctest.log) · [1N TSan](../../outputs/edgevision-m5-part-a/1n/gates/tsan-ctest.log) · [命令及实流证据](../../outputs/edgevision-m5-part-c/soak-12h-summary.md#release-and-sanitizer-gates)
+
+**M2 评审建议（非阻塞）。** 至少 100 张 IMX415 实拍校准图、混合量化、低置信度盆栽和办公桌框复核属于独立工作项。本次采用已部署的 yolov8n_i8.rknn 进行跨夜验证。 [模型与四路参数](../../outputs/edgevision-m5-part-c/final/4/soak/supervisor.log)
