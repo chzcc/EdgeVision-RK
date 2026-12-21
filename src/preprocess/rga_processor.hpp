@@ -38,6 +38,13 @@ public:
                                std::uint8_t pad_value = 114);
     bool letterbox_nv12_to_rgb(const FrameBuffer& src, RgaRgbTarget& target,
                                LetterboxInfo& info, std::uint8_t pad_value = 114);
+    // RGB888 strides are in pixels. RGA3 resizes only the visible rectangle.
+    bool letterbox_rgb_to_rgb(const FrameBuffer& src, RgaRgbTarget& target,
+                              LetterboxInfo& info, std::uint8_t pad_value = 114);
+
+private:
+    bool letterbox_to_rgb(const FrameBuffer& src, RgaRgbTarget& target, LetterboxInfo& info,
+                          PixelFormat source_format, std::uint8_t pad_value);
 };
 
 }  // namespace ev

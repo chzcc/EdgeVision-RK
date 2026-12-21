@@ -42,6 +42,7 @@ struct Options {
     std::string model;
     std::string input;
     std::string save;
+    std::string perf_detail;
     int width = 1920;
     int height = 1080;
     int loops = 1;
@@ -50,13 +51,15 @@ struct Options {
     bool bench_cpu = false;
     bool input_dmabuf = false;
     bool copy_rknn_input = false;
+    bool raw_fp16_output = false;
 };
 
 void usage(std::ostream& stream) {
     stream << "ev_infer_demo --model <model.rknn> --input <frame.nv12> [--width 1920] [--height 1080]\n"
               "              [--loops 1] [--save <result.jpg>] [--bench-cpu-preprocess]\n"
               "              [--input-dmabuf] [--copy-rknn-input] [--core-mask <0|1|2|4>]\n"
-              "              [--pool 1|3]  (benchmark with DMA-BUF NV12 and RKNN input)\n";
+              "              [--pool 1|3]  (benchmark with DMA-BUF NV12 and RKNN input)\n"
+              "              [--perf-detail <path>] [--raw-fp16-output]\n";
 }
 
 Options parse_options(int argc, char** argv) {
@@ -85,6 +88,12 @@ Options parse_options(int argc, char** argv) {
             options.input = value();
         } else if (arg == "--save") {
             options.save = value();
+        } else if (arg == "--perf-detail") {
+            const auto path = value();
+            if (path.empty() || path.substr(0, 2) == "--") {
+                throw std::invalid_argument("--perf-detail requires an output path");
+            }
+            options.perf_detail = path;
         } else if (arg == "--width") {
             options.width = number();
         } else if (arg == "--height") {
@@ -104,6 +113,8 @@ Options parse_options(int argc, char** argv) {
             options.input_dmabuf = true;
         } else if (arg == "--copy-rknn-input") {
             options.copy_rknn_input = true;
+        } else if (arg == "--raw-fp16-output") {
+            options.raw_fp16_output = true;
         } else {
             throw std::invalid_argument("Unknown option " + std::string(arg));
         }
@@ -119,6 +130,9 @@ Options parse_options(int argc, char** argv) {
             throw std::invalid_argument("--pool uses shared DMA-BUF input and fixed cores; CPU preprocess comparison requires serial mode");
         }
         options.input_dmabuf = true;
+    }
+    if (options.pool == 3 && !options.perf_detail.empty()) {
+        throw std::invalid_argument("--perf-detail requires a single RKNN context");
     }
     return options;
 }
@@ -422,7 +436,9 @@ Batch run_batch(ev::NpuPool& pool, const ev::FrameBuffer& source, std::uint64_t 
 
 void run_pool(const Options& options, const ev::FrameBuffer& frame, CpuPreprocess& cpu) {
     ev::NpuPool pool(6, 32);
-    if (!pool.start(ev::RknnDetectorConfig{options.model}, frame)) {
+    ev::RknnDetectorConfig config{options.model};
+    config.raw_fp16_output = options.raw_fp16_output;
+    if (!pool.start(config, frame)) {
         throw std::runtime_error("Could not initialize three-core NPU pool");
     }
     constexpr int warmup = 15;
@@ -468,6 +484,8 @@ void run(const Options& options) {
     ev::RgaProcessor rga;
     ev::RknnDetectorConfig config{options.model, options.core_mask};
     config.dma_input = !options.copy_rknn_input;
+    config.collect_perf_detail = !options.perf_detail.empty();
+    config.raw_fp16_output = options.raw_fp16_output;
     ev::RknnDetector detector(config);
     if (!detector.init()) {
         throw std::runtime_error("Could not initialize RKNN detector");
@@ -530,6 +548,8 @@ void run(const Options& options) {
     }
 
     ev::InferTimings total;
+    std::vector<double> infer_samples;
+    infer_samples.reserve(options.loops);
     int sdk_samples = 0;
     std::optional<NpuLoadMonitor> load;
     if (options.pool == 1) {
@@ -537,6 +557,7 @@ void run(const Options& options) {
     }
     const auto pipeline_time = measure(options.loops, [&] {
         pipeline();
+        infer_samples.push_back(stage.infer_ms);
         total.infer_ms += stage.infer_ms;
         total.input_ms += stage.input_ms;
         total.run_ms += stage.run_ms;
@@ -545,6 +566,18 @@ void run(const Options& options) {
         sdk_samples += stage.sdk_run_available;
         total.postprocess_ms += stage.postprocess_ms;
     });
+    if (config.collect_perf_detail) {
+        std::string detail;
+        if (!detector.query_perf_detail(detail)) {
+            throw std::runtime_error("Could not query RKNN performance detail");
+        }
+        std::ofstream report(options.perf_detail, std::ios::binary);
+        report << detail;
+        report.close();
+        if (!report) {
+            throw std::runtime_error("Could not write RKNN performance detail to " + options.perf_detail);
+        }
+    }
     std::cout << "infer_ms=" << total.infer_ms / options.loops
               << " postprocess_ms=" << total.postprocess_ms / options.loops
               << " pipeline_fps=" << options.loops / pipeline_time.wall_seconds
@@ -566,6 +599,13 @@ void run(const Options& options) {
               << " before_nms=" << stage.postprocess.before_nms
               << " after_nms=" << stage.postprocess.after_nms << '\n';
     report_detections(options, cpu, detections);
+    std::sort(infer_samples.begin(), infer_samples.end());
+    // Nearest rank over measured loops only. The warmup is outside this sample set.
+    const auto percentile = [&](std::uint64_t percent) {
+        const auto rank = (percent * infer_samples.size() + 99) / 100;
+        return infer_samples[rank - 1];
+    };
+    std::cout << "infer_ms_p50=" << percentile(50) << " infer_ms_p99=" << percentile(99) << '\n';
 }
 
 }  // namespace

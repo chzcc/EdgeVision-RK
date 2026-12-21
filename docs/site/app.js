@@ -46,6 +46,14 @@ const milestones = [
     title: '系统调优、IMX415 驱动与 12h 跨夜压测闭环',
     desc: 'Part A：PMU perf 揪出 35.37% h264_nal_types，A/B/C/D 矩阵选 Config C（--pin-a76 --rt-prio 20），单路对照证伪 NPU devfreq 假设，实锤 3→6 FD 归因与双板 11/11 全绿；Part B：1N 实机 DTS/media-ctl/V4L2 纠偏 IMX415 2-lane→rkisp→1-plane NV12；Part C：脱离 SSH 双板 12h 跨夜发布 2,592,094 帧（60.0003 FPS）、89,955 条 MQTT 100% 校验、RSS 平台零泄漏。',
     skills: 'PMU perf · A76 绑核/FIFO · 12h 跨夜拷机 · DTS / RKISP / IMX415'
+  },
+  {
+    id: 'M6',
+    status: 'done',
+    badge: '✅ 已验收（A · B · C · 全 7 阶段结项）',
+    title: 'INT8 量化精度回收与 NPU 带宽画像',
+    desc: 'Part A：构建零泄漏板端 ev_eval（cv::setNumThreads(0) 修复 TBB arena 泄漏，RGA3 1px 偏移清零），在 COCO val2017 500 图验证 INT8 (37.498%) 仅较 FP16 (38.061%) 掉 0.5625 pp；Part B：Docker 1.5.0 扫 16 组配置证实 Per-Channel (+1.015 pp) 收益与混合精度 output_ms 暴涨陷阱，诚实保留 M2 INT8（单核 28.984 ms / 9.20×，三核 119.101 FPS）；Part C：DMC/NPU 独立扫频与 RKNN_QUERY_PERF_DETAIL 交叉证成 FP16 70.73% 偏访存 vs INT8 偏算力，want_float=0 削去最高 49.3% 输出扩宽耗时，沉淀 QUANTIZATION_NOTES.md。',
+    skills: 'COCO 500 图 ev_eval · Per-Channel vs Layer · 混合精度帕累托 · DMC/NPU 双扫频 · PERF_DETAIL · want_float'
   }
 ];
 
@@ -508,7 +516,7 @@ mqtt.report(channel.id, frame_id, timestamp_us, tracks, tracker.removed());
     target: 'scripts + 11 CTest',
     title: '离线转换 / 12h 脱离监督器与双板 6 轮 11/11 自动化门禁',
     files: 'scripts/{export_yolov8_rknn.py,m4_1n_sim_streams.sh,m5_12h_soak.py} · tests/test_*.cpp',
-    desc: '新增 A76 绑核与 FIFO 回退校验（test_stream_tuning）共 11 套 CTest，双板 Release / ASan(-fno-pie) / Full TSan 全部 11/11 通过、0 警告，另加实流 ASan 零诊断。',
+    desc: '新增 A76 绑核与 FIFO 回退校验（test_stream_tuning）共 11 套 CTest，双板 Release / ASan / Full TSan 全部 11/11 通过、0 警告，另加实流 ASan 零诊断。',
     functions: [
       {
         sig: 'validate_onnx() → prepare_calibration() → convert()',
@@ -519,7 +527,7 @@ mqtt.report(channel.id, frame_id, timestamp_us, tracks, tracker.removed());
         note: '脱离 SSH 托管 4 路与 1N 供流、单调时钟 43,200/43,500s 定时、逐秒采 RSS/FD/温度/频率，修复多 FFmpeg 发现'
       },
       {
-        sig: '11 CTest 矩阵：Release / ASan(-fno-pie) / Full TSan 双板 11/11',
+        sig: '11 CTest 矩阵：Release / ASan / Full TSan 双板 11/11',
         note: '含 test_stream_tuning 非 root SCHED_FIFO EPERM 回退核验，及 4 号机 20s / 1N 72.7s 实流 ASan 零报错'
       }
     ],
@@ -550,7 +558,7 @@ mqtt.report(channel.id, frame_id, timestamp_us, tracks, tracker.removed());
         note: '4 RSS Hour 5–12 恒 126,948 KiB (FD=179)，1N 恒 29,228 KiB (FD=22)；保留 1N 微降频与 M2 R5 校准 [?] 边界'
       }
     ],
-    snippetTitle: '查看核心源码：热线程 A76 绑核与 SCHED_FIFO 配置策略（thread_scheduling.hpp L5–L24）',
+    snippetTitle: '查看核心源码：热线程 A76 绑核与 SCHED_FIFO 配置策略（thread_scheduling.hpp）',
     snippet: `enum class ThreadRole { Ingest, Mqtt, Inference, ChannelOutput };
 constexpr bool hot_thread(ThreadRole role) {
     return role == ThreadRole::Inference || role == ThreadRole::ChannelOutput;
@@ -559,6 +567,36 @@ constexpr unsigned affinity_mask(ThreadRole role, long online_cpus) {
     if (online_cpus < 8) return 0;      // 少于 8 核安全跳过，避免错绑
     return hot_thread(role) ? 0xf0 : 0x0f; // A76 大核 (CPU4–7) vs A55 小核 (CPU0–3)
 }`
+  },
+  {
+    layer: 'future',
+    status: 'done',
+    badge: 'M6 ✅ 量化 · 帕累托 · 带宽画像',
+    target: 'ev_eval + QUANTIZATION_NOTES',
+    title: 'M6 闭环模块：板端 COCO ev_eval 评测、16 组量化帕累托与 DMC/NPU 带宽归因',
+    files: 'src/inference/eval_main.cpp · src/inference/rknn_detector.{hpp,cpp} · src/preprocess/letterbox.hpp · docs/QUANTIZATION_NOTES.md',
+    desc: '实现复用线上 RGA3 + RKNN + YoloPostProcess 的零泄漏评测程序 ev_eval，在冻结 500 图 COCO 上跑通 ONNX FP32 / 板端 FP16 / INT8 与 16 组 Toolkit2 1.5.0 扫描，并以 DMC/NPU 双扫频 + PERF_DETAIL + want_float A/B 揭示访存与算力边界。',
+    functions: [
+      {
+        sig: 'RgaProcessor::letterbox_rgb_to_rgb() & make_rgb_letterbox()',
+        note: '绕开 NV12 4:2:0 色度下采样，统一把 RGA3 拒绝的 1 像素居中偏移置 0（500/500 几何严格对齐，209142 IoU 0.999772）'
+      },
+      {
+        sig: 'YoloPostProcess::fp16_to_float() & raw_fp16_output (want_float=0)',
+        note: '绕过 Runtime 默认 FP16→FP32 整张量扩宽：m2_fp16 output_ms 12.941→8.167 ms（-36.9%），hybrid 10.786→5.467 ms（-49.3%）'
+      },
+      {
+        sig: 'RKNN_QUERY_PERF_DETAIL (--perf-detail) & cv::setNumThreads(0)',
+        note: '输出 158/98/110 行算子周期分布揭示 ConvExSwish 融合差异；ev_eval 关 TBB 线程池通过 ASan/LSan 实机零泄漏'
+      }
+    ],
+    snippetTitle: '查看关键源码：M6 评测零拷贝 + Raw FP16 输出与 TBB 零泄漏设置',
+    snippet: `// 1) src/inference/eval_main.cpp — 关闭 OpenCV TBB arena 防 ASan/LSan 泄漏:
+cv::setNumThreads(0);
+
+// 2) src/inference/rknn_detector.cpp — M6 Part C 原生 FP16 输出路径 (want_float=0):
+//    原生读出 2,436,000 B (或 hybrid 1,755,600 B)，YoloPostProcess::fp16_to_float 按需解码
+//    IoU 1.000000 零偏差，output_ms 净省 36.9% (FP16) / 49.3% (hybrid_head_outputs)`
   }
 ];
 
@@ -567,7 +605,7 @@ const captureSteps = [
     phase: '启动前准备',
     short: '信号屏蔽与启动',
     title: 'Step 1 · 线程创建前屏蔽 SIGINT / SIGTERM',
-    ref: 'src/capture/capture_demo.cpp (L244–L253)',
+    ref: 'src/capture/capture_demo.cpp · main()',
     calls: 'pthread_sigmask(SIG_BLOCK, {SIGINT, SIGTERM}) → run(options, signals)',
     why: '先在主线程屏蔽退出信号，后续创建的采集/消费线程会自动继承屏蔽字；主线程在循环里通过 sigtimedwait() 同步收信号，再在普通上下文中安全调用 queue.stop() 与 camera.stop()，彻底避开信号处理函数（async-signal-safe）里不能加 mutex 的大坑。',
     edge: '如果直接写 signal(SIGINT, handler) 并在 handler 里写日志或操作 mutex，压测时极易触发死锁或内存损坏。'
@@ -576,7 +614,7 @@ const captureSteps = [
     phase: 'PHASE 1 · open()',
     short: '打开设备与格式协商',
     title: 'Step 2 · open() + QUERYCAP + VIDIOC_S_FMT 回读校验',
-    ref: 'src/capture/v4l2_camera.cpp (L98–L172)',
+    ref: 'src/capture/v4l2_camera.cpp · V4l2Camera::open()',
     calls: '::open(O_RDWR | O_NONBLOCK | O_CLOEXEC) → xioctl(QUERYCAP) → xioctl(S_FMT)',
     why: 'O_NONBLOCK 保证 DQBUF 无帧时立刻返回 EAGAIN 而不卡死；O_CLOEXEC 防止子进程意外继承设备 fd。通过 device_caps 确认支持 STREAMING 后，优先尝试 MPLANE NV12（兼容瑞芯微 rkisp），失败再回退单平面。',
     edge: 'V4L2 的 S_FMT 是“协商”而非命令——驱动可能静默修改宽、高或 bytesperline！代码严格回读实际尺寸并校验 stride >= width 且 sizeimage >= stride * height * 3 / 2。'
@@ -585,7 +623,7 @@ const captureSteps = [
     phase: 'PHASE 1 · open()',
     short: '缓冲池映射与导出',
     title: 'Step 3 · eventfd + REQBUFS(4) + QUERYBUF/mmap/EXPBUF + 首次 QBUF',
-    ref: 'src/capture/v4l2_camera.cpp (L174–L249, L303–L319)',
+    ref: 'src/capture/v4l2_camera.cpp · BufferPool 初始化与 prepare()',
     calls: 'eventfd(0, EFD_CLOEXEC|EFD_NONBLOCK) → REQBUFS(4) → 4×[QUERYBUF → mmap → EXPBUF] → 4×QBUF',
     why: '在局部 shared_ptr<BufferPool> 上完成全套准备，最后才 pool_ = std::move(pool) 发布；4 块 MMAP 缓冲分别导出 DMA-BUF fd 并全部提前 QBUF 入内核队列，满足 ISP 开流前至少持有空缓冲的要求。',
     edge: '强异常安全与优雅降级：① prepare() 任意一步失败，局部 pool 析构自动关闭已打开 fd 并 munmap；② 若驱动不支持 VIDIOC_EXPBUF，仅打印告警并降级用 MMAP 虚拟地址读帧。'
@@ -594,7 +632,7 @@ const captureSteps = [
     phase: 'PHASE 2 · start()',
     short: '启动硬件流与线程',
     title: 'Step 4 · VIDIOC_STREAMON 开流并启动双线程流水线',
-    ref: 'src/capture/v4l2_camera.cpp (L321–L339) & capture_demo.cpp (L159–L197)',
+    ref: 'src/capture/v4l2_camera.cpp · start() & capture_demo.cpp',
     calls: 'xioctl(fd, VIDIOC_STREAMON, &type) → FrameQueue(buffer_count - 2) → async(consumer/producer)',
     why: 'open() 与 start() 拆开，确保只有硬件开流成功后才分配队列和拉起工作线程。队列容量固定为 buffer_count - 2（4-2=2），保证 1 块在消费、最多 2 块在队列、至少 1 块留在内核给 ISP DMA 写入。',
     edge: 'start() 会检查 pool_->stopped：一旦停流，禁止对同一个 BufferPool 直接重开，避免旧帧释放回调与新流状态冲突。'
@@ -603,7 +641,7 @@ const captureSteps = [
     phase: 'PHASE 3 · grab()',
     short: '锁外 poll 与双检锁',
     title: 'Step 5 · 强引用保活 + 锁外 poll(video_fd, wake_fd) + 持锁重查',
-    ref: 'src/capture/v4l2_camera.cpp (L341–L382)',
+    ref: 'src/capture/v4l2_camera.cpp · V4l2Camera::grab()',
     calls: 'pool = pool_; → ::poll({{fd, POLLIN}, {wake_fd, POLLIN}}, 2, 200ms) → lock(pool->mutex)',
     why: '先拷贝一份局部 shared_ptr<BufferPool> 再锁外 poll，既不会长时间霸占 mutex 阻塞帧归还（QBUF），又能确保即便另一线程调用 stop() 交出 pool_，正在 poll 的 fd 也不会被提前 close()。',
     edge: '分支处理精细：超时 / EINTR / wake_fd 触发都安全返回空指针；poll 返回 POLLERR|POLLHUP|POLLNVAL 则判定设备异常，立即 stop_locked() 关流。'
@@ -612,7 +650,7 @@ const captureSteps = [
     phase: 'PHASE 3 · grab()',
     short: 'DQBUF 与坏帧兜底',
     title: 'Step 6 · VIDIOC_DQBUF 取帧、坏帧即还与 HeldFrame 异常安全封装',
-    ref: 'src/capture/v4l2_camera.cpp (L384–L452)',
+    ref: 'src/capture/v4l2_camera.cpp · dequeue_locked() & HeldFrame',
     calls: 'xioctl(DQBUF) → 校验 FLAG_ERROR/bytesused/offset → make_shared<HeldFrame> → aliasing shared_ptr',
     why: '通过 xioctl 自动重试被信号打断的 DQBUF；确认无坏帧标志且长度足够后，构造 HeldFrame{pool, frame} 并用别名 shared_ptr<FrameBuffer>(held, &frame) 对外暴露，填 steady_clock 时间戳与 weak_ptr 归还回调。',
     edge: '三重防泄漏：① 遇到坏帧/短帧立刻 return_buffer_locked(index) 归还驱动；② 若 data_offset≠0，dma_fd 置 -1 降级为 virt_addr+offset；③ try/catch 包裹构造，一旦抛异常必先 QBUF 归还槽位。'
@@ -621,7 +659,7 @@ const captureSteps = [
     phase: 'PHASE 4A · 帧流转与归还',
     short: '零拷贝入队与 QBUF',
     title: 'Step 7 · BoundedQueue 传递句柄，末引用析构自动 QBUF 复用',
-    ref: 'src/capture/capture_demo.cpp (L135–L186) & bounded_queue.hpp (L26–L66)',
+    ref: 'src/capture/capture_demo.cpp & bounded_queue.hpp',
     calls: 'queue.push(std::move(frame)) → queue.pop(frame) → dump_frame() → frame.reset() → QBUF',
     why: '生产与消费线程之间只传递 shared_ptr<FrameBuffer>，像素全程停留在原 V4L2 缓冲中（0 拷贝）。消费完调 frame.reset()（或队列满被 DropOldest 在锁外析构），触发 ~FrameBuffer() → release_cb() → QBUF 回到内核。',
     edge: '存图时 dump_frame() 严格按 hor_stride 逐行写 width 字节并跳过对齐填充，UV 从 stride * ver_stride 处读 height/2 行，换分辨率也不花屏。'
@@ -630,7 +668,7 @@ const captureSteps = [
     phase: 'PHASE 4B · stop() 停机',
     short: '优雅停机与逆序清理',
     title: 'Step 8 · eventfd 瞬时唤醒 + STREAMOFF + ~BufferPool 严格逆序回收',
-    ref: 'src/capture/v4l2_camera.cpp (L86–L96, L268–L281, L463–L471)',
+    ref: 'src/capture/v4l2_camera.cpp · ~BufferPool() / stop()',
     calls: 'queue.stop() → camera.stop() → eventfd_write(wake_fd, 1) → STREAMOFF → ~BufferPool()',
     why: 'stop() 移出 camera.pool_ 后持 pool->mutex 置 streaming=false、写 wake_fd 唤醒阻塞中的 poll()（实测 27ms 内退出）并关流。消费者排空队列里已有帧后，最后一帧析构才会释放 HeldFrame::pool，触发 ~BufferPool()。',
     edge: '严格逆序清理顺序：先 stop_locked() → buffers.clear()（先 close(dma_fd) 再 munmap）→ close(wake_fd) → close(video_fd)，板端实测进程 FD 严格 4 → 4 零泄漏。'
@@ -642,7 +680,7 @@ const rgaSteps = [
     phase: 'STEP 1 · 防御校验',
     short: '16px 对齐与边界',
     title: 'Step 1 · NV12 偶数约束、16 像素行对齐与双平面容量校验',
-    ref: 'src/preprocess/rga_processor.cpp (L34–L61)',
+    ref: 'src/preprocess/rga_processor.cpp · validate_frames()',
     calls: 'check(wstride % 16 == 0 && dst.hor_stride % 16 == 0 && src.size >= Y + Y/2)',
     why: 'RGA 硬件 DMA 突发读写要求 hor_stride 严格 16 像素对齐，且 YUV420 (NV12) 的 UV 平面宽高都是 Y 的一半，故宽、高、ver_stride 必须全为偶数；前置校验 Y + UV 总字节数防硬件 DMA 越界。',
     edge: '最经典花屏根因：hor_stride 错会导致每行错位出现斜条纹；ver_stride 错（如 1080 误填 1088）会让 UV 起点偏移多出 1920×8 = 15,360 字节，直接半屏绿/紫偏色！'
@@ -651,7 +689,7 @@ const rgaSteps = [
     phase: 'STEP 2 · 几何计算',
     short: 'Letterbox 精确缩放',
     title: 'Step 2 · 等比缩放计算 + 记录取整后 resized_w/h',
-    ref: 'src/preprocess/letterbox.hpp (L22–L39) & rga_processor.cpp (L63)',
+    ref: 'src/preprocess/letterbox.hpp · make_letterbox() & rga_processor.cpp',
     calls: 'make_letterbox(1920, 1080, 640, 640) → scale=1/3, resized=640×360, pad=(0, 140)',
     why: '保持原始长宽比避免目标被压扁失真；1080P 等比缩成 640×360 居中放入 640×640，上下各留 140 行 114 灰边。同时显式保存 lround 取整后的 resized_width/height，供后处理用实际比例反算原图坐标。',
     edge: '如果只用浮点 nominal scale 反算而非 resized_width / src_width，遇到非整除分辨率时边缘检测框会出现亚像素漂移。'
@@ -660,7 +698,7 @@ const rgaSteps = [
     phase: 'STEP 3 · 描述与预检',
     short: '零拷贝绑定与 BT601',
     title: 'Step 3 · wrapbuffer_fd_t 零拷贝封装 + BT601_FULL + imcheck()',
-    ref: 'src/preprocess/rga_processor.cpp (L64–L80)',
+    ref: 'src/preprocess/rga_processor.cpp · wrap_rga_buffer()',
     calls: 'wrapbuffer_fd_t(dma_fd, ..., RK_FORMAT_YCbCr_420_SP / RGB_888) → color_space_mode=BT601_FULL → imcheck()',
     why: '源和目标只要带有效 dma_fd 就直接走零拷贝描述符，否则无感回退 virtualaddr_t；显式设置 IM_YUV_TO_RGB_BT601_FULL 匹配 1N IMX415 吐出的全量程 [0..255] NV12，并用 imcheck() 提前拦下硬件不支持的矩形参数。',
     edge: '若漏配 BT601_FULL 默认走 Limited Range [16..235]，整张输入图发白偏灰，直接拉低模型置信度；排查时务必先导出 RGA 中间 RGB 图做二分定位。'
@@ -669,7 +707,7 @@ const rgaSteps = [
     phase: 'STEP 4 · 灰边复用',
     short: '首帧同步填灰 =1',
     title: 'Step 4 · RgaRgbTarget 灰边复用 + DMA_BUF_IOCTL_SYNC 刷 Cache',
-    ref: 'src/preprocess/rga_processor.cpp (L82–L126) & dma_buf_sync.hpp (L11–L18)',
+    ref: 'src/preprocess/rga_processor.cpp · prepare_padding() & dma_buf_sync.hpp',
     calls: 'if (!same_padding) { sync_dma_buf(START|WRITE) → memset(114) → fence(seq_cst) → sync_dma_buf(END|WRITE) }',
     why: '① 稳定分辨率下上下 140 行 114 灰边每帧不变，仅首帧填一次（实测 padding_fills=1）；② RKNN 分配的共享缓冲物理地址可能 >4 GiB，调 RGA2 imfill 会报 MMU 越界，故利用共享映射 virt_addr 由 CPU 仅填灰边条带，并用 DMA_BUF_IOCTL_SYNC 把 Cache 刷回 DDR。',
     edge: '若 CPU memset 后不调 DMA_BUF_IOCTL_SYNC，新灰边滞留在 L1/L2 Cache 中，NPU 直接从 DDR 读到的会是随机脏数据；外部若改写过目标缓冲需调用 target.invalidate_padding()。'
@@ -678,7 +716,7 @@ const rgaSteps = [
     phase: 'STEP 5 · 核心调度',
     short: '锁定 RGA3 64位核',
     title: 'Step 5 · 显式锁定 IM_SCHEDULER_RGA3_CORE0 | RGA3_CORE1',
-    ref: 'src/preprocess/rga_processor.cpp (L127–L132)',
+    ref: 'src/preprocess/rga_processor.cpp · configure_rga3_core()',
     calls: 'if (dst.dma_fd >= 0) options.core = IM_SCHEDULER_RGA3_CORE0 | IM_SCHEDULER_RGA3_CORE1;',
     why: 'RK3588S 拥有 2 个 64 位寻址的 RGA3 核和 1 个仅支持 32 位地址（≤4 GiB）的 RGA2 核。当输出指向 RKNN DMA-BUF 时，显式把任务限定在 RGA3 核上，既杜绝 >4G 地址报错，也避免 RGA2 与 RGA3 之间的细微缩放差异。',
     edge: '在 8 GB / 16 GB 内存板卡上，仅靠偶发测试可能恰好分配到 4 GiB 以下物理页而掩盖问题；锁定 RGA3 才能保证长时拷机和 M3 三核多缓冲 100% 稳定。'
@@ -687,7 +725,7 @@ const rgaSteps = [
     phase: 'STEP 6 · 硬件直写',
     short: 'improcess 同步落盘',
     title: 'Step 6 · improcess(IM_SYNC) 一步完成 CSC + 缩放直写 RKNN 输入',
-    ref: 'src/preprocess/rga_processor.cpp (L133–L143) & npu_pool_rknn.cpp (L17–L26)',
+    ref: 'src/preprocess/rga_processor.cpp · process() & npu_pool_rknn.cpp',
     calls: 'improcess(input, output, {}, input_rect, {0,140,640,360}, ..., &options, IM_SYNC)',
     why: '单次硬件 DMA 任务同时完成 NV12→RGB888 色彩转换、1920×1080→640×360 缩放并直写进共享输入缓冲中间区域，耗时仅 1.990 ms（CPU 8.58%）；IM_SYNC 确保写完 DDR 再返回给 rknn_run()，且在 M3 中可由 3 个 NPU Worker 各自独占 RgaRgbTarget 无锁并发。',
     edge: '验收切忌只拿单图死循环——必须像 M2 那样用同一共享缓冲交替写入「实拍帧 → 纯灰帧 → 实拍帧」验证检出严格 7 → 0 → 7，才算真正证明共享缓冲逐帧生效。'
@@ -703,7 +741,7 @@ const interviewQuestions = [
     focus: '考察你是否真正懂嵌入式多媒体链路瓶颈，而不是只调高阶库 API。',
     answer:
       'OpenCV 默认会把摄像头帧在 CPU 上转换成 BGR，1080P/4K 下内存拷贝和色彩转换很吃 CPU。手写 V4L2 可以直接和瑞芯微 rkisp 协商 MPLANE NV12 格式，并通过 VIDIOC_EXPBUF 导出 4 个 DMA-BUF fd，后续直接喂给 RGA/MPP 做硬件零拷贝；同时还能用 poll(video_fd, wake_fd) 精确控制超时、坏帧丢弃和毫秒级退出。',
-    ref: 'src/capture/v4l2_camera.cpp (L98–L249)'
+    ref: 'src/capture/v4l2_camera.cpp · V4l2Camera::open() / prepare()'
   },
   {
     id: 'q2',
@@ -713,7 +751,7 @@ const interviewQuestions = [
     focus: '高频核心追问：考察 RAII、shared_ptr 别名构造、weak_ptr 防悬空与析构顺序。',
     answer:
       '我把内核 mmap 映射和 DMA-BUF fd 封装在 BufferPool 中，每帧用 struct HeldFrame { shared_ptr<BufferPool> pool; FrameBuffer frame; } 配合 aliasing shared_ptr<FrameBuffer>(held, &frame) 返回给下游，而 release_cb 只捕获 weak_ptr<BufferPool>。由于结构体逆序析构，最后一处持有者释放帧时先执行 frame 的 release_cb（lock 成功后若流仍在跑就 QBUF 归还），再释放 pool 引用；即使相机提前 stop 或析构，已持有的帧依然安全可读，最后一帧释放时进程 FD 实测严格 4→4 回收。',
-    ref: 'src/capture/v4l2_camera.cpp (L412–L451)'
+    ref: 'src/capture/v4l2_camera.cpp · dequeue_locked() & HeldFrame'
   },
   {
     id: 'q3',
@@ -723,7 +761,7 @@ const interviewQuestions = [
     focus: '考察实时系统背压策略（DropOldest）以及锁粒度 / 锁顺序死锁意识。',
     answer:
       '实时视觉不能用无界队列（会 OOM），也不能阻塞采集导致画面延迟越积越大，所以采用容量为 buffer_count - 2 的 DropOldest 有界队列，丢弃最旧帧保实时性。隐藏的坑是：被丢帧析构时会触发 release_cb，内部会加 BufferPool::mutex 并调 ioctl(VIDIOC_QBUF)。如果直接在队列锁内 pop_front()，不仅拉长临界区，还可能引发 AB-BA 锁顺序死锁。我用 std::list::splice 把被丢节点 O(1) 移到锁外栈上局部容器，解锁后再析构。',
-    ref: 'src/common/bounded_queue.hpp (L26–L66)'
+    ref: 'src/common/bounded_queue.hpp · BoundedQueue<T>::push/pop'
   },
   {
     id: 'q4',
@@ -733,7 +771,7 @@ const interviewQuestions = [
     focus: '考察 Linux poll + eventfd 机制，以及多线程下的异步信号安全问题。',
     answer:
       '分两层解决：第一，采集线程用 poll() 同时监听 video_fd 和一个 Linux eventfd（wake_fd），stop() 时调用 eventfd_write(wake_fd, 1) 立刻唤醒 poll，实测 27ms 内停止；第二，主线程在创建子线程前用 pthread_sigmask 屏蔽 SIGINT/SIGTERM，再由主线程同步调用 sigtimedwait() 收信号，避免在非 async-signal-safe 的信号回调里直接操作 mutex 或日志。',
-    ref: 'src/capture/v4l2_camera.cpp (L359–L364) & capture_demo.cpp (L198–L252)'
+    ref: 'src/capture/v4l2_camera.cpp · grab()/stop() & capture_demo.cpp'
   },
   {
     id: 'q5',
@@ -743,7 +781,7 @@ const interviewQuestions = [
     focus: '考察 POSIX / C++ 条件变量虚假唤醒（Spurious Wakeup）与队列优雅排空语义。',
     answer:
       '操作系统可能在没有 notify 的情况下唤醒 wait()（虚假唤醒），或者唤醒后资源已被其他消费者抢走，所以必须用 wait(lock, pred) 在持有互斥锁时循环重查条件。调用 stop() 时先加锁置 stopped_ = true 再 notify_all()，生产者立刻返回 false 停止入队，消费者在 items_ 为空前继续把队列里剩余帧排空，排空后返回 false 安全退出线程。',
-    ref: 'src/common/bounded_queue.hpp (L50–L76)'
+    ref: 'src/common/bounded_queue.hpp · BoundedQueue<T>::pop/stop'
   },
   {
     id: 'q6',
@@ -753,7 +791,7 @@ const interviewQuestions = [
     focus: '考察工程化验证意识，区分“跑通 Demo”和“可交付工程”。',
     answer:
       '我把检测直接集成进 CMake：编译开启 -Wall -Wextra -Werror；在鲁班猫 1N 和鲁班猫 4 两块 ARM64 板子上开 ASan + LSan 跑完 CTest 和 150 帧实机采集及 SIGINT/SIGTERM 退出，0 报错 0 泄漏；对 4 生产者 × 4 消费者的队列压测还单独跑了 ThreadSanitizer（TSan）确认无数据竞争；并专门写了生命周期验证，确认相机析构后释放所有帧，/proc/<pid>/fd 计数从 4 精确回到 4。',
-    ref: 'CMakeLists.txt & docs/ENV_REPORT.md (L97–L126)'
+    ref: 'CMakeLists.txt & docs/ENV_REPORT.md'
   },
   {
     id: 'q7',
@@ -763,7 +801,7 @@ const interviewQuestions = [
     focus: '海康/大华/影石/瑞芯微 Camera 岗位必考内核框架题。',
     answer:
       'v4l2_device 是多媒体子系统的顶层总管，挂载在 media_device 下；v4l2_subdev 用来抽象管线里各个独立硬件模块（如我们 1N 上的 imx415、csi2-dphy0、rkisp-csi、rkisp-isp），通过设备树 remote-endpoint 和 v4l2_async_notifier 异步绑定成 Media Controller 拓扑；video_device 负责向用户态注册字符设备节点（如 /dev/video0）并承接 open/ioctl/mmap；vb2_queue 则是 Videobuf2 引擎，统一管理帧缓冲的内存分配、状态机与 DMA 队列流转。',
-    ref: 'docs/ENV_REPORT.md (L42–L48)'
+    ref: 'docs/ENV_REPORT.md · 1N IMX415 拓扑'
   },
   {
     id: 'q8',
@@ -773,7 +811,7 @@ const interviewQuestions = [
     focus: '考察是否真正理解“硬件 DMA + 帧中断唤醒用户态”的底层机制。',
     answer:
       'vb2 内部维护 queued_list 和 done_list 两条队列。用户态 QBUF 后，vb2 把缓冲挂入 queued_list 并回调驱动的 buf_queue()，驱动将物理/IOMMU 地址写入 ISP DMA 寄存器；ISP 写完一整帧后触发帧结束中断（EOF IRQ），中断处理程序调用 vb2_buffer_done(vb, VB2_BUF_STATE_DONE) 将该缓冲移入 done_list 并 wake_up(&q->done_wq)；这会唤醒阻塞在 poll() 上的采集线程返回 POLLIN，随后用户态 DQBUF 摘下该帧，全程不经过 CPU 拷贝像素。',
-    ref: 'src/capture/v4l2_camera.cpp (L251–L258, L359–L410)'
+    ref: 'src/capture/v4l2_camera.cpp · BufferPool / grab() / dequeue_locked()'
   },
   {
     id: 'q9',
@@ -783,7 +821,7 @@ const interviewQuestions = [
     focus: '考察零拷贝原理与嵌入式异构硬件（ISP/RGA/MPP/NPU）之间共享缓冲的实战经验。',
     answer:
       'read/write 会发生一次 copy_to_user 拷贝，性能最差；MMAP 由内核分配连续/IOMMU 内存并映射到用户态，采集本身 0 拷贝；USERPTR 由用户态分配内存传给内核，容易受物理页不连续和 Cache 一致性困扰。我们项目采用 MMAP 分配 4 块缓冲，再用 VIDIOC_EXPBUF 导出 4 个标准 Linux DMA-BUF fd——既保留了用户态 mmap 调试验图的便利，又能直接把 fd 传给下游 RGA/MPP 硬件实现跨子系统零拷贝。',
-    ref: 'src/capture/v4l2_camera.cpp (L214–L249)'
+    ref: 'src/capture/v4l2_camera.cpp · prepare() / EXPBUF'
   },
   {
     id: 'q10',
@@ -793,7 +831,7 @@ const interviewQuestions = [
     focus: '考察对真实 MIPI RAW Sensor + ISP 软硬件协同的理解（区别于自带 ISP 的 USB 摄像头）。',
     answer:
       '普通 USB 摄像头模组内部自带简易 ISP，直接吐 YUV/MJPEG；而 IMX415 是 MIPI RAW10 Sensor，吐出的是未处理的 Bayer 原始数据（绿色通道占 50%），必须依赖 SoC 硬件 ISP + 用户态 rkaiq_3A_server 闭环：rkisp 输出 3A 统计帧，rkaiq 结合标定的 IQ JSON 实时计算 AE（曝光/增益）和 AWB（白平衡），一方面通过 I2C 调 IMX415 寄存器，另一方面把参数缓冲写回 rkisp-input-params。如果 3A 没跑或 IQ 不匹配，画面就会严重偏绿、过暗或过曝。',
-    ref: 'docs/ENV_REPORT.md (L48–L51)'
+    ref: 'docs/ENV_REPORT.md · RKISP / AIQ 3A 状态'
   },
   {
     id: 'q11',
@@ -803,7 +841,7 @@ const interviewQuestions = [
     focus: '考察工业级 C++ 的强异常安全保证与 Linux 驱动资源逆序释放意识。',
     answer:
       '三处形成闭环：① open() 先在局部 shared_ptr<BufferPool> 里执行 prepare()，全部成功才 move 给成员 pool_，任意一步失败局部对象自动析构回滚；② grab() 在 VIDIOC_DQBUF 成功后用 try/catch 包裹 HeldFrame 构造，一旦内存分配抛异常，catch 里先调 return_buffer_locked(index) 把出队槽位还回驱动再重抛，防止驱动缓冲槽位永久丢失；③ ~BufferPool() 严格按“stop_locked() 停流 → buffers.clear()（每个 MappedBuffer 先 close(dma_fd) 再 munmap）→ close(wake_fd) → close(video_fd)”的逆序释放，避免关闭设备 fd 时内核还挂着映射或 DMA-BUF 引用。',
-    ref: 'src/capture/v4l2_camera.cpp (L46–L96, L313–L318, L418–L451)'
+    ref: 'src/capture/v4l2_camera.cpp · BufferPool / HeldFrame / release_cb'
   },
   {
     id: 'q12',
@@ -813,7 +851,7 @@ const interviewQuestions = [
     focus: '考察实战细节：区分可重试的系统调用与可中断等待，以及 V4L2 驱动协商语义。',
     answer:
       'ioctl 属于短平快的控制调用（如 S_FMT/QBUF/DQBUF），被无关信号（如调试器/定时器）打断返回 EINTR 时应当立即重试以完成状态转换；而 poll() 是等待点，被 EINTR 打断时返回空指针把控制权交回外层循环，可以第一时间重新检查 cancelled 标志决定是否退出。另外，V4L2 规范规定 VIDIOC_S_FMT 是“请求协商”，驱动可能把不支持的分辨率或行对齐静默改成最接近的值并写回原结构体，所以必须回读实际 width/height/bytesperline/sizeimage 做严格校验，防止后续越界读取或花屏。',
-    ref: 'src/capture/v4l2_camera.cpp (L23–L30, L120–L145, L360–L364)'
+    ref: 'src/capture/v4l2_camera.cpp · V4l2Camera Pimpl & open/grab'
   },
   {
     id: 'q13',
@@ -823,7 +861,7 @@ const interviewQuestions = [
     focus: '嵌入式应用与多媒体驱动交界处的必考深挖题：考察缓冲区所有权、停流状态机与 ARM DMA Cache 同步。',
     answer:
       '本质是固定编号缓冲池在用户态和 ISP 硬件之间的所有权交接（0 像素拷贝）：QBUF 由用户态指定 index 还回空缓冲给内核 queued_list，承诺 CPU 不再读写；DQBUF 由内核从 done_list 摘下已写满的帧并写回 index 与 bytesused，承诺归还前硬件不覆盖。两个关键深挖点：① VIDIOC_STREAMOFF 会清空内核 queued/done 队列，所以停流后残留帧释放时绝不能再 QBUF，必须像本项目 return_buffer_locked() 那样持锁确认 if (streaming)；② ARM SoC 上 ISP DMA 直写 DDR 不经 CPU Cache，内核 vb2 在 QBUF/DQBUF 的 prepare/finish 钩子里会自动执行 dma_sync_sg_for_device / for_cpu，防止 CPU 通过 mmap 读到 Cache 里的脏旧图像。',
-    ref: 'src/capture/v4l2_camera.cpp (L251–L265, L384–L410)'
+    ref: 'src/capture/v4l2_camera.cpp · ~BufferPool() / dequeue_locked()'
   },
   {
     id: 'q14',
@@ -833,7 +871,7 @@ const interviewQuestions = [
     focus: '考察嵌入式系统资源建模与 Trade-off 权衡能力，以及是否理解 ISP 硬件双缓冲机制。',
     answer:
       'buffer_count 不是内核写死的，而是用户态通过 VIDIOC_REQBUFS 申请并由驱动按 min_buffers_needed 和可用内存回写协商确定的。rkisp 硬件内部采用 Active + Shadow 两组 DMA 地址寄存器实现帧结束中断（EOF IRQ）无缝乒乓切换，驱动手里没空缓冲时只能切到 dummy buffer 悄悄丢帧。单路采集下 4 块（1080P NV12 仅 ~12.4 MB）是甜点值：消费线程占 1 块 + BoundedQueue 占 2 块 + 驱动保底 1 块；2 块会导致队列容量为 0 无法解耦且低于驱动底线，16~32 块则会浪费 CMA 内存并放大端到端延迟（Bufferbloat）。未来 M3 接入 3 核 NPU 并发时，则应按“驱动保底(2) + 队列容量 + 下游并发在途帧数”扩容，并优先以 REQBUFS 回写的实际数量计算队列容量。',
-    ref: 'src/capture/v4l2_camera.hpp (L16) & capture_demo.cpp (L163–L165)'
+    ref: 'src/capture/v4l2_camera.hpp · BufferConfig & capture_demo.cpp'
   },
   {
     id: 'q15',
@@ -843,7 +881,7 @@ const interviewQuestions = [
     focus: 'Linux C++ 嵌入式应用高频杀手锏题：考察 async-signal-safe 原理、调用栈自死锁与同步信号处理架构。',
     answer:
       '信号处理函数不是在另一个线程里跑，而是内核暂停当前线程、在同一条调用栈顶强行插队执行。如果该线程刚拿到 mutex 还没解锁就被 Ctrl+C 打断，回调里再抢同一把锁会立刻“单线程自死锁”（屋外的自己等被冻住的屋里的自己开门）；换 recursive_mutex 也不行，因为被中断线程可能正改链表改到一半，重入直接破坏数据结构不变量；而 printf、std::cout、malloc、Logger 底层都藏着隐藏全局锁，照样会自死锁或踩坏堆。正确做法是起线程前用 pthread_sigmask 屏蔽 SIGINT/SIGTERM（子线程自动继承屏蔽字），再由主线程通过 sigtimedwait() 同步收信号（进阶可用 Linux signalfd 接入 poll/epoll），在普通线程上下文里安全加锁、打日志并停机。',
-    ref: 'src/capture/capture_demo.cpp (L198–L253)'
+    ref: 'src/capture/capture_demo.cpp · sigtimedwait 停机主循环'
   },
   {
     id: 'q16',
@@ -853,7 +891,7 @@ const interviewQuestions = [
     focus: '瑞芯微/海思/高通等 SoC Camera 开发必问细节：区分色彩平面与内存平面，考察真实手写驱动接口经验。',
     answer:
       'MPLANE（V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE）用 v4l2_plane 数组描述帧缓冲，既支持多块不连续内存也向下兼容单块连续内存；瑞芯微 rkisp 只声明 MPLANE 能力，若按网上 USB 教程写单平面会直接报 EINVAL。必须分清色彩平面与内存平面：V4L2_PIX_FMT_NV12 的 Y 和 UV 紧挨在同一块连续缓冲里，所以 num_planes=1；而带 M 后缀的 NV12M 才是 Y/UV 分放两块独立物理内存（num_planes=2）。工程细节上：① MPLANE 中 buffer.length 变为平面个数且 buffer.m.planes=&plane 自引用，因此 BufferRequest 必须禁用拷贝防悬空指针；② 若硬件在帧头塞元数据导致 plane.data_offset!=0，因 dma_fd 总指向偏移 0，代码主动置 dma_fd=-1 降级走 virt_addr+offset 防止下游 RGA 错位。',
-    ref: 'src/capture/v4l2_camera.cpp (L60–L77, L98–L135, L404–L437)'
+    ref: 'src/capture/v4l2_camera.cpp · xioctl() / open() / dequeue_locked()'
   },
   {
     id: 'q17',
@@ -873,7 +911,7 @@ const interviewQuestions = [
     focus: '嵌入式 C++ 调试排错必考题：考察动态检测底层机制、性能取舍以及对工具盲区的清醒认知。',
     answer:
       '三者都是编译器动态插桩检测工具：① ASan 用 Shadow Memory（8B→1B 影子内存）+ Redzone 红区查堆/栈/全局越界、Use-After-Free 与 Double-Free，开销仅 ~2×；② LSan 在 Linux 下默认集成在 ASan 中（detect_leaks=1），进程正常退出前扫描根集合抓堆内存泄漏；③ TSan 用 Vector Clock + Happens-Before 抓多线程数据竞争，因与 ASan 抢占虚拟地址空间而互斥，需单独用 -fsanitize=thread 编译。板端更常用 ASan 是因为 Valgrind 基于动态二进制翻译慢 20~50×（实时采图直接卡死），且 Valgrind Memcheck 抓不到栈/全局越界。关键盲区：ASan/LSan 只能查堆内存，查不到内核文件描述符（FD）泄漏，且 kill -9 强杀无法触发退出扫描，所以我们额外通过 /proc/<pid>/fd 实测确认释放末帧后 FD 严格回到 4→4。',
-    ref: 'CMakeLists.txt (L19–L25) & docs/ENV_REPORT.md (L97–L126)'
+    ref: 'CMakeLists.txt & docs/ENV_REPORT.md (Sanitizer 构建)'
   },
   {
     id: 'q19',
@@ -883,7 +921,7 @@ const interviewQuestions = [
     focus: '考察对 STL 底层内存模型与锁粒度极致优化的理解。',
     answer:
       'std::list::splice 就像“火车车厢直接改指针换轨”，不触发 new/delete，也不调用元素 T 的拷贝、移动或析构函数（严格 O(1) 且 noexcept）。对比 std::deque：① deque::push_back 可能在队列锁内触发扩容和 malloc 堆分配，而 list 可以提前在锁外把节点 new 好再进锁 splice；② deque 把旧元素移出到栈上局部变量仍要在锁内调用 T 的移动构造，若 T 移动开销大或可能抛异常会破坏临界区安全；③ 同理，pop(T& out) 也先 splice 到局部 popped 再解锁赋值，防止覆盖调用者 out 原有 shared_ptr 在锁内触发 release_cb() 与 VIDIOC_QBUF。',
-    ref: 'src/common/bounded_queue.hpp (L26–L66)'
+    ref: 'src/common/bounded_queue.hpp · BoundedQueue<T>::push/pop'
   },
   {
     id: 'q20',
@@ -893,7 +931,7 @@ const interviewQuestions = [
     focus: '顶级 C++ 所有权深挖题：考察职责分离、防御性编程与回调防环引用规范。',
     answer:
       '两个指针职责完全不同：① HeldFrame::pool（强引用）专职「保命」，只要外部握着 shared_ptr<FrameBuffer>，mmap 与 dma_fd 绝不释放；② release_cb 里的 weak_ptr 专职「找人还盘子」，因为通用结构体 ~FrameBuffer() 看不到外层 HeldFrame，必须自带句柄调 QBUF。不能用裸指针 BufferPool*，是因为一旦未来有人写反成员顺序或延后调用回调会直接 Use-After-Free，而 weak_ptr::lock() 能防御性安全跳过；也不建议删掉 HeldFrame 改让 release_cb 捕获强引用 shared_ptr，否则生命周期会脆弱地寄生在回调对象上（清空 release_cb 即崩），且违背工业级 C++ “强所有权归结构体成员、回调只持 weak_ptr 防循环引用”的规范。另外 Aliasing shared_ptr 只是把原生 16 字节双指针（控制块指针 + 对象指针）拆开使用，零额外内存开销。',
-    ref: 'src/capture/v4l2_camera.cpp (L412–L451)'
+    ref: 'src/capture/v4l2_camera.cpp · dequeue_locked() & HeldFrame'
   },
   {
     id: 'q21',
@@ -903,7 +941,7 @@ const interviewQuestions = [
     focus: '端侧 AI 工程落地核心题：考察硬件加速量化收益、DMA 对齐约束与色彩空间细节。',
     answer:
       '鲁班猫 4 实测（1920×1080 NV12 → 640×640 RGB888）：OpenCV CPU 需 11.886–12.270 ms 且单核 CPU 占满 99.94%；RGA 虚拟地址降到 3.700 ms（36.87% CPU）；RGA DMA 输入降到 2.794 ms（24.57% CPU）；RGA 直写 RKNN 共享 DMA-BUF 缓冲终版仅 1.990 ms、CPU 8.584%（提速 5.97×、CPU 直降 91.4 个百分点，且带框 JPG 与复制对照逐字节一致）。4 个高频坑点：① 几何硬约束：NV12 宽/高/ver_stride 必为偶数，hor_stride 必须 16 像素对齐，前置 imcheck() 防花屏；② 色彩空间：全量程 NV12 必须配 IM_YUV_TO_RGB_BT601_FULL；③ 灰边缓存：RgaRgbTarget 首帧刷 114 灰边后缓存（padding_fills=1）；④ 坐标精度：保留取整后 resized_width/height 独立反算 scale_x/scale_y。',
-    ref: 'src/preprocess/rga_processor.cpp (L29–L120) & docs/BENCHMARK_TEMPLATE.md'
+    ref: 'src/preprocess/rga_processor.cpp · RgaProcessor::process()'
   },
   {
     id: 'q22',
@@ -913,7 +951,7 @@ const interviewQuestions = [
     focus: '端侧模型部署高频题：考察 NPU 算子亲和度、INT8 量化精度保护与部署架构取舍。',
     answer:
       'YOLOv8n 原版末端包含 Reshape、Softmax(DFL)、坐标拼接与大尺度张量解码。如果把后处理塞进 NPU 图里：① Softmax、坐标加减与大动态范围数值在 INT8 非对称量化下极易严重掉精度，导致检测框整体漂移；② 这些非卷积算子在 NPU 上往往会回退 CPU 或拆成多段子图，反而引入频繁的数据搬运开销。按瑞芯微官方推荐拆成 80×80 / 40×40 / 20×20 三尺度共 9 路分头输出（每尺度 boxes 64ch + scores 80ch + score_sum 1ch），让 NPU 专注高密度的卷积运算，把 DFL 解码和 NMS 留给纯 C++ 精准执行，同时用 OutputLease RAII 确保每次推理必调 rknn_outputs_release。',
-    ref: 'src/inference/rknn_detector.cpp (L170–L222, L274–L279)'
+    ref: 'src/inference/rknn_detector.cpp · RknnDetector::init / set_io_mem'
   },
   {
     id: 'q23',
@@ -923,7 +961,7 @@ const interviewQuestions = [
     focus: '端侧 AI 后处理核心优化题：考察定点仿射量化数学与边界防漏检意识。',
     answer:
       '先在 rknn_outputs_get 时对 INT8 输出置 want_float=0，避免 Runtime 把 8400×145≈121.8 万个元素全部盲目转成 FP32。根据仿射量化公式 real = (q - zp) * scale，提前把浮点 conf_threshold 换算为整数门槛 cutoff = ceil(th / scale) + zp（并做双向舍入边界校准，用 128 作不可达哨兵）。遍历网格时先做两级整数剪枝：① 用 score_sum < sum_cutoff 过滤大片背景；② 再用 int8 整数扫 80 类找最大类别，只有过门槛的极少数候选格才执行浮点反量化。其中 sum_threshold 特意减去 score_sum.scale + scores.scale，是因为两个张量各自独立量化，向下取整可能让 score_sum 略低于真实类别和，留出两个量化步长容差可彻底避免一级初筛误杀真实目标。',
-    ref: 'src/inference/yolo_postprocess.cpp (L60–L75, L152–L196)'
+    ref: 'src/inference/yolo_postprocess.cpp · YoloPostProcess::run()'
   },
   {
     id: 'q24',
@@ -933,7 +971,7 @@ const interviewQuestions = [
     focus: '目标检测算法工程化必考题：考察 Anchor-Free DFL 原理、浮点溢出防护与坐标还原。',
     answer:
       'YOLOv8 不再直接回归框的 4 个距离实数，而是把网格中心到左、上、右、下 4 条边的距离各自离散为 0..15 共 16 个概率分布 bin（所以 boxes 通道数是 4×16=64）。解码时先对每条边的 16 个 logits 做 Softmax 得到概率分布 w[i]，再求加权期望 dist = Σ(w[i] * i) / Σw[i]，最后按 ((cell_x ± dist) * stride - pad_x) / scale_x 还原回原图坐标并 clamp 到图像边界内。计算 exp() 前必须先减去 16 个数中的最大值 largest（Max-Subtraction Softmax），数学上等价于分子分母同除 e^largest，却能把指数参数全压到 ≤ 0，彻底避免 exp() 上溢变成 Inf/Inf=NaN。',
-    ref: 'src/inference/yolo_postprocess.cpp (L93–L110, L199–L215)'
+    ref: 'src/inference/yolo_postprocess.cpp · decode_distance / NEON NMS'
   },
   {
     id: 'q25',
@@ -943,7 +981,7 @@ const interviewQuestions = [
     focus: '极高含金量的实战复盘题：展示“实测暴露异常 → 量化计数 + perf 剖析 → 精准定位修复 → 复测达标”的完整工程闭环。',
     answer:
       '先看精度：20 张 COCO 校准图下主目标（两人+两台显示器）跨模型 IoU 达 0.9715–0.9924，仅少 1 个 0.258 低分盆栽框、办公桌框略收窄（IoU 0.4739）。再看性能闭环：首轮 INT8 推理虽快了 4.03×（136.1→33.7 ms），但后处理却占了 9.488 ms。加计数发现 score_sum 对 FP16 筛剩 125 格，对 INT8 却穿透了 8,012/8,400 格；再用 perf 采样发现 YoloPostProcess::run 独吞 46.85% 周期，全死在 NCHW 跨步 6,400B 的 L1 Cache Miss！把分类归约改为“按通道外循环 + 内层连续扫描 + 16 位键值 NEON 向量化”后，后处理直接压到 2.100 ms（提速 4.52×），叠加 RGA→RKNN 共享零拷贝（input 0.000 ms，推理 28.787 ms），单核串行直接冲上 30.261 FPS（进程 CPU 32.05%）！',
-    ref: 'docs/BENCHMARK_TEMPLATE.md (3.1 节) & src/inference/yolo_postprocess.cpp (L79–L97)'
+    ref: 'docs/BENCHMARK_TEMPLATE.md (§3.1) & src/inference/yolo_postprocess.cpp · reduce_i8_nchw_scores()'
   },
   {
     id: 'q26',
@@ -953,7 +991,7 @@ const interviewQuestions = [
     focus: '大厂嵌入式 C++ / 性能优化面试必杀题：考察数据布局局部性、位编码技巧与编译器自动 NEON 向量化条件。',
     answer:
       '初版外层遍历 cell、内层跨 80 类跳跃 6,400 字节（perf 实测占 46.85% 周期，9.488 ms）。优化走了扎实的两轮：① 第一轮仅改成按通道连续扫，但分数和类别分开维护，分支仍阻断向量化，耗时还剩 6.776 ms；② 第二轮把分数与类别打包进一个 uint16_t：高 8 位存 int8+128（把 -128..127 映射为单调无符号 0..255），低 7 位逆序存 127-class_id（分数相同时 class_id 越小低位越大，无符号 max 自动保留低 ID，与原逻辑严格等价）。内层变成纯无分支 best[cell] = std::max(best[cell], key)，GCC 向量化报告确认生成 16 字节 NEON 向量循环，正式 200 次压至 2.100 ms（提速 4.52×），且各阶段计数与带框 JPG 逐字节一致！',
-    ref: 'src/inference/yolo_postprocess.cpp (L14–L15, L79–L97) & docs/M2_DEBUG_LESSONS.md (4.2 节)'
+    ref: 'src/inference/yolo_postprocess.cpp · reduce_i8_nchw_scores() & docs/M2_DEBUG_LESSONS.md'
   },
   {
     id: 'q27',
@@ -963,7 +1001,7 @@ const interviewQuestions = [
     focus: '顶级真机实战排雷题：直接区分跑过真实 RK3588 板端与只看过官方 Demo 的候选人，同时考察严谨归因意识。',
     answer:
       '两个关键真机发现：① 8 GB 鲁班猫 4 上 rknn_create_mem 分配的物理页可能超出 4 GB（32 位上限），首次调用 RGA2 imfill 刷灰边直接报 RGA_MMU unsupported memory larger than 4G；解法是首次灰边改由 CPU memset(114) 并用 DMA_BUF_IOCTL_SYNC（START/END WRITE）保证 Cache 一致性，后续 199 帧只由 RGA 同步写内容区（padding_fills=1），耗时压至 1.990 ms / 8.58% CPU；② 对 FP16 共享输入，分段实测表明逐帧 input 从 55.653 ms 归零到 0.000 ms，但本轮 SDK run 从 68.742 ms 升至 128.116 ms，导致总吞吐（6.544 vs 6.761 FPS）未升。面试时应严格区分已证实的分段数据与尚未做受控实验的内部归因（如 Runtime 调度、输入转换位置或频率波动），而 INT8 共享路径已实测稳定提速至 30.261 FPS。',
-    ref: 'src/common/dma_buf_sync.hpp & src/preprocess/rga_processor.cpp (L86–L109) & docs/M2_DEBUG_LESSONS.md (3.4/4.3 节)'
+    ref: 'src/common/dma_buf_sync.hpp & src/preprocess/rga_processor.cpp · prepare_padding()'
   },
   {
     id: 'q28',
@@ -986,16 +1024,6 @@ const interviewQuestions = [
     ref: 'docs/M2_DEBUG_LESSONS.md (3.4 / 3.5 节) & src/common/dma_buf_sync.hpp'
   },
   {
-    id: 'q30',
-    category: 'debug',
-    tag: '工程排障 / 测试真伪',
-    question: '容器里跑 ASan 报 DEADLYSIGNAL，或 CTest 打印 No tests were found 却返回退出码 0，怎么隔离环境故障与业务代码 Bug？',
-    focus: '考察资深工程师的“最小复现隔离法”与“构建成功 / 跑了测试 / 测试通过”三阶段校验意识。',
-    answer:
-      '两个真实工程经验：① 绝不盲信退出码 0——在鲁班猫 4 的 CMake 3.18.4 上，参数不兼容导致 CTest 打印 No tests were found!!! 仍返回 0，因此脚本与验收必须进入构建目录先跑 ctest -N 核对测试名单和数量（确认 3/3 实际执行）；② 遇到疑似环境崩溃（如 Debian 12 容器中 PIE ASan 跑 queue 报 DEADLYSIGNAL）时，不要急着改业务代码，先在同环境写一个最小程序 int main() { return 0; } 复现：实测最小 PIE ASan 程序 20 次启动失败 5 次（容器 vm.mmap_rnd_bits=32），立刻将故障从业务代码隔离到容器 PIE 启动条件；改 -fno-pie/-no-pie 复验 3×5 次全过，并拿双板原生 ASan 3/3 结果交叉印证。同理遇到缺 libgomp.so.1 / libopencsd_c_api.so.0 时，按阶段定位后用 ldd 查缺失共享库。',
-    ref: 'docs/M2_DEBUG_LESSONS.md (2.3 / 2.4 / 4.1 节)'
-  },
-  {
     id: 'q31',
     category: 'ai',
     tag: 'ONNX 导出 / 图契约',
@@ -1003,7 +1031,7 @@ const interviewQuestions = [
     focus: '考察端侧部署链路契约设计意识：编译期内存静态规划、输入归一化卸载与防脆弱解析。',
     answer:
       '① 端侧 NPU（如 RK3588）离线编译时需静态规划每层片上 SRAM 与 DDR 复用地址，不支持动态分辨率，所以 export_yolov8_rknn.py 在转换前先用 validate_onnx() 强检输入为 (1,3,640,640) 与 6/9 分头输出，同时锁死 Toolkit2 1.5.0 与板载 librknnrt.so 1.5.0 匹配并生成 SHA-256 manifest；② rknn.config(mean_values=[[0,0,0]], std_values=[[255,255,255]]) 把像素 /255.0 归一化直接融进模型首层 NPU 量化系数，让板端 C++ 直接送 UINT8 NHWC，免去 CPU 每帧 122 万次浮点除法；③ 不同版本导出器生成的 ONNX/RKNN 输出张量名和排列顺序容易漂移，rknn_detector.cpp 直接按 (width=80/40/20, channels=64/80/1) 自动归组到 3 尺度 boxes/scores/score_sum，稳健兼容 6 输出和 9 输出模型。',
-    ref: 'scripts/export_yolov8_rknn.py (L24–L100) & src/inference/rknn_detector.cpp (L199–L249)'
+    ref: 'scripts/export_yolov8_rknn.py & src/inference/rknn_detector.cpp'
   },
   {
     id: 'q32',
@@ -1013,7 +1041,7 @@ const interviewQuestions = [
     focus: '端侧 AI 部署经典底层原理题：考察数学推导、内存带宽墙理解、防止 NPU 回退 CPU 以及重参数化量化离群值意识。',
     answer:
       '端侧 NPU 多数时候卡在中间特征图反复读写 DDR 的“内存带宽墙”。① Conv+BN 数学吸收：推理期 BN 参数全是常数，直接乘进卷积 W/b 让 BN 层消失；② Conv+SiLU 硬件融合：卷积结果留在片上 SRAM 做完激活再写 DDR，访存减半；③ 常量折叠：编译期把 Shape/Gather/Cast 等静态常量分支直接算死删掉，最关键的是防止 NPU 遇非卷积节点切分子图回退 CPU；④ RepVGG 重参数化利用卷积线性可加性，把 3×3 + 1×1(四周补0扩3×3) + Identity(中心为1的单位核) 吸收 BN 后直接权重相加合为单个 3×3 卷积，峰值显存减半。隐藏坑：三路权重叠加到中心像素容易产生极大离群值（Outlier）拉粗 INT8 scale 导致 PTQ 掉点，工程上需用 QARepVGG 或混合精度/QAT 解决。',
-    ref: 'scripts/export_yolov8_rknn.py (L91–L98) & docs/site/#repvggAndToolkit'
+    ref: 'scripts/export_yolov8_rknn.py & docs/site/#repvggAndToolkit'
   },
   {
     id: 'q33',
@@ -1023,7 +1051,7 @@ const interviewQuestions = [
     focus: '量化底层原理王牌追问：考察能否从乘累加四项展开推导出硬件开销，而非死背结论。',
     answer:
       '把卷积乘加展开为 S_W·S_X·(q_W·q_X - Z_X·q_W - Z_W·q_X + Z_W·Z_X)：① 激活项 -Z_X·q_W 全是离线编译期已知常数，可直接求和吸收到 INT32 bias 中（板端 0 开销），而激活经 ReLU/SiLU/Sigmoid 后严重偏斜（实测日志 output[1] Sigmoid 概率 zp=-128 贴底，若对称会白白浪费负半轴降级成 INT7；output[0] DFL logits [-8.24,+25.10] 对称化会让步长变粗 51%），所以激活必须用非对称；② 权重项 -Z_W·q_X 中的 q_X 每帧实时变化，若 Z_W≠0 必须在线求和极拖慢硬件，且权重天然零中心对称，故强制 Z_W=0 直接消灭该项；③ 粒度上，权重给每个输出通道独立 S_W,c 只需在 INT32 累加结束后做一次通道级重缩放，既防止跨通道幅值悬殊毁掉小通道信息，又不破坏 NPU 阵列并行度。',
-    ref: 'outputs/edgevision-m2-review/review-i8-dma.log (L2–L12) & src/inference/yolo_postprocess.cpp (L62–L77)'
+    ref: 'outputs/edgevision-m2-review/review-i8-dma.log & src/inference/yolo_postprocess.cpp'
   },
   {
     id: 'q34',
@@ -1033,7 +1061,7 @@ const interviewQuestions = [
     focus: '考察端侧 AI 部署的工程 ROI 选型思维、全链路对齐细节与校准算法权衡。',
     answer:
       '① 选型逻辑：板端实测单核 FP16 run_ms=128.12 ms（仅 6.54 FPS），三核全开也不足 20 FPS；INT8 压到 25.88 ms（30.26 FPS，提速近 5×）。我们在量化前通过 9 路分头截断 + Clip[0,1] 避开了 Softmax 与跨量级量化灾区，因此零重训的静态 PTQ 就能让大目标 IoU 达 0.9715–0.9924，完全无需一上来投入标注与 GPU 跑 QAT；② 现行 PTQ 闭环：prepare_calibration() 先做 SHA-256 去重与 114 灰边同构 Letterbox → rknn.build() 默认用 asymmetric_quantized-8 + channel + normal 跑 Observer 采样并离线折叠 Requantize 乘移位与 bias → 板端 want_float=0 原样取 1.2 MB INT8，用整数门槛 + NEON 归约只对 41 候选做反量化；③ 校准算法差异：MinMax（normal）死守全局极值极怕离群点；KL 散度建 2048 桶直方图寻找信息损失最小的截断阈值（需 100+ 样本防直方图稀疏）；MMSE 直接在截断误差与舍入误差间迭代最小化 L2 重建误差，常更贴合框回归头。',
-    ref: 'scripts/export_yolov8_rknn.py (L48–L111) & src/inference/rknn_detector.cpp (L238–L261)'
+    ref: 'scripts/export_yolov8_rknn.py & src/inference/rknn_detector.cpp'
   },
   {
     id: 'q35',
@@ -1043,7 +1071,7 @@ const interviewQuestions = [
     focus: '考察面对真实掉点时是否具备“先数据、再定位、后回退、最后重训”的严谨排障闭环，以及区分实测事实与推断的工程素养。',
     answer:
       '严格按工程 ROI 从高到低推进：① 先治域偏移（最高性价比）：M2 仅用 20 张 COCO 通用图校准，实机日志显示 output[1] 最大覆盖概率仅 0.853，且与 IMX415 室内光照/视角存在明显域偏移——第一步补采 100~200 张真实 IMX415 场景图重校准，对比 normal / kl_divergence / mmse；② 逐层定量定位：跑 rknn.accuracy_analysis() 对比 FP16 与 INT8 每一层的余弦相似度，同时导出各头 score_sum 分布直方图，验证“80 路 ReduceSum 累加是否放大了每通道微小正偏舍入误差”的假设；③ 局部混合精度：若定位到仅 1~3 个敏感层（如首层 Conv 或回归头）余弦相似度断崖下跌，用 hybrid_quantization 将其回退至 FP16，用极小耗时代价换回高精度；④ 只有上述全部穷尽仍不达标时，才启动 QAT 微调。',
-    ref: 'docs/BENCHMARK_TEMPLATE.md (L41–L55, L114) & docs/M2_DEBUG_LESSONS.md (4.1 节)'
+    ref: 'docs/BENCHMARK_TEMPLATE.md (§3.1) & docs/M2_DEBUG_LESSONS.md'
   },
   {
     id: 'q36',
@@ -1063,7 +1091,7 @@ const interviewQuestions = [
     focus: '王牌排障题：考察面对偶发并发 Bug 时的科学二分隔离、正交实验设计、区分实证与推断以及资源零泄漏验证。',
     answer:
       'M3 Part A 首次三核短跑 10 次有 3 次在预热帧（ID 1/2）报检测结果不一致。我们拒绝靠重试掩盖，做三步定位：① 双探针二分：先用预制同份 RGB 喂 3 核，串/并行均稳定输出 7 框（排除 RKNN 权重共享 Bug）；再在并发 RGA 写后直接比对原始 RGB 哈希，立刻抓到像素哈希异常，锁定在 RGA→RKNN 输入缓冲；② 2×2 正交实验（每组 3 Worker×40 帧=120 帧，保留双 RGA3 并发）：旧 rknn_create_mem（Cacheable GEM）无论整块填还是仅填上下灰边+内存屏障都污染 43/120 和 40/120；一旦换用应用层 /dev/dma_heap/system-uncached-dma32（回退 system-uncached）+ rknn_create_mem_from_fd 导入，两种填充方式异常全部归零（0/120 & 0/120），确证根因在旧可缓存映射的 CPU/RGA 缓存一致性（合理推断为脏缓存行回写覆盖 RGA 写入）；③ 终极复验：析构严格按 rknn_destroy_mem→munmap→close(fd)→rknn_destroy 逆序释放，最终 Release 连续 50/50 独立启动 0 失败、JPG 与单核逐字节一致，A/B 交替中位数反升 +4.1% 至 120.245 FPS，ASan 下 10 轮硬件池启停 FD 恒定 6（F_GETFD + device/inode 核验映射释放）。',
-    ref: 'docs/ENV_REPORT.md (§H1 缓存一致性复验) & src/inference/rknn_detector.cpp (L76–L87, L194–L228)'
+    ref: 'docs/ENV_REPORT.md (§H1) & src/inference/rknn_detector.cpp · ~Impl() / init_dma()'
   },
   {
     id: 'q38',
@@ -1073,7 +1101,7 @@ const interviewQuestions = [
     focus: '考察并发数据结构设计、滑动窗口容错边界以及 C++ 锁粒度与 RAII 析构重入防呆。',
     answer:
       '① 乱序暂存与连续吐出：ReorderBuffer 内部用 std::map<uint64_t, InferenceResult> pending_ 按 frame_id 有序暂存乱序到达的结果，push() 后调用 advance()：只要 pending_.begin()->first == next_，就不断移入 ready_ 队列并递增 next_；② 滑动窗口防死等：若上游丢帧导致某个 next_ 永远不来，一旦最新到达帧 newest - next_ >= window_（或 close() 关流），advance() 自动把 next_ 推进到合法起点并累加 skipped_，避免整条流水线永久卡死（M3 500 帧实测 skipped=0）；③ 锁外移交：InferenceResult 持有 shared_ptr<const FrameBuffer> 延续上游 DMA 缓冲租约，take() 把 ready_.front() 挪到局部变量后先 lock.unlock() 再执行 out = std::move(result)，防止覆盖调用方旧 out 时在持锁状态下触发 ~FrameBuffer() 里的 release_cb()（如 V4L2 QBUF），避免锁重入或拖长临界区。',
-    ref: 'src/inference/reorder_buffer.hpp & src/inference/reorder_buffer.cpp (L41–L87)'
+    ref: 'src/inference/reorder_buffer.hpp & src/inference/reorder_buffer.cpp'
   },
   {
     id: 'q39',
@@ -1083,7 +1111,7 @@ const interviewQuestions = [
     focus: '端侧 NPU 底层高频题：考察对硬件矩阵乘加访存排布与零拷贝透传边界的理解。',
     answer:
       '① 排布区别：NCHW 同通道空间像素连续（适合 CPU 按通道 NEON 归约，故本项目 9 路输出用 NCHW）；NHWC 同像素 RGB 紧邻（天然契合 RGA3 输出，故本项目输入交 NHWC）；NC1HWC2 是 NPU 原生硬件分块排布，把通道 C 按 MAC 阵列宽度（RK3588 INT8 为 C2=16、FP16 为 8）切成 C1 块，每像素一次 DMA 突发即可读满 16 通道喂饱并行乘加器（类似 TensorRT 的 NC/32HW32）；② pass_through 开关：设 0（本项目选择）表示应用交付标准 UINT8 NHWC，由 Runtime/硬件自动完成 /255 量化（pixel-128）与内部重排，既无缝衔接 RGA3 又保持 input_ms=0.000 ms；设 1 则跳过所有转换，要求应用自行提供对齐好的原生 INT8 NC1HWC2，仅适合多模型级联（上一模型原生输出直喂下一模型）。',
-    ref: 'src/inference/rknn_detector.cpp (L185–L238) & docs/site/#npuPassThroughAndTrt'
+    ref: 'src/inference/rknn_detector.cpp · set_io_mem() & docs/site/#npuPassThroughAndTrt'
   },
   {
     id: 'q40',
@@ -1093,7 +1121,7 @@ const interviewQuestions = [
     focus: '考察架构演进深度、内核资源生命周期掌控力，以及跨平台举一反三能力。',
     answer:
       '① 三代演进：第 1 代 rknn_inputs_set() 每帧拷贝（INT8 跌至 26.09 FPS、FP16 输入耗时 55.65 ms）；第 2 代 M2 用 rknn_create_mem + rknn_set_io_mem 令 input=0 ms（30.26 FPS），但暴露 RGA2 >4G 地址限制与 M3 三核 Cacheable GEM 脏行污染（43/120）；第 3 代 M3 H1 改由应用层从 /dev/dma_heap/system-uncached-dma32 分配（回退 system-uncached）并调 rknn_create_mem_from_fd 导入，实现 0/120 污染、50/50 零故障且三核中位数升至 120.245 FPS；② 逆序析构铁律：rknn_destroy_mem（先解 NPU IOMMU 引用）→ munmap → close(dma_fd) → rknn_destroy，ASan 10 轮启停 FD 恒定 6；③ 迁移到 TensorRT：DMA-BUF + rknn_create_mem_from_fd + set_io_mem 对应 Jetson 的 NvBufSurface/EGLImage 映射 CUDA Device Ptr + IExecutionContext::setTensorAddress()，RGA IM_SYNC 对应 CUDA Event 跨流同步，底层本质都是“前处理硬件直写共享物理内存 + 闭环内存/缓存/同步三层次”。',
-    ref: 'src/common/dma_heap.hpp & src/inference/rknn_detector.cpp (L76–L87, L194–L228)'
+    ref: 'src/common/dma_heap.hpp & src/inference/rknn_detector.cpp · ~Impl()'
   },
   {
     id: 'q41',
@@ -1176,24 +1204,14 @@ const interviewQuestions = [
     ref: 'src/ipc/ipc_main.cpp & docs/M3_DEBUG_LESSONS.md (§4.4, §5.4)'
   },
   {
-    id: 'q49',
-    category: 'debug',
-    tag: 'Wi-Fi RTSP 慢读按会话归因',
-    question: 'RTSP 走的是可靠 TCP，为什么 Windows 长测早期还是看到损坏宏块与 reader is too slow？怎么证明最终录制链路完全健康？',
-    focus: '考察服务端/客户端/无线链路排障隔离能力：区分“TCP 传输不丢包”与“应用发送队列溢出丢包”，以及收/解拆分验证。',
-    answer:
-      '① 为什么 TCP 也会丢帧：TCP 保序重传不代表应用不丢；当 Wi-Fi（实测 4 号机开 power_save 时 ping 8 次超时 3 次、抖动 431–3,031 ms）出现长达秒级卡顿时，MediaMTX 出包队列（默认 writeQueueSize=512）在发送前就会溢出并主动丢弃老包（reader is too slow），导致客户端收到残缺 P 帧宏块；② 排查与隔离：调大 writeQueueSize=2048、长测期临时关闭 4 号机 wlan0 power_save（测完恢复 on）、Windows 端拆分“RTSP/TCP 原码流录制到 NUT（-c:v copy）”与“离线 -xerror 全帧解码”；③ 按会话 ID 审计：最终 30:05 录制（27,066 帧，drop_frames=0，-xerror 解码 exit=0，PTS 严增最大间隔 137.444 ms），MediaMTX 仅有的 3 条告警按会话 ID 核对全属于录制前 ffprobe 探测会话（82c5e27e），录制会话（0f6b3c89）0 告警。同时严谨标注：队列、关节能与时变 Wi-Fi 共同作用，单因素贡献需逐项控制复跑。',
-    ref: 'scripts/m3c_mediamtx.yml & docs/M3_DEBUG_LESSONS.md (§5.5)'
-  },
-  {
     id: 'q50',
     category: 'debug',
-    tag: '板内延迟口径 & Sanitizer 边界',
-    question: '4 号机长测的 113.5 / 182.5 ms 延迟到底包含哪些阶段？为什么说 CTest exit=0 或单次 TSan 通过也要核对覆盖边界？',
-    focus: '考察大厂极其看重的“口径严谨度”：不夸大延迟范围、不把编译器跳过或空测试当成全覆盖。',
+    tag: '板内延迟口径 & 分段剖析',
+    question: '4 号机长测的 113.5 / 182.5 ms 延迟到底包含哪些阶段？如何客观界定未测量段与下一轮瓶颈？',
+    focus: '考察大厂极其看重的“口径严谨度”：不夸大延迟范围、按分段直方图精准定位下一轮优化目标。',
     answer:
-      '① 延迟口径与排障方向：113.5 ms (P50) / 182.5 ms (P99) 是鲁班猫 4 板内单调时钟从 av_read_frame 返回访问单元到输出 av_write_frame 成功的端到端耗时（28,313 帧、0.5 ms 分桶；第 2 分钟 vs 末分钟窗口均值 82.33→90.50 ms 无积压），因跨板 SEI 采集时间戳未启用，它不含 1N 采集编流与 Windows 播放渲染；分段看解码 66.5/129.0 ms（含收包等帧）和编码 10.5/64.0 ms 是 M5 优先剖析对象；② 测试门禁边界：4 号机 CTest 3.18.4 在源码根目录跑 --test-dir 会静默报 No tests were found 仍退出 0，必须进构建目录先 ctest -N 确认跑满 7/7；1N 在 GCC 12.2 下 osd_drawer.cpp:174 的 atomic_thread_fence 触发 -Werror=tsan 编译报错（属编译器诊断而非运行时竞争），故 1N 验收并发集 3/3、4 号机 GCC 10.2.1 跑通全量 TSan 7/7。',
-    ref: 'src/pipeline/stream_metrics.hpp & docs/M3_DEBUG_LESSONS.md (§2.1–2.2, §5.6)'
+      '① 口径边界：113.5 ms (P50) / 182.5 ms (P99) 是鲁班猫 4 板内单调时钟从 av_read_frame 返回访问单元到输出 av_write_frame 成功的端到端耗时（28,313 帧、0.5 ms 分桶；第 2 分钟 vs 末分钟窗口均值 82.33→90.50 ms 无积压），因跨板 SEI 采集时间戳未启用，它不含 1N 采集编流与 Windows 播放渲染；② 分段剖析：全链 10 段直方图显示，硬件解码 66.5 / 129.0 ms（含收包等帧）和硬编输出 10.5 / 64.0 ms（IDR 帧尾部）远大于 RGA/NPU/OSD（分别仅 ~2/26/0.5 ms），直接指导了 M5 用 perf 与异构绑核重点治理码流与尾部延迟。',
+    ref: 'src/pipeline/stream_metrics.hpp & docs/M3_DEBUG_LESSONS.md (§5.6)'
   },
   {
     id: 'q51',
@@ -1203,7 +1221,7 @@ const interviewQuestions = [
     focus: '考察并发系统尾延迟定量分析能力，以及严谨区分“端到端实测包含重排”与“纯重排独立打点缺口”的工程诚实度。',
     answer:
       '① 三层封顶上界：常态下三核并行 NPU 耗时 P50 26.0 / P99 31.5 / max 51.2 ms，核间快慢差引起的纯重排等待通常仅数毫秒、极端约 25–50 ms；最坏窗口滞留受 window_ 限制（Part C 为 NpuPool(4,4) window_=4，M4 演进收紧至 capacity=4, window_=3），15 FPS 下最多攒 3~4 帧（~200–267 ms）即触发 newest - next_ >= window_ 跳号；编码前另有 max_lag_ms = 450.0 硬上限，超时直接 stale_drops 丢弃防雪崩；② 实际验证与边界：31.5 分钟长测 28,313 帧 reorder_skips_total=0，含重排在内的板内总延迟 P50 113.5 / P99 182.5 / max 247.025 ms，1,884 个逐秒窗口 reorder_queue 均值仅 0.031（仅第 3 秒启动建连峰值 7、第 4 秒清零）；另加 120.245 FPS 50/50 零跳过与 TSan 7/7 600 帧并发单测。同时如实界定边界：现有 10 段直方图未对 push()→pop() 纯重排等待单独打点，也未在板端人为对单核注入 +100 ms 延迟测试。',
-    ref: 'src/inference/reorder_buffer.cpp & src/pipeline/stream_main.cpp (L46, L358) & outputs/edgevision-m3-part-c/soak-summary.log'
+    ref: 'src/inference/reorder_buffer.cpp & src/pipeline/stream_main.cpp'
   },
   {
     id: 'q52',
@@ -1213,7 +1231,7 @@ const interviewQuestions = [
     focus: '考察能否把 Linux 系统编程八股文（进程/线程/IPC）真正结合 1080p 零拷贝与故障隔离诉求讲清选型理由。',
     answer:
       '① 进程边界按“隔离 vs 搬运”划线：1N 与 4 号机拆出 MediaMTX 独立进程负责 RTSP 协议栈与多客户端慢读隔离，重启分析不掉监听；而分析链自身（解码→预处理→3核NPU→OSD→编码）全合入单进程多线程（ev_ipc 与 edge_vision），天然共享虚拟地址与 dma_fd，避开跨进程 shm_open + SCM_RIGHTS 传 fd 与状态探活开销；② 为什么不用 pipe / mq_open：两者都要经过内核缓冲区多次数据拷贝且不适合 4.18 MB NV12 帧，本机跨进程分发改用 TCP 回环 Socket（仅验证脚本 m0_camera_preview.py 用过 pipe），同进程改用 zero-copy 的 BoundedQueue 与 ReorderBuffer 传轻量句柄；③ 为什么说是“变体共享内存”：驱动导出的 dma_fd 通过 mmap(..., MAP_SHARED, fd, 0) + DMA_BUF_IOCTL_SYNC 与 V4L2/MPP/RGA/NPU 共享同一块物理内存页，比普通 shm_open 更贴近嵌入式零拷贝本质。',
-    ref: 'src/pipeline/stream_main.cpp (L218) & src/capture/v4l2_camera.cpp (L243-255) & src/common/bounded_queue.hpp'
+    ref: 'src/pipeline/stream_main.cpp & src/capture/v4l2_camera.cpp & src/common/bounded_queue.hpp'
   },
   {
     id: 'q53',
@@ -1223,7 +1241,7 @@ const interviewQuestions = [
     focus: '考察 Linux 信号实战盲区（SIGPIPE 杀进程）以及 C++17 并发库在 Linux NPTL 下的底层本质。',
     answer:
       '① SIGPIPE 保命机制：当通过 RTSP/TCP 推流时若对端 MediaMTX 或客户端意外断开，继续往该 socket 写数据时内核默认发送 SIGPIPE 直接终止整个进程；启动时配合 pthread_sigmask(SIGINT/SIGTERM) + sigtimedwait 的同时设置 signal(SIGPIPE, SIG_IGN)，就能让 write 返回 -1 (EPIPE)，交由推流逻辑报错重连而非进程猝死；② std::mutex 与 POSIX 互斥锁：在 Linux GCC (libstdc++) 下，std::mutex 与 std::condition_variable 底层直接封装 pthread_mutex_t（futex）和 pthread_cond_t，且与 std::thread (NPTL pthread) 无缝配合 pthread_sigmask；③ 为什么用 atomic + cond_var 替代 sem_t：如 gateway_inference.hpp 用 atomic<size_t> *in_flight_ < 4 配合 Lease RAII 析构 --*slots 实现无阻塞槽位准入（计数信号量思想），队列用 mutex_ + not_full_/not_empty_ 条件变量取代 sem_init/sem_wait，因为 stop() 时条件变量配合谓词 notify_all() 可干净安全地唤醒全部等待线程不卡死。',
-    ref: 'src/ipc/ipc_main.cpp (L252-263) & src/pipeline/stream_main.cpp (L538-570) & src/pipeline/gateway_inference.hpp (L22-69)'
+    ref: 'src/ipc/ipc_main.cpp & src/pipeline/stream_main.cpp & src/pipeline/gateway_inference.hpp'
   },
   {
     id: 'q54',
@@ -1232,8 +1250,8 @@ const interviewQuestions = [
     question: '追问到底：H1 为什么“缩小灰边条带 + 加内存屏障”在旧 rknn_create_mem 上还是错 40/120，而换成 system-uncached-dma32 + rknn_create_mem_from_fd 就能彻底实现缓存一致？',
     focus: '考察底层硬件缓存一致性本质：区分“内存指令屏障”与“D-Cache 刷脏”，以及 uncached DMA heap 如何从页表根除撕裂。',
     answer:
-      '① 预热失败的本质与危害：infer_demo 在正式计时前会连跑 15 帧同一静态图做预热并要求每帧框完全一致；10 次独立启动有 3 次在帧 ID 1/2 报错（hash[0] 在 3 核上算成 3 个错误 RGB 哈希而非 11651724640896009664）。真实 RTSP 流没有参考图比对，35.8% 的污染率会静默变成漏检、误报和框抖动；② 为什么加屏障还错 40/120：atomic_thread_fence(seq_cst) 只保证 CPU 访存指令顺序，不会把 L1/L2 D-Cache 里的 64B 脏缓存行推回 DDR 或作废；只要页还是 Cacheable GEM，CPU 写灰边或初始化残留的脏行就可能延后驱逐覆盖 RGA3 DMA 直写 DDR 的图像；③ 为什么 uncached-dma32 根治：通过 /dev/dma_heap/system-uncached-dma32 分配并以 mmap(MAP_SHARED) 映射后，CPU 页表走非缓存/写合并属性，完全旁路 L1/L2 D-Cache、不产生任何 Dirty 行；再配合 DMA_BUF_SYNC_START/END + fence 收口后交给 RGA3 IM_SYNC 和 rknn_create_mem_from_fd，CPU/RGA3/NPU 看到同一份物理 DDR，实现 0/120 污染与 50/50 零故障（同时严谨标注：旧脏行精确驱逐时序无硬件跟踪，属实验确证基础上的合理机制推断）。',
-    ref: 'src/inference/rknn_detector.cpp (L194-228) & src/preprocess/rga_processor.cpp (L128-168) & docs/M3_DEBUG_LESSONS.md (§3.3)'
+      '① 预热失败的本质与危害：infer_demo 在正式计时前会连跑 15 帧同一静态图做预热并要求每帧框完全一致；10 次独立启动有 3 次在帧 ID 1/2 报错（3 核首帧算成 3 个互不相同的损坏 RGB 哈希）。真实 RTSP 流没有参考图比对，35.8% 的污染率会静默变成漏检、误报和框抖动；② 为什么加屏障还错 40/120：atomic_thread_fence(seq_cst) 只保证 CPU 访存指令顺序，不会把 L1/L2 D-Cache 里的 64B 脏缓存行推回 DDR 或作废；只要页还是 Cacheable GEM，CPU 写灰边或初始化残留的脏行就可能延后驱逐覆盖 RGA3 DMA 直写 DDR 的图像；③ 为什么 uncached-dma32 根治：通过 /dev/dma_heap/system-uncached-dma32 分配并以 mmap(MAP_SHARED) 映射后，CPU 页表走非缓存/写合并属性，完全旁路 L1/L2 D-Cache、不产生任何 Dirty 行；再配合 DMA_BUF_SYNC_START/END + fence 收口后交给 RGA3 IM_SYNC 和 rknn_create_mem_from_fd，CPU/RGA3/NPU 看到同一份物理 DDR，实现 0/120 污染与 50/50 零故障（同时严谨标注：旧脏行精确驱逐时序无硬件跟踪，属实验确证基础上的合理机制推断）。',
+    ref: 'src/inference/rknn_detector.cpp · init_dma() & src/preprocess/rga_processor.cpp · prepare_padding()'
   },
   {
     id: 'q55',
@@ -1268,11 +1286,11 @@ const interviewQuestions = [
   {
     id: 'q58',
     category: 'cpp',
-    tag: 'M4 跨板 TSan (B2) & WakePipe + N1',
-    question: '为什么 M4 Part A 首轮 1N (GCC 12.2) TSan 能过 wait_until，4 号机 (GCC 10.2) 却报 double lock of a mutex？又是如何顺带关闭 M3 N1 的？',
-    focus: '考察 DoD 3/4：区分编译器插桩误报/运行时兼容性与真实竞争、WakePipe + poll() 替代方案及 6 轮 10/10 双板签字口径。',
+    tag: 'M4 跨板 TSan (B2) & WakePipe',
+    question: '为什么 M4 Part A 首轮 1N TSan 能过 wait_until，4 号机却报 double lock of a mutex？WakePipe + poll() 是怎么根治的？',
+    focus: '考察并发同步与运行时排障：条件变量 wait_until 误报归因、WakePipe + poll() 替代方案及双板全绿签字口径。',
     answer:
-      '① B2 定位：4 号机上 TSan 在 test_gateway 与 MqttReporter 报错 double lock of a mutex，但两板 Release/ASan 及 1N GCC 12.2 全通过；两条栈均落在 condition_variable::wait_until 后，归因到 4 号机较老 libtsan.so.0 对定时条件变量底层解锁拦截漏记；② 修复方案：MqttReporter 丢弃锁内 timed wait，改用自关闭非阻塞 RAII WakePipe + 锁外按单调时钟期限 ::poll()（既保证停机和入队瞬时唤醒，又不会让重连退避被误打断），客户端 socket 等待也配唤醒管道，test_gateway 改原子定时轮询；③ M3 N1 关闭与门禁成果：在 osd_drawer.cpp 用 #if !defined(__SANITIZE_THREAD__) 屏蔽会触发 GCC 12 -Werror=tsan 的 fence 诊断（保留生产 fence 与 DMA-BUF SYNC），最终 1N 与 4 号机的 Release/ASan(-fno-pie -no-pie)/TSan 六轮配置编译 CTest 全部 10/10（0 警告），六轮 MQTT 单测 FD 严格 5→5。',
+      '① B2 定位：4 号机 TSan 在 test_gateway 与 MqttReporter 报 double lock of a mutex，但两板 Release/ASan 全通过；两条栈均落在 condition_variable::wait_until 返回后，归因到旧版 libtsan.so.0 对定时条件变量解锁拦截漏记；② 修复方案：MqttReporter 丢弃锁内 timed wait，改用自关闭非阻塞 RAII WakePipe + 锁外按单调时钟期限 ::poll()（停机与入队瞬时唤醒，且不打断重连退避），客户端 socket 等待也配唤醒管道，test_gateway 改原子定时轮询；③ 双板全量 TSan 实现 10/10 全绿，六轮 MQTT 单测 FD 严格 5→5。',
     ref: 'src/output/mqtt_reporter.cpp & src/output/osd_drawer.cpp & docs/M4_DEBUG_LESSONS.md (§3.2–§3.4)'
   },
   {
@@ -1280,9 +1298,9 @@ const interviewQuestions = [
     category: 'v4l2',
     tag: 'M4 异步 MQTT 3.1.1 & 故障注入隔离',
     question: '为什么选择纯 POSIX TCP MQTT 3.1.1 + DropOldest(256) 而不直接调 libmosquitto 或同步发？如何实证断一路源 / 断 Broker 的故障隔离？',
-    focus: '考察 DoD 5/6：热路径解耦、冷却去重周期、Debian 11 旧源依赖核验，以及按故障窗口对比健康通道的数据审计方法。',
+    focus: '考察 DoD 5/6：热路径解耦、冷却去重周期，以及按故障窗口对比健康通道的数据审计方法。',
     answer:
-      '① 架构解耦：消费线程仅在极短锁内拷贝事件到 DropOldest(256) 队列（宁丢最旧告警不阻塞视频流），后台线程做 JSON 转义、按 (ch, track_id) 去重与 5,000 ms track_active 冷却、0.5s→5s 退避重连，零外部 C 库强依赖且回环 Mock 可测（同时如实说明 M4 仅实现 clean session / QoS 0，未测 QoS 1/TLS）；② 装源排障与双故障实测：针对 Debian 11 旧源 404/断连，从 Archive 取回 5 包比对 APT SHA-256（apt_match=yes）安装 mosquitto 2.0.11 并关自启；实流单停 sim2 12.024 s（ch2 14 个零窗），ch0/1/3 仍保持 14.941/15.012/15.012 FPS 且停后 ch2 自动找回 IDR 恢复（首恢复窗 15 入/7 发布）；单停 mosquitto 18.229 s（18 窗），四路视频稳跑 14.963–15.019 FPS，mqtt_connected 1→0→1、drops=0、重启后原订阅续收 134 条。',
+      '① 架构解耦：消费线程仅在极短锁内拷贝事件到 DropOldest(256) 队列（宁丢最旧告警不阻塞视频流），后台线程做 JSON 转义、按 (ch, track_id) 去重与 5,000 ms track_active 冷却、0.5s→5s 退避重连，零外部 C 库强依赖且回环 Mock 可测（同时如实说明 M4 仅实现 clean session / QoS 0，未测 QoS 1/TLS）；② 双故障隔离实测：实流单停 sim2 12.024 s（ch2 14 个零窗），ch0/1/3 仍保持 14.941/15.012/15.012 FPS 且停后 ch2 自动找回 IDR 恢复（首恢复窗 15 入/7 发布）；单停 mosquitto 18.229 s（18 窗），四路视频稳跑 14.963–15.019 FPS，mqtt_connected 1→0→1、drops=0、重启后原订阅续收 134 条。',
     ref: 'src/output/mqtt_client.cpp & src/output/mqtt_reporter.cpp & docs/M4_DEBUG_LESSONS.md (§2.5, §4.1–§4.3)'
   },
   {
@@ -1302,7 +1320,7 @@ const interviewQuestions = [
     question: 'M5 用 perf 测四路硬编网关时，为什么头号 CPU 自耗时热点既不是 RKNN 后处理也不是 RGA，而是 ev::h264_nal_types (35.37%)？',
     focus: '考察“先测量再优化”：PMU 硬件采样口径、硬件编解码之外隐藏的逐字节 Annex-B 扫描开销，以及诚实报道优化边界。',
     answer:
-      '① PMU 实测排行：先按 APT SHA-256 补齐 linux-perf-5.10 (5.10.262) 并拆开离线 record 与 report --stdio，在 4 路 5 Mbps 带载采集 1,820 个硬件 cycles 样本（0 lost）：Self cycles 第一名是 ev-output 线程在 MppEncoder::encode 取包后扫描 Annex-B 起始码的 ev::h264_nal_types（35.37%），远超 ev::YoloPostProcess::run（7.99%）、decode_distance（2.43%）及内核 __pi___inval_dcache_area（2.06%）；② 工程启示：硬件编解码只是把像素压缩搬给 VPU，但每路硬编输出包后软件层若仍做逐字节起始码扫描解析，四路聚合起来反而成了 CPU 头号热点（同时也严格说明，librknnrt.so 部分栈只解析到地址且本轮尚未对“优化扫描后”做对比测速）。',
+      '① PMU 实测排行：使用 perf record / report --stdio 离线分离采集，在 4 路 5 Mbps 带载采集 1,820 个硬件 cycles 样本（0 lost）：Self cycles 第一名是 ev-output 线程在 MppEncoder::encode 取包后扫描 Annex-B 起始码的 ev::h264_nal_types（35.37%），远超 ev::YoloPostProcess::run（7.99%）、decode_distance（2.43%）及内核 __pi___inval_dcache_area（2.06%）；② 工程启示：硬件编解码只是把像素压缩搬给 VPU，但每路硬编输出包后软件层若仍做逐字节起始码扫描解析，四路聚合起来反而成了 CPU 头号热点（同时也严格说明，librknnrt.so 部分栈只解析到地址且本轮尚未对“优化扫描后”做对比测速）。',
     ref: 'src/codec/mpp_encoder.cpp & src/codec/h264_packet.hpp & docs/M5_DEBUG_LESSONS.md (§3.1)'
   },
   {
@@ -1374,6 +1392,106 @@ const interviewQuestions = [
     answer:
       '① 零泄漏证据链（三方互证）：4 号机 edge_vision 第 5–12 小时每小时 RSS 中位数严格锁死在 126,948 KiB（s=60 起仅预热爬坡 +1.6 MB，FD 恒 179）；1N ev_ipc 第 2–12 小时中位数严格锁死在 29,228 KiB（FD 恒 22）；mosquitto(5,964K/8) 与 mqtt-json(1,804K/6) 零变化；叠加 Part A 双板 11/11 ASan/LSan + Full TSan 与实流 ASan（4 20s / 1N 72.7s）零报错，可明确结论主应用无持续内存/句柄泄漏；② 温控与 [?] 边界：4 号机整夜 43,200 样本 SoC 仅 37.92–41.62°C（0 次触及 75°C trip，NPU 恒 1 GHz）；而 1N 43,500 样本中位数 74.44°C、18,195 样本 ≥75°C（最高 76.88°C），热区仍采到 CPU 1.8 GHz 且内核无降频日志，但因未逐秒采冷却设备态与频率上限，诚实将“1N 短时亚秒级微降频”与“板端未含 source 树的精确内核 commit”、“M2 100+ 实拍校准混合量化”均保留为开放边界。',
     ref: 'docs/BENCHMARK_TEMPLATE.md (§5.2–§5.3) & docs/M5_DEBUG_LESSONS.md (§5.4, §6.2)'
+  },
+  {
+    id: 'q69',
+    category: 'ai',
+    tag: 'M6 INT8 整体掉点 vs 口径对齐',
+    question: 'M6 冻结 COCO val2017 500 张实测中，INT8 相比板端 FP16 到底掉了多少精度？你是怎么确保跨端评测口径严格一致的？',
+    focus: '考察零泄漏评测集冻结、RGA RGB 几何一致（1px 偏移置 0）与单类 top-1 / conf=0.001 / NMS=0.7 口径对齐。',
+    answer:
+      '① 精确数值：以种子 20261207 从 COCO val2017 抽取 500 图，按 COCO ID 与 SHA-256 断言与校准集交集为 0；统一 letterbox、每格单类 top-1、conf=0.001、NMS=0.7、max_det=300 后，PC ONNX FP32 mAP@0.5:0.95 为 38.4168%，鲁班猫 4 FP16 为 38.0608%（−0.3561 pp），INT8（20 图 normal）为 37.4982%，即 INT8 相比板端 FP16 掉点 0.5625 个百分点（AP50 为 51.6117% vs 52.5052%）；② 口径对齐与排坑：RGA3 在 640×637 图拒绝 1px 居中偏移后，板端与 PC 统一将 1px 前导偏移置 0 留灰在右侧/底部，500/500 几何逐项一致，单图 209142 跨端同目标 IoU 高达 0.999772，另调 cv::setNumThreads(0) 消除了 OpenCV TBB 线程 arena 泄漏。',
+    ref: 'docs/QUANTIZATION_NOTES.md (§2, §5 #1) & src/preprocess/letterbox.hpp & src/inference/eval_main.cpp'
+  },
+  {
+    id: 'q70',
+    category: 'ai',
+    tag: 'M6 长尾逐类暴跌 vs 均值掩盖',
+    question: '为什么“总体 mAP 只掉 0.56 个百分点”不能说明量化没有风险？单类与尺度分布实际发生了什么变化？',
+    focus: '考察区分全局均值 AP 与长尾类别退化、小目标退化（FP32→FP16）以及阈值临界漏检的能力。',
+    answer:
+      '整体均值会严重掩盖单一类别与特定尺度的分布畸变：① 相对 FP16，INT8 下 APl 从 55.496% 跌至 54.216%（−1.281 pp），而逐类最大跌幅出现 parking meter −11.650 pp（55.446% → 43.795%）、oven −5.093 pp、bed −4.989 pp、toilet −4.237 pp、suitcase −4.097 pp（bear 则因临界框波动反升 +4.630 pp）；② 尺度错位分解：小目标 APs 的主要跌幅其实发生在 FP32 → FP16（23.512% → 21.748%，−1.763 pp），而不是 INT8；③ 在实拍帧 m2_sample.nv12 上，INT8 仍漏检低置信度盆栽（FP16 0.258），办公桌框与 FP16 的 IoU 仅 0.473892（右边界缩至 ~727 vs 1,449）。',
+    ref: 'docs/QUANTIZATION_NOTES.md (§2, §5 #2) & outputs/edgevision-m6-part-a/board4-i8-per-class.csv'
+  },
+  {
+    id: 'q71',
+    category: 'ai',
+    tag: 'M6 Per-Channel vs Per-Layer',
+    question: '同样用 normal 和 100 张校准图，为什么逐通道（channel）量化比逐层（layer）量化高出 +1.015 个百分点，而延迟几乎不变？',
+    focus: '考察卷积核通道幅值长尾分布原理、共享 scale 动态范围挤压与 RK3588 NPU 硬件支持。',
+    answer:
+      '① 数据对比：Part B 控制算法为 normal、校准 100 图仅变粒度时，channel_normal_100 mAP 达 37.466313%，而 layer_normal_100 仅为 36.451788%，差距高达 +1.014524 pp；同时 CORE_0 P50 延迟几乎一致（28.835 ms vs 29.625 ms，三核均为 ~119–120 FPS）；② 物理原理：卷积层不同输出通道卷积核权重幅值常差数倍甚至十倍，逐层量化全张量共享一个 scale，少数大权重通道会把阈值撑宽，迫使幅值较小通道大量有效码值坍缩为零；逐通道为每个输出卷积核独立拟合尺度，几乎不增加硬件 MAC 延迟即可挽回整 1 个百分点的精度。',
+    ref: 'docs/QUANTIZATION_NOTES.md (§1, §2, §5 #3) & docs/BENCHMARK_TEMPLATE.md (§6.2)'
+  },
+  {
+    id: 'q72',
+    category: 'ai',
+    tag: 'M6 校准规模方差与 KL/MMSE 对比',
+    question: 'PTQ 校准图是不是越多越好？KL 散度和 MMSE 算法为什么在 YOLOv8n 上反而输给了简单快速的 MinMax（normal）？',
+    focus: '考察样本方差收敛曲线、检测任务分布长尾特征以及避免“迷信复杂算法”的实证意识。',
+    answer:
+      '① 校准规模看“收敛而非盲大”：随机抽自剩余 4,500 图的嵌套集合上，channel_normal 随 20 → 100 → 300 张从 37.1567% → 37.4663% → 37.4877% 单调收敛（与旧 20 图 m2_i8 基线 37.4982% 仅差 0.0105 pp），证明 20 张校准存在约 ~0.34 pp 的抽样方差，100–300 张即可稳态收敛；② 算法实测：同 100 张下 kl_divergence（37.0180%）与 mmse（37.0180%）均比 normal（37.4663%）低 ~0.45 pp（且构图耗时更久：300 图 kl 需 77.2 s vs normal 49.3 s）；因为 KL/MMSE 的局部直方图剪裁在检测头/激活分布非单峰或大动态峰值时反而切丢关键尾部信息，且张量重建误差小不等于 COCO 检测 AP 高，最终选型必须以冻结评估集实测 AP 为准。',
+    ref: 'docs/QUANTIZATION_NOTES.md (§1, §2, §5 #4) & outputs/edgevision-m6-part-b/summary-all-configs.csv'
+  },
+  {
+    id: 'q73',
+    category: 'ai',
+    tag: 'M6 混合精度选层坑点',
+    question: 'accuracy_analysis 指出 Top-10 敏感层都在检测头，为什么把这些敏感层或整个检测头输出升回 FP16 后，mAP 不升反降？',
+    focus: '考察局部分析与端到端目标差距、上游误差累积（entire_cosine）以及算子融合重命名坑点。',
+    answer:
+      '① 实测结果：Top-10 最敏感张量全集中在检测头 model.22/cv3.* 分类卷积与 ReduceSum/Sigmoid/Clip（首层 /model.22/cv3.2/cv3.2.2/Conv_output_0 单层余弦 0.98695）；但实测 5 档混合精度（top2 37.418%、top5 37.419%、top10 37.295%、head_cls3 37.419%、head_outputs 37.422%）全部低于纯 INT8 channel_normal_100（37.466%）；② 三点深因：一、末端 FP16 仍吃前端 INT8 量化传播后的污染激活（cv3.1.1 处累积余弦已降到 0.978385）；二、余弦相似度评估静态像素重建，与依赖类别/框分布排序的 COCO mAP 并非单调映射；三、插入混合边界会在模型中间切出额外 exDataConvert 类型转换算子，破坏原有融合并拉高时延。',
+    ref: 'docs/QUANTIZATION_NOTES.md (§3, §5 #5) & docs/reviews/M6_PART_B_REVIEW.md'
+  },
+  {
+    id: 'q74',
+    category: 'ai',
+    tag: 'M6 帕累托选型与诚实工程边界',
+    question: 'M6 原设定了“把 INT8 掉点回收 ≥50%”的目标，但实验全部未达到，你最终选了哪个模型？如何在简历和面试中体面解释“未达目标”？',
+    focus: '考察工程师的工程 ROI 判断、1.3× 延迟约束与“拒绝无效调参、以实测决定回退或保留基线”的成熟度。',
+    answer:
+      '最终决定保留 **M2 INT8**（或方差更稳的 channel_normal_300）：以 M2 INT8 P50 28.984 ms × 1.3 = 37.6792 ms 为预算红线，top10 P50（37.975 ms）直接超预算，而预算内最高的新候选 channel_normal_300（37.4877%，28.890 ms）较 M2 INT8（37.4982%）仍差 −0.0105 pp，回收率 −1.86%（保留基线回收率 0%）。面试高分表达：坦承纯 PTQ/仅放开末端混合在“1.3× 延迟约束内”已逼近天花板——M2 INT8 用仅 0.56 pp 精度代价换来了单核 **9.20×** 加速（266.8→28.98 ms）、三核 **4.88×** 吞吐（24.4→119.1 FPS）和 **−52.9%** 体积；若业务确实卡那 0.56 pp 或特定类别暴跌，理性边界是从 QAT（量化感知训练）或更换更大骨干入手，而非盲堆混合精度破坏吞吐。',
+    ref: 'docs/QUANTIZATION_NOTES.md (§2, §5 #6) & outputs/edgevision-m6-part-b/recommendation.json'
+  },
+  {
+    id: 'q75',
+    category: 'ai',
+    tag: 'M6 PERF_DETAIL 算术强度归因',
+    question: '如何利用 RKNN_QUERY_PERF_DETAIL 逐层表结合算术强度（ops/B），判断同一个模型的不同层究竟卡在访存还是算力？',
+    focus: '考察 Roofline 算术强度思维、编译器 ConvExSwish 算子融合对比与测量隔离方法。',
+    answer:
+      '① 编译器融合直接决定图形状：关闭采集测绝对速度，打开 RKNN_FLAG_COLLECT_PERF_MASK 看占比。FP16 未能融合 Conv 与 SiLU，切出 158 行 NPU 算子，70.73% 耗时被 SDK 归为偏访存（最慢单行 exSwish:/model.0/act/Sigmoid_2swish 1,594 µs），迫使高分辨激活在 NPU/DDR 间反复写回；而 INT8 融合成 ConvExSwish 仅剩 98 行（50,523 → 17,166 µs），48.75% 偏向计算；② 同模内部层次分化：在 m2_i8 中，首层大特征图 Conv:/model.0（占比 11.72%，2,012 µs）算术强度仅 ~30.85 ops/B 显著偏访存，而检测头深层 Conv:/model.22/cv3.0/cv3.0.1（3.40%）通道多空间小，高达 ~681.61 ops/B 典型偏计算——绝不能用单一“模型偏算力/访存”概括所有层。',
+    ref: 'docs/QUANTIZATION_NOTES.md (§4, §5 #7) & docs/BENCHMARK_TEMPLATE.md (§6.3)'
+  },
+  {
+    id: 'q76',
+    category: 'debug',
+    tag: 'M6 DMC vs NPU 双时钟交叉扫频',
+    question: '在 RK3588S 上怎么通过硬件调频实验，实证区分“模型卡在 DDR 带宽（访存墙）”还是“卡在 NPU MAC 算力（计算墙）”？三核并发下结论有变化吗？',
+    focus: '考察跨时钟正交隔离方法（DMC 528–1848 vs NPU 300–1000 MHz）、单核与多核并发下的带宽竞争效应。',
+    answer:
+      '① 单核正交双扫频法（鲁班猫 4 sysfs 锁频并在 trap 自动恢复）：固定 NPU 1000 MHz 扫 DMC（528→1560→1848 MHz），m2_fp16 的 run_ms 暴降 −54.36%（246.39 → 112.44 ms），幅度高于固定 DMC 1848 MHz 扫 NPU（300→1000 MHz 降 −40.18%），坐实 FP16 显性受 DDR 带宽掣肘；而 m2_i8 与 hybrid_head_outputs 在 NPU 扫频时降幅达 −60.51% / −61.61%，远大于 DMC 扫频的 −21.86% / −26.83%，证实单核 INT8 显著偏 NPU 算力受限；② 三核并发重新暴露 DDR 争用：虽然单核 INT8 偏算力，但在 POOL3 三核同时拉取权重和激活竞争统一 DDR 时，将 DMC 从 528 拉升至 1848 MHz 仍把 m2_i8 三核吞吐拉高 +59.95%（75.00 → 119.96 FPS，FP16 更是 +149.68%），证明高并发多核系统必须把 DMC DDR 高频锁作为关键工程底座。',
+    ref: 'docs/QUANTIZATION_NOTES.md (§4, §5 #8) & outputs/edgevision-m6-part-c/4/sensitivity.csv'
+  },
+  {
+    id: 'q77',
+    category: 'ai',
+    tag: 'M6 hybrid output_ms 暴涨与 want_float A/B',
+    question: '为什么混合精度把 3 个框输出张量升为 FP16 后 output_ms 从 ~2.9 ms 暴涨到 ~10 ms？使用 want_float=0 原生输出能省回多少且需要注意什么？',
+    focus: '考察张量字节数扩张（1.22MB→4.87MB）、Runtime 默认 FP32 扩宽路径与服务级吞吐复测原则。',
+    answer:
+      '① 根因：3 个尺度共有 80²+40²+20² = 8,400 个网格×145 元素 = 1,218,000 个值。纯 INT8 读出仅 1.22 MB 且直接走整数阈值路径（output_ms ~2.9 ms）；混合模型仅把 3 组框分布（537,600 元素）升为 FP16，但 librknnrt 在默认 want_float=1 下只要见到浮点输出就强行整张量在 CPU 侧扩宽转为 FP32 吐出，使混合模型默认输出膨胀至 2,830,800 B（FP16 全图扩至 4,872,000 B），于是混合模型的 output_ms 跳涨到 9.973–10.786 ms，三核跌至 90–92 FPS；② want_float=0 A/B 实测：改由应用 YoloPostProcess::fp16_to_float() 按需只解码过阈值的候选框后，同频对照下混合模型 output_ms 从 10.786→5.467 ms（净省 5.319 ms / −49.3%），m2_fp16 从 12.941→8.167 ms（−36.9%），检测框 IoU 全 1.000000；但同时留意该次 FP16 raw 跑分中 run_ms 出现 +8.758 ms 波动导致总 FPS 略低，因此输出节省不能机械等价为线上吞吐提升，切换时须整条服务重跑压测确认。',
+    ref: 'docs/QUANTIZATION_NOTES.md (§4, §5 #9) & outputs/edgevision-m6-part-c/4/want-float-ab.json'
+  },
+  {
+    id: 'q78',
+    category: 'debug',
+    tag: 'M6 DMA-BUF 零拷贝口径 vs InputOperator 54,898 µs',
+    question: '明明已经用 DMA-BUF 绑定输入且应用打印 input_ms = 0.000 ms，为什么 PERF_DETAIL 里 FP16 的 InputOperator 还是报出 54,898 µs？这解释了 M2 的什么历史疑惑？',
+    focus: '考察穿透 SDK 日志辨别“API 调用计时 vs Runtime 内部图阶段执行”并闭环历史实验矛盾的能力。',
+    answer:
+      '① 概念辨析：rknn_create_mem_from_fd + rknn_set_io_mem 绑定的是外部分配的输入缓冲句柄，使应用侧 rknn_inputs_set() 的拷贝壁垒消失（因此应用计时 input_ms = 0.000 ms）；但进入 rknn_run() 后，尤其是 FP16 模型需要由 Runtime 内部 CPU/硬件做输入格式与 layout（如 NC1HWC2）重排时，RKNN_QUERY_PERF_DETAIL 把这部分耗时归在 InputOperator 名下（m2_fp16.txt 高达 54,898 µs）；② 闭环 M2 历史悬案：这也一次性彻底解释了为什么 M2 实测“FP16 共享 DMA-BUF run=128 ms”与“传统复制 inputs_set input=55.6 ms + run=68.7 ms = 124.3 ms”总耗时如此接近——省掉的不是布局转换本身，只是把它从 rknn_inputs_set 挪进了 rknn_run 内部的 InputOperator，而绝对性能基线须以关闭 PERF_DETAIL 采集的跑分为准。',
+    ref: 'docs/QUANTIZATION_NOTES.md (§4, §5 #10) & outputs/edgevision-m6-part-c/4/perf_detail/m2_fp16.txt'
   }
 ];
 
@@ -1447,7 +1565,351 @@ function initTabs() {
 }
 
 let currentFilter = 'all';
+let currentChain = 'all';
 const mastered = loadMastered();
+
+const chainAssignments = {
+  capture: new Set(['q1', 'q2', 'q3', 'q4', 'q5', 'q6', 'q7', 'q8', 'q9', 'q10', 'q11', 'q12', 'q13', 'q14', 'q15', 'q16', 'q17', 'q18', 'q52', 'q53']),
+  cache: new Set(['q23', 'q24', 'q25', 'q29', 'q33', 'q34', 'q36', 'q37', 'q38', 'q54']),
+  perf: new Set(['q20', 'q21', 'q22', 'q26', 'q27', 'q28', 'q39', 'q40', 'q41', 'q42', 'q43', 'q44', 'q51']),
+  media: new Set(['q19', 'q45', 'q46', 'q47', 'q48', 'q50', 'q55', 'q56', 'q57', 'q58', 'q59', 'q60', 'q61', 'q62', 'q63', 'q66', 'q67', 'q68']),
+  quant: new Set(['q31', 'q32', 'q35', 'q64', 'q65', 'q69', 'q70', 'q71', 'q72', 'q73', 'q74', 'q75', 'q76', 'q77', 'q78'])
+};
+
+function getQuestionChain(id) {
+  for (const [chain, set] of Object.entries(chainAssignments)) {
+    if (set.has(id)) {
+      return chain;
+    }
+  }
+  return 'capture';
+}
+
+const deepDiveChains = [
+  {
+    id: 'capture',
+    num: '链路 1',
+    title: '采集与生命周期链',
+    subtitle: 'V4L2 MPLANE → vb2 乒乓缓冲 → EXPBUF → Aliasing shared_ptr 防悬空 → BoundedQueue 锁外析构',
+    sectionTarget: 'diagrams',
+    tabTarget: '',
+    steps: [
+      {
+        stage: '第 1 问 · 协议与平面',
+        ask: '为什么不用普通 V4L2_BUF_TYPE_VIDEO_CAPTURE 而必须走 MPLANE，且只导 1 个 plane？',
+        ans: '瑞芯微 rkisp1 内核驱动强制声明 VIDEO_CAPTURE_MPLANE 能力；但我们实测协商 V4L2_PIX_FMT_NV12 时 num_planes = 1（Y 与交错 UV 连续同一物理平面，3,110,400 B），而非多平面 NM12，从而每帧仅 1 次 mmap + 1 个 dma_fd。',
+        why: '考察驱动能力实查与连续 NV12 vs NV12M 辨析（相关底层：V4l2Camera::open()）'
+      },
+      {
+        stage: '第 2 问 · 内核缓冲池',
+        ask: 'REQBUFS(4) 和 BoundedQueue 容量设为 buffer_count - 2 的数学闭环是什么？',
+        ans: '4 块 vb2 乒乓缓冲始终构成动态闭环：至少 1 块留在内核供 ISP DMA 实时写入不丢帧，最多 2 块位于 BoundedQueue 排队，至多 1 块在下游消费者手中处理，绝不把内核驱动池拿空卡死。',
+        why: '考察双端异步生产-消费的缓冲队列边界计算'
+      },
+      {
+        stage: '第 3 问 · 句柄导出',
+        ask: 'VIDIOC_EXPBUF 导出 dma_fd 后，如果遇到 data_offset != 0 怎么办？',
+        ans: 'EXPBUF 按 plane 0 导出整块 DMA-BUF 起点 fd；当驱动填报 data_offset != 0 时，dma_fd 仅指向偏移 0 不含元数据跳距，V4l2Camera 会把导出 FrameBuffer 的 dma_fd 置 -1 强制禁传硬件，由下游回退到 virt_addr + offset，防硬件吞进错位脏数据。',
+        why: '考察 DMA-BUF 零拷贝偏移语义与边界防守意识'
+      },
+      {
+        stage: '第 4 问 · C++ 生命周期',
+        ask: '~V4l2Camera() 停机时如何确保下游消费者还在读的帧不 Use-After-Free？',
+        ans: '用 Aliasing shared_ptr<FrameBuffer>(held, &held->frame)：控制块托管 HeldFrame（强引用保活 BufferPool），对外指针却直指纯净 FrameBuffer；直到最后一帧的消费者全部释放后，pool 才按严格逆序 close(dma_fd) → munmap → close(fd) 销毁，FD 恒 4 → 4。',
+        why: '考察现代 C++ 别名智能指针、weak_ptr 解耦与 RAII 逆序回收'
+      },
+      {
+        stage: '第 5 问 · 并发防死锁',
+        ask: 'DropOldest 丢帧时释放回调要调 QBUF 抢 pool 锁，BoundedQueue 为何不会死锁？',
+        ans: 'BoundedQueue 在 push() 与 pop() 中用 std::list::splice 把被挤出的旧节点 O(1) 挪进栈上局部 std::list，先退出互斥锁作用域 unlock()，再由局部 list 自动析构触发 release_cb() → QBUF，彻底消灭锁内析构重入死锁。',
+        why: '考察零分配 splice 换轨与锁外析构设计（相关：#cpp17-embedded）'
+      }
+    ]
+  },
+  {
+    id: 'cache',
+    num: '链路 2',
+    title: '缓存一致性链',
+    subtitle: 'RGA2 4G 寻址 → H1 预热失败 → 双探针与 2×2 正交 → Non-coherent DMA 64B 脏行 → dmb ish → uncached vs IOCTL_SYNC',
+    sectionTarget: 'm3-npu-pool',
+    tabTarget: 'm3-h1',
+    steps: [
+      {
+        stage: '第 1 问 · RGA2 4G 坑',
+        ask: '共享 RKNN 输入缓冲后，为什么调 RGA2 imfill 会报 unsupported memory larger than 4G？',
+        ans: 'RK3588S 只有 RGA3 双核支持 64 位地址，RGA2 仅支持 32 位物理地址（< 4 GiB）。一旦内核从高端内存分配缓冲，RGA2 MMU 即报错；解法是改由 CPU 首帧写一次灰边、逐帧 improcess() 显式锁定 IM_SCHEDULER_RGA3_CORE0 | RGA3_CORE1。',
+        why: '考察异构芯片硬件地址位宽差异与问题定位'
+      },
+      {
+        stage: '第 2 问 · H1 预热失败',
+        ask: '3 核并行预热偶发 3/10 失败怎么表现？为何比普通崩掉更危险？',
+        ans: '对同一张静态图连跑前两帧，三核首帧竟算出互不相同的损坏 RGB 哈希导致检测框漂移。它最危险的是“线上静默错漏检”——RTSP 真实流没有参考图可核对，遇到 35.8% 像素污染只会悄悄漏检或闪误报且 70% 短跑侥幸通过。',
+        why: '考察对待偶发并发数据故障的工程洁癖与风险判断'
+      },
+      {
+        stage: '第 3 问 · 二分与正交',
+        ask: '怎样用双探针 + 2×2 正交实验把嫌疑从 RKNN 权重锁死到输入缓冲？',
+        ans: '探针 A 喂预制同份 RGB 进 3 核，串并行均稳定 7 框（排除 rknn_dup_context 权重）；探针 B 写后算 RGB 哈希抓到三核哈希分裂；随后 2×2 正交（120 帧/组）证实在旧 rknn_create_mem 上仅写灰边+屏障仍错 40/120，而切 uncached-dma32 双双降至 0/120。',
+        why: '考察控制变量排查与科学实验设计能力'
+      },
+      {
+        stage: '第 4 问 · 硬件断层',
+        ask: '为什么会污染 DDR？64B Cache Line 发生了什么？',
+        ans: 'L1–L3 MESI 仅对 CPU 核间一致；RGA3/NPU 走 Non-coherent DMA 直连物理 DDR 无硬件 Snoop。旧 Cacheable (MT_NORMAL) 映射下，CPU 写灰边留在 D-Cache 的 Dirty=1 缓存行会在 RGA3 写完图像后按替换时序延后驱逐回写，踩坏相邻 64B 对齐块像素。',
+        why: '考察 ARM 存储层次、Non-coherent DMA 与 64B 脏行物理机制'
+      },
+      {
+        stage: '第 5 问 · 为什么 dmb ish 失效',
+        ask: '都加了 std::atomic_thread_fence(seq_cst)，为什么依然错 40/120？',
+        ans: 'ARM64 上 seq_cst 编译为 dmb ish 内存屏障，只约束多核 CPU 访存指令序和 Store Buffer 排空，绝不会把 L1/L2 D-Cache 中的脏行清刷（Clean）进 DDR，也不会作废（Invalidate）旧行。',
+        why: '高频杀手题：彻底区分指令序屏障与物理缓存维护'
+      },
+      {
+        stage: '第 6 问 · 选型边界',
+        ask: '什么时候选 system-uncached-dma32，什么时候必须用 cacheable + IOCTL_SYNC？',
+        ans: '外设传外设（V4L2/MPP → RGA3 → NPU，CPU 不碰像素）首选 uncached-dma32（MT_NORMAL_NC，零脏行且省去刷 Cache 开销，50/50 零故障且三核 +4.1% 达 120.245 FPS）；CPU 要算图（Part C 原地画 NV12 OSD）必须切回 cacheable + 成对 DMA_BUF_IOCTL_SYNC，否则读 uncached 穿透 DDR 暴慢。',
+        why: '考察根据访问模式决定页表 Cache 属性的架构边界感'
+      }
+    ]
+  },
+  {
+    id: 'perf',
+    num: '链路 3',
+    title: '性能优化与并发链',
+    subtitle: 'perf 定位 NCHW Cache Miss → 16 位键值无分支 NEON → 3 核 dup_context 与 DVFS 3.92× → ReorderBuffer 最大延迟上界',
+    sectionTarget: 'm2-diagrams',
+    tabTarget: '',
+    steps: [
+      {
+        stage: '第 1 问 · perf 揪真凶',
+        ask: '为什么 INT8 推理降到 28.8 ms 了，CPU 后处理反从 FP16 的 1.46 ms 涨到 9.49 ms？',
+        ans: '用 perf stat / record 揪出占 CPU 周期 46.85% 的 NCHW Cache Miss：8,400 个网格×80 类别时跨行跳转读取使 64B L1 Cache Line 几乎全浪费（外加未早退与重复量化遍历）。',
+        why: '考察先用 perf 找热点再做缓存友好访存重构'
+      },
+      {
+        stage: '第 2 问 · NEON 无分支加速',
+        ask: '怎么通过数据布局重写 + 16 位键值 NEON 归约把后处理压到 2.10 ms（4.52×）？',
+        ans: '① 提前做 INT8 整数域阈值淘汰跳过大面积背景格、用 score_sum 早退；② 把跨平面读改为按通道连续扫满 L1 Cache Line；③ 用 ARM64 NEON 16 位索引键值拼接无分支向量归约同步求最大值与类别号，跨过 30.26 FPS 单核实时红线。',
+        why: '考察 ARM64 SIMD 向量化与消除分支误预测实战'
+      },
+      {
+        stage: '第 3 问 · 多核共享与超线性 3.92×',
+        ask: '单核 30.5 FPS，3 个 NPU 核并行为什么能跑到 120.2 FPS（3.92× > 3×）？怎么省内存？',
+        ans: '① 用 rknn_dup_context() 衍生副核并配 shared_ptr<const Impl> weight_owner 共享只读模型权重，省去双份权重内存且防主核先析构悬空；② 3 核分别绑定 CORE_0/1/2 并行不抢占单核计算单元，压低单核空闲间歇并触发 NPU/内存系统 DVFS 推高工作频点（单路对照后证实双板稳定在 1 GHz）。',
+        why: '考察 NPU 多实例架构、rknn_dup_context 生命周期与超线性成因辨析'
+      },
+      {
+        stage: '第 4 问 · ReorderBuffer 延迟上界',
+        ask: '三核并行后乱序重排，最坏会把延迟拖多大？怎么防止单帧卡死拖垮整条流？',
+        ans: '常态因 3 核耗时差仅增加数毫秒；最坏受三道硬边界封顶：逐路 ChannelInference 限制 in_flight ≤ 4（防单路占满公共 16 槽位，且未准入帧不发 frame_id 避免假缺口），ReorderBuffer 滑动窗口 window_ = 3（或 M3 window_ = 4）到距自动 skip，编码入口另有 max_lag_ms = 450 ms 陈旧丢弃防线——M4 21m 与 M5 12h 全程 reorder_skips = 0。',
+        why: '考察并发保序器背压模型、滑动窗口跳过与端到端尾延迟界定'
+      }
+    ]
+  },
+  {
+    id: 'media',
+    num: '链路 4',
+    title: '音视频与稳定性链',
+    subtitle: 'MPP 1088 对齐与 DPB 只读保护 → 原地 NV12 OSD → 4 路背压与 MQTT 断连隔离 → A76 绑核/FIFO → 12h 零泄漏',
+    sectionTarget: 'm4-gateway',
+    tabTarget: '',
+    steps: [
+      {
+        stage: '第 1 问 · 1088 与 DPB',
+        ask: 'MPP 解码出的 1080p 帧为什么要按 1088 算 UV 起点、按 1080 裁剪，且不能直接在解码帧画框？',
+        ans: 'VPU 硬件按 16×16 宏块对齐，1080 向上对齐到 ver_stride = 1088，若用 1080×1920 算 UV 起点会少算 8 行（15,360 B）致半屏绿紫；且解码帧仍作为 DPB 参考面被后续 P 帧引用，必须先用 RGA3 复制出独立 NV12 副本再画框，保护参考面纯净。',
+        why: '考察视频编解码宏块对齐与 H.264 参考帧生命周期'
+      },
+      {
+        stage: '第 2 问 · 零 OpenCV OSD',
+        ask: '为什么不用 OpenCV 画框？原地 NV12 OSD 耗时多少？',
+        ans: '整帧 NV12↔BGR 转换加 cv::putText 吃满 CPU 且被迫把主网关链接 30MB+ OpenCV。自研 OsdDrawer 用 5×7 点阵直写独立 NV12 副本的 Y 平面与偶数对齐 UV 分量，画 CH<id>+#<track_id> P50 仅 0.5 ms，主网关全程 0 OpenCV 依赖。',
+        why: '考察端侧内存带宽意识与摆脱重型依赖工程取舍'
+      },
+      {
+        stage: '第 3 问 · 故障与退避隔离',
+        ask: '四路网关中突然拔掉 1 路相机或搞挂 MQTT Broker，为什么其余路画面不掉帧？',
+        ans: '4 路 RtspSource/MppDecoder/ByteTracker 按通道物理隔离，停 sim2 12.024 s 期间健康 3 路稳跑 ~15 FPS 且恢复等 IDR 重置 DPB；告警端在视频线程仅向 DropOldest(256) 队列入队，POSIX MQTT 线程用 WakePipe + poll() 与指数退避重连，停 Broker 18.229 s 零掉帧。',
+        why: '考察高可用网关故障域隔离与热路径非阻塞解耦'
+      },
+      {
+        stage: '第 4 问 · 异构调度与 FIFO',
+        ask: 'M5 用 perf 揪出 35.37% h264 热点后，Config C 相对仅绑核 B 解决了什么问题？',
+        ans: 'A55（CPU0–3）吸收收流与 MQTT 等 I/O 干扰，A76（CPU4–7，独占 512KB L2 + 双 NEON）承载推理与输出，同时加 --rt-prio 20（SCHED_FIFO）。仅绑核的 B 仍被普通后台切换抢出 512.76 ms 尖峰，FIFO 的微秒抢占与无时间片剥夺将最高路 P99 从 170.5 压至 161.5 ms（Max 278.5 ms）。',
+        why: '考察 Linux 异构大小核硬件分工与 CFS vs SCHED_FIFO 尾延迟本质'
+      },
+      {
+        stage: '第 5 问 · 12h 零泄漏铁证',
+        ask: '脱离 SSH 跑 12 小时后，怎么从内存与句柄曲线严谨证明“零泄漏”和“无热降频”？',
+        ans: '12h 累计 2,592,094 帧（60.0003 FPS，仅差 16 帧）、89,955 条 MQTT 100% 校验：4 号机 RSS 第 5–12 小时中位数严格锁死在 126,948 KiB（FD 恒 179），1N 恒 29,228 KiB（FD 恒 22），4 号机 SoC 最高 41.6°C（0 次触 75°C）；叠加双板 ASan/TSan 11/11 全绿与 live FD 3→6 溯源，形成闭合证据链。',
+        why: '考察长稳拷机异常排查与严谨统计口径'
+      }
+    ]
+  },
+  {
+    id: 'quant',
+    num: '链路 5',
+    title: '端侧量化与驱动链',
+    subtitle: '9 输出拆头与 want_float=0 → PTQ 掉点与 per-channel 收益 → DMC/NPU 扫频归因 → IMX415 DTS/Media/3A 闭环',
+    sectionTarget: 'm6-quant',
+    tabTarget: 'm6-pareto',
+    steps: [
+      {
+        stage: '第 1 问 · 9 输出与 want_float',
+        ask: 'YOLOv8 为什么要砍掉 Detect 后端导出 9 路张量？want_float=0 为何省去近一半输出耗时？',
+        ans: '保留 DFL/Softmax/NMS 会迫使 NPU 回退低效标量或失去硬件定点优化；导出 3 尺度 boxes/scores/score_sum 9 路张量后可纯 C++17 INT8 早筛+NEON 解码。而在 M6 实测发现混合/FP16 默认 want_float=1 会由 Runtime 整张量扩宽为 FP32（4.87 MB），切到 want_float=0 按需转浮点后 output_ms 净省 36.9%–49.3%（IoU 1.000000）。',
+        why: '考察端侧算子边界划分与 SDK 张量扩宽底层成本'
+      },
+      {
+        stage: '第 2 问 · PTQ 掉点与粒度',
+        ask: 'COCO 500 图零泄漏评测中，为什么 per-channel 胜出 +1.015 pp 而混合精度却失效？',
+        ans: 'M2 INT8 整体仅掉 0.5625 pp（38.061%→37.498%，但 parking meter 等长尾类掉 11.65 pp）。100 图扫频证明 channel（37.466%）独立拟合卷积核尺度比 layer（36.452%）高 +1.015 pp 且延迟持平；而末端混合精度因前端累积误差与新增 exDataConvert+FP32 扩宽反不如纯 INT8 且掉至 90 FPS，故在 1.3× 预算内诚实保留 9.20× 加速的 M2 INT8。',
+        why: '考察穿透均值看长尾、PTQ 物理机制与拒绝低 ROI 调参的判断力'
+      },
+      {
+        stage: '第 3 问 · 双扫频访存归因',
+        ask: '怎么靠实验定量分辨模型到底卡 DDR 带宽还是 NPU 算力？',
+        ans: '正交扫频 + RKNN_QUERY_PERF_DETAIL：DMC 528→1848 MHz 让 FP16 run_ms 降 −54.36%（70.73% 偏访存，因 Conv 与 exSwish 未融合切出 158 行）；INT8 融合为 ConvExSwish（98 行）随 NPU 300→1000 MHz 降 −60.51%，证明单核偏算力——但三核并发时 DMC 仍把吞吐拉升 +59.95% 暴露统一内存争用。',
+        why: '考察 Roofline 算术强度与系统级调频对照验证能力'
+      },
+      {
+        stage: '第 4 问 · IMX415 驱动全栈',
+        ask: '1N 上 IMX415 的实际驱动链是什么？lsmod 看不见与出图偏绿全黑怎么依次排查？',
+        ans: '1N 为内置驱动（modinfo 报 builtin），live DTS 双向解析证实仅启用 2-lane CSI-2 → csi2-dphy0 → rkisp_mainpath（rkcif disabled）。排查从 I2C1(0x1a) ID 0xe0 → v4l2_async_notifier → media-ctl 链路 pad 尺寸与 RAW10 格式 → 检查 rkaiq_3A.service 加载 /etc/iqfiles/*.json 与日志 first params buf queue 确认 3A 闭环生效，最终由 V4l2Camera 导出 1-plane NV12 送 MPP。',
+        why: '考察 Linux V4L2/Media Controller/ISP 3A 全栈驱动贯通能力'
+      }
+    ]
+  }
+];
+
+function jumpToTarget(sectionId, tabName) {
+  if (typeof window !== 'undefined' && typeof window.__docJump === 'function') {
+    window.__docJump(sectionId, tabName);
+    return;
+  }
+  if (tabName && typeof document.querySelector === 'function') {
+    const tabBtn = document.querySelector(`.tab[data-tab="${tabName}"]`);
+    if (tabBtn) {
+      tabBtn.click();
+    }
+  }
+  const target = sectionId ? document.getElementById(sectionId) : null;
+  if (target && typeof target.scrollIntoView === 'function') {
+    target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+}
+
+function initResumeAnchors() {
+  const buttons = document.querySelectorAll('[data-jump-section]');
+  buttons.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      jumpToTarget(btn.dataset.jumpSection, btn.dataset.jumpTab || '');
+    });
+  });
+}
+
+function initDeepDiveChains() {
+  const container = document.getElementById('deepDiveChains');
+  if (!container) {
+    return;
+  }
+
+  let activeChainId = deepDiveChains[0].id;
+
+  function renderChain() {
+    const chain = deepDiveChains.find((c) => c.id === activeChainId) || deepDiveChains[0];
+    container.innerHTML = `
+      <div class="panel-header" style="margin-bottom: 6px;">
+        <div>
+          <h3>5 条大厂“一问到底”连环追问树（按技术深挖路径记忆）</h3>
+          <p>面试官通常从简历一个点顺藤摸瓜连追 4–6 问；选定一条链路即可串起完整底层逻辑与应答节奏</p>
+        </div>
+        <span class="status-pill status-done">5 条主链 · 24 个关键追问节点</span>
+      </div>
+
+      <div class="chain-selector" role="tablist" aria-label="面试连环追问链切换">
+        ${deepDiveChains
+          .map(
+            (c) => `
+          <button type="button" class="chain-btn ${c.id === chain.id ? 'active' : ''}" role="tab" aria-selected="${c.id === chain.id}" data-chain-tab="${c.id}">
+            <span class="chain-btn-num">${escapeHtml(c.num)} · ${c.steps.length} 问</span>
+            <div class="chain-btn-title">${escapeHtml(c.title)}</div>
+          </button>
+        `
+          )
+          .join('')}
+      </div>
+
+      <div class="chain-detail-box">
+        <div class="chain-detail-head">
+          <div>
+            <h4>${escapeHtml(chain.num)}：${escapeHtml(chain.title)}</h4>
+            <p style="margin: 3px 0 0; font-size: 12.5px; color: var(--muted);">${escapeHtml(chain.subtitle)}</p>
+          </div>
+          <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+            <button type="button" class="arch-inspector-btn" data-chain-filter="${escapeHtml(chain.id)}">
+              下方展开本链完整题卡 ↓
+            </button>
+            <button type="button" class="arch-inspector-btn" data-chain-jump-sec="${escapeHtml(chain.sectionTarget)}" data-chain-jump-tab="${escapeHtml(chain.tabTarget)}">
+              跳转对应专题原理图 →
+            </button>
+          </div>
+        </div>
+
+        <div class="chain-steps-list">
+          ${chain.steps
+            .map(
+              (s) => `
+            <article class="chain-step-card">
+              <div class="chain-step-top">
+                <span class="chain-step-badge">${escapeHtml(s.stage)}</span>
+              </div>
+              <div class="chain-step-ask">${escapeHtml(s.ask)}</div>
+              <p class="chain-step-ans">${escapeHtml(s.ans)}</p>
+              <div class="chain-step-why">💡 ${escapeHtml(s.why)}</div>
+            </article>
+          `
+            )
+            .join('')}
+        </div>
+      </div>
+    `;
+
+    container.querySelectorAll('[data-chain-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        activeChainId = btn.dataset.chainTab;
+        renderChain();
+      });
+    });
+
+    container.querySelectorAll('[data-chain-filter]').forEach((filterBtn) => {
+      filterBtn.addEventListener('click', () => {
+        if (typeof document.querySelector === 'function') {
+          const resetDomainBtn = document.querySelector('#filterBar [data-filter="all"]');
+          if (resetDomainBtn) {
+            resetDomainBtn.click();
+          }
+          const targetBtn = document.querySelector(`#chainFilterBar [data-chain-filter-btn="${filterBtn.dataset.chainFilter}"]`);
+          if (targetBtn) {
+            targetBtn.click();
+          }
+        }
+        const qa = document.getElementById('qaList');
+        if (qa) {
+          qa.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      });
+    });
+
+    container.querySelectorAll('[data-chain-jump-sec]').forEach((jumpSecBtn) => {
+      jumpSecBtn.addEventListener('click', () => {
+        jumpToTarget(jumpSecBtn.dataset.chainJumpSec, jumpSecBtn.dataset.chainJumpTab);
+      });
+    });
+  }
+
+  renderChain();
+}
 
 function updateMasteryCount() {
   const el = document.getElementById('masteryCount');
@@ -1456,10 +1918,11 @@ function updateMasteryCount() {
 
 function renderQuestions() {
   const list = document.getElementById('qaList');
-  const filtered =
-    currentFilter === 'all'
-      ? interviewQuestions
-      : interviewQuestions.filter((q) => q.category === currentFilter);
+  const filtered = interviewQuestions.filter((q) => {
+    const matchCategory = currentFilter === 'all' || q.category === currentFilter;
+    const matchChain = currentChain === 'all' || getQuestionChain(q.id) === currentChain;
+    return matchCategory && matchChain;
+  });
 
   list.innerHTML = filtered
     .map((q) => {
@@ -1518,14 +1981,29 @@ function renderQuestions() {
 }
 
 function initFilters() {
-  const buttons = document.querySelectorAll('.filter-btn');
-  buttons.forEach((btn) => {
-    btn.addEventListener('click', () => {
-      currentFilter = btn.dataset.filter;
-      buttons.forEach((b) => b.classList.toggle('active', b === btn));
-      renderQuestions();
+  const domainBar = document.getElementById('filterBar');
+  if (domainBar) {
+    const buttons = domainBar.querySelectorAll('.filter-btn');
+    buttons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        currentFilter = btn.dataset.filter || 'all';
+        buttons.forEach((b) => b.classList.toggle('active', b === btn));
+        renderQuestions();
+      });
     });
-  });
+  }
+
+  const chainBar = document.getElementById('chainFilterBar');
+  if (chainBar) {
+    const chainButtons = chainBar.querySelectorAll('[data-chain-filter-btn]');
+    chainButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        currentChain = btn.dataset.chainFilterBtn || 'all';
+        chainButtons.forEach((b) => b.classList.toggle('active', b === btn));
+        renderQuestions();
+      });
+    });
+  }
 }
 
 function initCaptureStepper() {
@@ -1731,35 +2209,35 @@ struct StreamOptions {
 };`
   },
   ev_infer_demo: {
-    layerName: 'Layer 4 · 离线压测与基准工具',
+    layerName: 'Layer 4 · 离线压测、基准与评测工具',
     layerClass: 'is-pure',
-    title: 'ev_infer_demo (+ ev_capture_demo) — 离线基准与验证二进制',
-    subtitle: 'CMake 可执行目标 (EXECUTABLE) · 全仓唯一允许链接 OpenCV 的演示/校验程序',
+    title: 'ev_infer_demo (+ ev_eval · capture_demo) — 离线基准与 COCO 评测二进制',
+    subtitle: 'CMake 可执行目标 (EXECUTABLE) · 全仓唯一允许链接 OpenCV 的压测/评测/校验程序',
     cmakeDeps: ['LINK: ev_preprocess', 'LINK: ev_inference', 'LINK: ${OpenCV_LIBS} (唯一 OpenCV 用户)'],
-    files: 'src/inference/infer_demo.cpp, src/capture/capture_demo.cpp',
-    symbols: 'main(), RgaProcessor, RknnDetector, 3核 NpuPool 压测与 50/50 H1 缓存一致性探针',
-    why: '把 OpenCV 读图/画框限制在独立 demo 工具里，既方便离线跑 3 核吞吐基准（120.245 FPS 中位数）与 H1 2x2 正交验证（50/50 零失败），又保证主网关二进制轻量化、无 GUI/OpenCV 依赖传递。',
-    snippetTitle: 'CMakeLists.txt 工具隔离声明',
-    snippet: `# 全仓只有 demo 允许直接链接 OpenCV，避免重依赖污染 edge_vision 主程序:
+    files: 'src/inference/infer_demo.cpp, src/inference/eval_main.cpp, src/capture/capture_demo.cpp',
+    symbols: 'main(), RgaProcessor::letterbox_rgb_to_rgb(), cv::setNumThreads(0), 3核 NpuPool 压测与 COCO ev_eval',
+    why: '把 OpenCV 读图/画框限制在独立 demo 与 ev_eval 工具中（ev_eval 调 cv::setNumThreads(0) 通过 ASan/LSan 零泄漏），既跑通 120.245 FPS 三核基准、H1 50/50 探针与 M6 500 张 COCO 量化评估，又保证主网关 edge_vision 零 OpenCV 依赖。',
+    snippetTitle: 'CMakeLists.txt 评测与工具隔离声明',
+    snippet: `# 全仓只有 demo 与 ev_eval 允许链接 OpenCV，避免重依赖污染 edge_vision 主网关:
 add_executable(ev_infer_demo src/inference/infer_demo.cpp)
-target_link_libraries(ev_infer_demo PRIVATE ev_preprocess ev_inference \${OpenCV_LIBS})`
+target_link_libraries(ev_infer_demo PRIVATE ev_preprocess ev_inference \${OpenCV_LIBS})
+add_executable(ev_eval src/inference/eval_main.cpp)
+target_link_libraries(ev_eval PRIVATE ev_preprocess ev_inference \${OpenCV_LIBS})`
   },
   tests_scripts: {
-    layerName: 'Layer 4 · 离线单测与长测运维工具',
+    layerName: 'Layer 4 · 离线单测、长测与量化运维脚本',
     layerClass: 'is-pure',
-    title: '11 套 CTest + 运维校验脚本 (M0–M5 全绿验证体系)',
-    subtitle: '纯 C++17 Layer 2/1 测试集 (可开 ASan/TSan) + 12h 跨夜压测与 MQTT 校验脚本',
-    cmakeDeps: ['TEST TARGET: 11 CTest (含 test_stream_tuning)', 'LINK: 仅 Layer 2 + Layer 1 (无板端 SDK)'],
-    files: 'tests/test_*.cpp, scripts/m5_12h_soak.py 及各里程碑验收脚本',
-    symbols: 'CTest 11/11 (ASan/TSan 零竞争), m5_12h_soak.py (RSS 平台期/温控/89,955 条 JSON 校验)',
-    why: '把所有并发队列、保序器、字节追踪与帧率解析逻辑抽进 Layer 2/1，就能脱离 RK3588 硬件在主机和双板直接跑 TSan/ASan；M5 还针对 test_stream_tuning 等补齐回归门槛。',
-    snippetTitle: '离线 Sanitizers + 12h 长测验证边界',
-    snippet: `# 1) 纯 C++17 核心层零硬件依赖直接跑 11/11 CTest (含 test_stream_tuning)
-ctest --output-on-failure   # TSan 7/7 零竞争，11/11 全绿
+    title: '11 套 CTest + M5/M6 运维与量化脚本 (M0–M6 全绿验证体系)',
+    subtitle: '纯 C++17 Layer 2/1 测试集 (可开 ASan/TSan) + 12h 拷机与 M6 COCO/Toolkit2/扫频脚本',
+    cmakeDeps: ['TEST TARGET: 11 CTest (含 test_postprocess · test_stream_tuning)', 'LINK: 仅 Layer 2 + Layer 1 (无板端 SDK)'],
+    files: 'tests/test_*.cpp, scripts/m5_12h_soak.py, scripts/m6_{quant_sweep,plot_pareto,run_part_c,eval_onnx,coco_score}.py',
+    symbols: 'CTest 11/11 (ASan/TSan 零竞争), m5_12h_soak.py, m6_quant_sweep.py (16 组扫描), m6_run_part_c.py',
+    why: '把并发队列、保序器、字节追踪与后处理（含 M6 新增低阈值 score_sum 与 1px RGA 逆映射测试）全部收入 Layer 2/1，双板 6 轮 Release/ASan/TSan 稳定 11/11 全绿；M6 进一步自动化 16 组 Toolkit2 转换、DMC/NPU 扫频与 sysfs 恢复。',
+    snippetTitle: '离线 Sanitizers + M5/M6 全流程验证边界',
+    snippet: `# 1) 纯 C++17 核心层零硬件依赖直接跑 11/11 CTest (含 test_postprocess & test_stream_tuning)
+ctest --output-on-failure   # 双板 Release / ASan / Full TSan 全部 11/11 全绿
 
-# 2) M5 12 小时跨夜实机长测闭环校验:
-#    - 总帧数 2,592,094 (4 路 60.0003 FPS), MQTT 89,955 条 100% 校验
-#    - 修复校验器口径误杀后实现 12h 全自动化监控与 RSS/温控采样`
+# 2) M5 12h 跨夜 (2,592,094 帧 / 89,955 MQTT) + M6 量化精度/带宽 (COCO 500 图 / 16 组 / DMC-NPU 扫频)`
   },
   ev_capture: {
     layerName: 'Layer 3 · 硬件 SDK 私有隔离层',
@@ -2193,5 +2671,3311 @@ renderEdgeAiFramework();
 initTabs();
 initCaptureStepper();
 initRgaStepper();
+initResumeAnchors();
+initDeepDiveChains();
 initFilters();
 renderQuestions();
+
+const journeyModes = {
+  dataflow: {
+    label: '数据流模式',
+    banner:
+      '<strong>当前视角 · 数据流模式：</strong>追踪图像像素格式演进（<code>RAW10 3864×2192 → NV12 1920×1080 → H.264 4.88M → DRM NV12(1088) → RGB640 + NV12 OSD</code>）、载体形态及跨板边界。',
+    borderColor: '#2563eb'
+  },
+  thread: {
+    label: '线程调度模式',
+    banner:
+      '<strong>当前视角 · 线程调度模式：</strong>展示每个阶段归属设备、进程与线程名，以及 M5 Config C 的大小核分工（<code>A55 CPU0–3</code> 收流/MQTT vs <code>A76 CPU4–7 + SCHED_FIFO 20</code> 推理/输出）。',
+    borderColor: '#7c3aed'
+  },
+  memory: {
+    label: '内存所有权模式',
+    banner:
+      '<strong>当前视角 · 内存所有权模式：</strong>透视物理页归属、C++17 RAII 句柄（<code>Aliasing shared_ptr</code> / <code>Lease</code> / <code>weight_owner</code>）、DPB 保护与锁外释放时机。',
+    borderColor: '#0d9488'
+  },
+  dmabuf: {
+    label: 'DMA-BUF 生命周期模式',
+    banner:
+      '<strong>当前视角 · DMA-BUF 生命周期模式：</strong>跟踪物理内存三形态切换（<code>EXPBUF dma_fd</code> → <code>EXT_DMA</code> / <code>from_fd</code> → <code>virt_addr + IOCTL_SYNC</code> → <code>QBUF/回池</code>）与 Cache 一致性防线。',
+    borderColor: '#059669'
+  },
+  perf: {
+    label: '性能耗时模式',
+    banner:
+      '<strong>当前视角 · 性能耗时模式：</strong>标出各阶段实测耗时（M3 Part C <code>P50/P99</code> 与 M4/M5 <code>60 FPS</code>）及主要热点（RGA <code>1.99ms</code>、NEON <code>2.10ms</code>、OSD <code>0.5ms</code>、<code>h264_nal_types 35.37%</code>）。',
+    borderColor: '#d97706'
+  },
+  fault: {
+    label: '异常处理模式',
+    banner:
+      '<strong>当前视角 · 异常处理模式：</strong>揭秘短帧丢弃、<code>-EPIPE</code> 校验、断连 3s 重建、<code>in_flight≤4</code> 逐路背压、<code>window_=3</code> 防死等与 <code>12s 停源 / 18.2s 停 Broker</code> 隔离。',
+    borderColor: '#dc2626'
+  }
+};
+
+const journeyNodes = [
+  {
+    id: 'imx415',
+    step: '01',
+    short: 'IMX415',
+    title: '① IMX415 物理传感器（野火 8MP CMOS）',
+    role: '光学采集与 RAW10 曝光输出（仅受 I2C1 控制，不碰 DDR 帧内存）',
+    device: '鲁班猫 1N（RK3566 · I2C1 总线 1-001a）',
+    process: 'Linux 内核（CONFIG_VIDEO_IMX415=y，built-in 驱动）',
+    thread: '传感器硬件行场扫描（由 imx415_s_stream(1) 触发 0x3000=0 退出待机）',
+    inFormat: '自然光成像 + 37.125 MHz xvclk 时钟 + I2C1 100 kHz 控制指令',
+    outFormat: 'SGBRG10_1X10（10-bit RAW Bayer，sensor pad 实读 3864×2192 @ 15 FPS）',
+    carrier: 'CMOS 光电 ADC 数字行像素流（仅内部行 FIFO）',
+    owner: 'Sensor 片上硬件寄存器（完全不分配系统内存或 vb2 缓冲）',
+    copyStatus: '0 次内存拷贝（仅 I2C 写曝光/增益/VTS 控制寄存器）',
+    syncMethod: 'VTS/HTS 硬件行场时序（2192 + vblank 58 = 2250）+ rkaiq 曝光反馈',
+    releaseTiming: 'imx415_s_stream(0) 写 0x3000=1 进 standby，pm_runtime_put() 空闲下电',
+    source: 'drivers/media/i2c/imx415.c（imx415_probe / imx415_s_stream / imx415_set_ctrl）· docs/IMX415_DRIVER_NOTES.md',
+    latency: '15 FPS 标称帧周期 66.67 ms/帧（Pad 实读 @10000/150000）',
+    qa: '面试追问：Sensor 驱动到底管什么、不管什么？',
+    qaAns:
+      'Sensor 驱动只管「通过 I2C 写初始化表与动态曝光/增益 + 用 v4l2_subdev_pad_ops 声明 RAW10 MBus 格式」，既不理解 NV12，也绝不碰 DMA 引擎与 vb2_queue 缓冲分配。',
+    modeSub: {
+      dataflow: 'RAW10 3864×2192',
+      thread: 'Kernel · I2C 1-001a',
+      memory: '无 DDR 占用',
+      dmabuf: '未进入 DDR 缓冲',
+      perf: '15 FPS · 66.7ms/帧',
+      fault: '无应答→I2C NACK'
+    },
+    modeNotes: {
+      dataflow: '原始光学信号在传感器内完成 10-bit ADC，输出未去马赛克的 SGBRG10_1X10 Bayer 原始阵列。',
+      thread: '由内核内置 imx415 驱动响应 I2C 控制（lsmod 不可见，须查 /sbin/modinfo imx415 呈 builtin）。',
+      memory: 'Sensor 层仅有片上极小行 FIFO，不向内核 vb2 或 CMA/IOMMU 申请帧存。',
+      dmabuf: '此节点尚未产生 DMA-BUF 或 dma_fd；物理 DDR 帧缓冲要等到 ISP 后端写入时才创建。',
+      perf: '实板 vblank=58、VTS=2250、LINK_FREQ=446 MHz、PIXEL_RATE=178.4 MHz，严格输出 15 FPS。',
+      fault: '若 i2cdetect 见 "--" 多为供电/时钟/RST 极性写反；I2C 查 Chip ID 0x311a 必须等于 0xe0。'
+    }
+  },
+  {
+    id: 'mipi_csi2',
+    step: '02',
+    short: 'MIPI CSI-2',
+    title: '② MIPI CSI-2 2-Lane 高速接收（D-PHY + CSI）',
+    role: '物理层差分时钟恢复 + 协议解包还原 RAW10 像素总线',
+    device: '鲁班猫 1N（RK3566：/csi2-dphy0 + rkisp-csi-subdev）',
+    process: 'Linux 内核（subdev2: rockchip-csi2-dphy0 → subdev1: rkisp-csi-subdev）',
+    thread: '纯硬件物理接收解包（PHY 时钟采样 + 协议层 SOF/EOF 识别）',
+    inFormat: '1.2V 高速差分串行信号（data-lanes = <1 2>，实测约 892 Mbps/lane）',
+    outFormat: '并行还原的 SGBRG10_1X10 像素流（送入 rkisp-isp-subdev）',
+    carrier: 'MIPI CSI-2 D-PHY 差分电平与 CSI 协议长/短数据包',
+    owner: 'D-PHY / CSI 硬件内部流式 FIFO（无 DDR 缓冲区）',
+    copyStatus: '0 次内存拷贝（纯硬件串并转换与协议解包）',
+    syncMethod: 'Media Controller 拓扑校验 + OF Graph 双向 remote-endpoint 绑定 + SOF/EOF 包同步',
+    releaseTiming: 'VIDIOC_STREAMOFF 按接收端→发送端顺序停流，D-PHY 进入低功耗 LP 状态',
+    source: 'DTS /csi2-dphy0 (0xd4/0x7d) & drivers/media/platform/rockchip/isp/ · IMX415_DRIVER_NOTES.md',
+    latency: '硬件流式穿透传输（约 892 Mbps/lane 实时串并解包）',
+    qa: '面试追问：1N 设备树和 D-PHY 最容易踩什么硬伤？',
+    qaAns:
+      '参考驱动模式表同时含 2-lane 与 4-lane，但野火模组到 1N 只接了 2 条数据线；imx415 与 csi2-dphy0 两端 DTS 必须同时写死 data-lanes = <1 2>，且不可误查已 disabled 的 /rkcif_mipi_lvds 支路。',
+    modeSub: {
+      dataflow: '2-lane 892Mbps',
+      thread: 'Kernel · DPHY0/CSI',
+      memory: '流式传输无 DDR',
+      dmabuf: '硬件总线未写 DDR',
+      perf: 'Link 446 MHz',
+      fault: 'Pad不齐→-EPIPE'
+    },
+    modeNotes: {
+      dataflow: '将两路 892 Mbps/lane 高速差分信号实时解包还原成并行 Bayer 帧。',
+      thread: '内核靠 v4l2_async_notifier 在总线探测顺序不确定时完成 imx415 ↔ dphy0 ↔ rkisp 绑定。',
+      memory: '纯高速透传通道，内部仅存极短 PHY/CSI 缓冲，不占用应用或 DDR 帧池。',
+      dmabuf: '尚在 SoC 内部像素总线流动，还未落盘到 DMA-BUF 物理页。',
+      perf: 'MIPI 速率按 446MHz DDR × 2 × 2 ÷ 10 计算，硬件零延迟损耗。',
+      fault: '上下游 Pad 分辨率/Bayer 码有任意一级不匹配，STREAMON 立即返回 -EPIPE。'
+    }
+  },
+  {
+    id: 'isp',
+    step: '03',
+    short: 'ISP (3A)',
+    title: '③ 瑞芯微硬件 ISP & 3A 反馈闭环（rkisp + rkaiq）',
+    role: 'RAW10 去马赛克/BLC/AWB/缩放 + DMA 直接写 DDR',
+    device: '鲁班猫 1N（RK3566：/rkisp@fdff0000 /dev/media0）',
+    process: '内核 rkisp-isp-subdev（subdev0）+ 用户态守护进程 rkaiq_3A_server',
+    thread: 'ISP 硬件流水线 + rkaiq_3A_server（/etc/init.d/rkaiq_3A.sh 拉起，PID 常驻）',
+    inFormat: 'SGBRG10_1X10（3864×2192，ISP 内先 Crop (12,16)/3840×2160）',
+    outFormat: 'YUYV8_2X8 → rkisp_mainpath (/dev/video0) 缩放为 1920×1080 全量程 NV12',
+    carrier: '像素直写 DDR + /dev/video8（statistics）上报与 /dev/video9（params）参数下发',
+    owner: 'ISP DMA 将像素直接写向 vb2 分配的物理 DDR（Active / Shadow 双寄存器接力）',
+    copyStatus: '0 次 CPU 拷贝（硬件 ISP 处理 + 硬件 DMA 写入 DDR）',
+    syncMethod: 'Active + Shadow 乒乓切换；写满一帧触发 EOF 硬中断 → vb2_buffer_done(DONE) 唤醒 poll()',
+    releaseTiming: 'EOF 中断将完成帧从 vb2 queued_list 移入 done_list；若队列扣空则切 dummy buffer 扔帧',
+    source: 'rkisp 驱动 (dev/video0,8,9) & /etc/iqfiles/imx415_CMK-OT1522-FG3_CS-P1150-IRC-8M-FAU.json',
+    latency: '与 15 FPS 曝光节拍同步实时输出 1080P 连续 NV12（3,110,400 B）',
+    qa: '面试追问：为什么刚点亮摄像头常偏绿/全黑？如何验证 3A 闭环已工作？',
+    qaAns:
+      'IMX415 输出绿色占 50% 的 RAW Bayer，必须先在 RAW 域做黑电平(BLC)再 Demosaic、AWB；需确认 rkaiq_3A_server 加载对应模组 IQ JSON 且 dmesg 出现 first params buf queue、controls 曝光增益随光线跳变。',
+    modeSub: {
+      dataflow: 'RAW→1080P NV12',
+      thread: 'ISP+rkaiq_3A',
+      memory: 'Active/Shadow DMA',
+      dmabuf: '首次写入 DDR 物理页',
+      perf: '15FPS 同步完成',
+      fault: '缺队列→dummy扔帧'
+    },
+    modeNotes: {
+      dataflow: 'ISP 先裁剪 3840×2160，经过 BLC→Demosaic→AWB→CCM→缩放，从 /dev/video0 吐出连续 1-plane NV12。',
+      thread: 'rkaiq_3A_server 独立于采流进程运行在用户态，经 video8/video9 与 I2C 闭环调参。',
+      memory: 'vb2 先预留 queued_list 物理地址进 Shadow 寄存器；ISP EOF 中断瞬间交接所有权到 done_list。',
+      dmabuf: '这是物理 DDR 帧诞生之地！内核 dma_sync_sg_for_cpu/device 自动维护这里与 CPU 的缓存一致性。',
+      perf: '全硬件管线，15 FPS 连续出帧 CPU 无需触碰任何 RAW 像素。',
+      fault: '如果用户态没在 STREAMON 前填满 queued_list，ISP 只能落回 dummy buffer 悄悄丢帧；无 3A 则画面偏绿。'
+    }
+  },
+  {
+    id: 'v4l2_dmabuf',
+    step: '04',
+    short: 'V4L2/DMA-BUF',
+    title: '④ V4L2 Buffer & DMA-BUF FD（V4l2Camera + BoundedQueue）',
+    role: 'DQBUF 领帧 + EXPBUF 导 fd + Aliasing shared_ptr 跨线程零拷贝排队',
+    device: '鲁班猫 1N（RK3566 · 用户空间 /dev/video0）',
+    process: 'ev_ipc（src/ipc/ipc_main.cpp）',
+    thread: 'ev_ipc producer 采集线程（std::async(std::launch::async)）+ BoundedQueue',
+    inFormat: 'vb2 MPLANE NV12 MMAP 队列（num_planes = 1，4 块内核缓冲）',
+    outFormat: 'std::shared_ptr<FrameBuffer>（1920×1080 NV12，hor/ver_stride=1920/1080，3,110,400 B）',
+    carrier: 'dma_fd（VIDIOC_EXPBUF O_CLOEXEC|O_RDWR）+ mmap virt_addr + Aliasing shared_ptr(HeldFrame)',
+    owner: 'V4l2Camera::BufferPool（HeldFrame 强引用保活 BufferPool，release_cb 仅持 weak_ptr）',
+    copyStatus: '0 次 CPU 拷贝（V4L2_MEMORY_MMAP 零 copy_to_user + 队列仅 move 16B 控制块指针）',
+    syncMethod: '::poll(video_fd, wake_fd) 支持 eventfd 毫秒唤醒；BoundedQueue(cap = 4-2 = 2, DropOldest)',
+    releaseTiming: '下游 MPP 编完释放最后一份 shared_ptr → 回调 return_buffer_locked → 仍在开流则调 QBUF 归还内核；析构逆序 close(dma_fd)→munmap→close(fd)',
+    source: 'src/capture/v4l2_camera.cpp (BufferPool, BufferRequest, grab) & src/common/bounded_queue.hpp',
+    latency: '1N 实机稳定 14.99–15.01 FPS（0 丢帧）；收到 SIGINT/SIGTERM 停机仅 ~27 ms 退出',
+    qa: '面试追问：为何 BoundedQueue 用 list::splice 锁外析构？为何 MPLANE BufferRequest 要禁拷贝？',
+    qaAns:
+      '① 队列满淘汰旧帧时若在持锁状态下析构 shared_ptr，恰逢末引用会触发 release_cb → QBUF 抢池锁导致锁重入/毛刺；splice 挪出锁外析构彻底根治；② MPLANE 下 m.planes=&plane 自引用，拷贝会悬空！',
+    modeSub: {
+      dataflow: 'NV12 1-plane',
+      thread: 'ev_ipc · producer',
+      memory: 'Aliasing 保活池',
+      dmabuf: 'EXPBUF 导出 dma_fd',
+      perf: '15.0 FPS 0丢帧',
+      fault: '短帧→QBUF扔回'
+    },
+    modeNotes: {
+      dataflow: '实测 S_FMT 返回 num_planes=1 的连续 NV12（非 2-plane NV12M），每帧仅 1 次 mmap + 1 个 dma_fd。',
+      thread: 'producer 线程循环 ::poll(video_fd, eventfd)，与 consumer 线程经 BoundedQueue 解耦。',
+      memory: 'cap = buffer_count - 2 = 2 确保至少 1 块留在内核给 ISP DMA，最多 2 块排队 + 1 块正在消费。',
+      dmabuf: 'VIDIOC_EXPBUF 导出的 dma_fd 是跨硬件通行证；若驱动填了 data_offset!=0 则主动置 dma_fd=-1 防错位。',
+      perf: '1080p 3.11 MB 像素全程零 memcpy，队列吞吐耗时可忽略（纯指针交换）。',
+      fault: 'DQBUF 非阻塞 EAGAIN 正常等待；损坏/短帧立刻 QBUF 还池；STREAMOFF 前置 streaming=false 防退场重入。'
+    }
+  },
+  {
+    id: 'mpp_encoder_1n',
+    step: '05',
+    short: 'MPP Enc (1N)',
+    title: '⑤ 1N 端 MPP H.264 硬编码器（MppEncoder）',
+    role: 'EXT_DMA 导入 dma_fd 硬压成 5 Mbps H.264 Annex-B（降 CPU 89.7%）',
+    device: '鲁班猫 1N（RK3566 VPU 硬件编码核）',
+    process: 'ev_ipc（src/ipc/ipc_main.cpp）',
+    thread: 'ev_ipc consumer 编码发布线程（encode_frames()）',
+    inFormat: '1920×1080 NV12 dma_fd（hor_stride=1920, ver_stride=1080）',
+    outFormat: 'H.264 Annex-B H264Packet（CBR ~4.804 Mbps，GOP=15，无 B 帧 bf=0）',
+    carrier: '输入端 EXT_DMA 零拷贝导 dma_fd → 输出端拷贝压缩 H264Packet',
+    owner: '编码期间持原始 shared_ptr<FrameBuffer>；输出包属 H264Packet (vector<uint8_t>)',
+    copyStatus: '输入原始 NV12（3.11 MB）0 次 CPU 像素拷贝；仅将数十 KB 压缩码流包拷出',
+    syncMethod: '同步提交并持帧直至取包完成，防 ISP 提前覆写；关闭前调 closelog() 清理 /dev/log',
+    releaseTiming: 'MppEncoder::encode() 返回后局部 frame 释放（或 next loop 覆盖），触发 V4L2 QBUF 还池',
+    source: 'src/codec/mpp_encoder.cpp（MppEncoder::open, encode）& src/ipc/ipc_main.cpp',
+    latency: 'M3 Part B 同源 900 帧实测：平均 20.332 ms/帧，CPU 从软编 144.219% 降至 14.804%（降 89.7%）',
+    qa: '面试追问：只传 dma_fd 给 MPP 而不保留 shared_ptr 到编码结束会出什么事？',
+    qaAns:
+      'fd 引用计数只保底层页不被释放，但不代表 V4L2 不复写！如果提前 QBUF 把槽位还给 rkisp，ISP 下一帧中断会直接覆盖正在编码的内存；必须等 encode() 返回才放开 shared_ptr。',
+    modeSub: {
+      dataflow: 'NV12→H.264 5M',
+      thread: 'ev_ipc · consumer',
+      memory: '持帧到encode完',
+      dmabuf: 'EXT_DMA 导 fd 终站',
+      perf: '20.3ms · 降CPU89.7%',
+      fault: '提交败→reset/重建'
+    },
+    modeNotes: {
+      dataflow: '把高达 373 Mbps 的 1080p@15fps NV12 裸流硬件压缩 ~76× 到 ~4.88 Mbps H.264 Annex-B。',
+      thread: '运行在 ev_ipc consumer 线程，若消费队列因异常抛错，立即调 stop() 同步唤醒 producer 退出。',
+      memory: '若遇到 data_offset!=0（无 dma_fd）兼容路径，自动回退 mpp_buffer_write(virt_addr)。',
+      dmabuf: '这是 1N 侧物理 DDR 零拷贝链路的最后一跳——encode() 一返回，该物理块即经 QBUF 归还摄像头。',
+      perf: '900 帧实测耗时 20.332 ms（x264 需 34.012 ms），整板 CPU 仅 14.804%。',
+      fault: '编码提交/取包异常时先调 reset()，连续失败则销毁重建 MPP 上下文；退场调 closelog() 使 FD 严格 8→8。'
+    }
+  },
+  {
+    id: 'mediamtx_1n',
+    step: '06',
+    short: 'MediaMTX 1N',
+    title: '⑥ 1N MediaMTX 转发 & 千兆直连网络（Ethernet eth0）',
+    role: '本机推流解耦 + M4/M5 一真三录供 4 路 + eth0 千兆直连跨板传输',
+    device: '鲁班猫 1N (:8554 /cam + /sim1..3) → eth0 (192.168.10.1 ↔ 192.168.10.2)',
+    process: '独立 mediamtx 进程 + （M4/M5）3 个 FFmpeg -stream_loop -1 -c:v copy 进程',
+    thread: 'ev_ipc RtspPublisher + MediaMTX RTSP/TCP 会话转发协程',
+    inFormat: 'H.264 Annex-B TCP 推流（GOP=15，每 IDR 附带 SPS/PPS）',
+    outFormat: 'RTSP over TCP（RTP 封装，~4.88 Mbps/路，4 路共 ~20 Mbps）',
+    carrier: 'TCP Socket 字节流 / 跨板以太网 IP 包',
+    owner: 'Linux 内核 TCP 发送缓冲 SKB → 网卡 DMA → 4 号机核态 Socket 接收缓冲',
+    copyStatus: '跨物理板卡网络传输（脱离单机共享内存边界，但带宽比裸流压缩了 ~76×）',
+    syncMethod: 'RtspPublisher 等带头 IDR 建连/重连；主进程设 SIGPIPE=SIG_IGN 防止对端关闭打死进程',
+    releaseTiming: 'TCP 发送确认后释放核态 SKB；推送失败立刻销毁当前 FFmpeg AVFormatContext 会话',
+    source: 'src/stream/rtsp_publisher.cpp（open, publish）& scripts/m4_1n_sim_streams.sh',
+    latency: '双板 eth0 平均 RTT 仅 0.680 / 0.695 ms（0% 丢包）；M4 供四路期间 1N 整板 CPU 仅 23.381%',
+    qa: '面试追问：为何多路供流用「一真三录 (-c:v copy)」？为什么选 RTSP/TCP 而不选 UDP？',
+    qaAns:
+      '① 1N 单路软编 CPU 就达 144%，用 -c:v copy 复放实景录制 clip 省去编码开销（1N 整板仅 23.4%）且可独立启停 sim2 做故障注入；② UDP 一旦丢分片会导致 H.264 P 帧持续花屏，千兆有线配 RTSP/TCP 稳如磐石。',
+    modeSub: {
+      dataflow: 'RTSP/TCP ~4.88M',
+      thread: '独立 mediamtx 进程',
+      memory: '内核 SKB 跨板界',
+      dmabuf: '跨板不共享 dma_fd',
+      perf: 'RTT 0.68ms · 4路23%CPU',
+      fault: '断流等IDR ~3s自愈'
+    },
+    modeNotes: {
+      dataflow: '跨机通信只能走编码后的 H.264 码流；/cam 为实采活体流，/sim1..3 为同源 12s 实景无 B 帧循环。',
+      thread: 'MediaMTX 拆成独立进程，分析主程序重启也不掉 :8554 端口监听，并隔离下游客户端慢读。',
+      memory: '此处跨越了单机 DDR 边界，进入内核网络协议栈 SKB 缓冲。',
+      dmabuf: '物理上已跨主板，不再复用 1N 的 dma_fd（后续由 4 号机硬解重构新的 DRM dma_fd）。',
+      perf: '比 Wi-Fi（最高 120ms+ 抖动）稳出两个数量级，支撑 12h 259 万帧近零丢帧。',
+      fault: '重启 MediaMTX 实测约 3s 等到下一 IDR 后恢复 15.00 FPS；全进程 ignore SIGPIPE 防 EPIPE 猝死。'
+    }
+  },
+  {
+    id: 'ffmpeg_pull',
+    step: '07',
+    short: 'FFmpeg 拉流',
+    title: '⑦ 4 号机 FFmpeg 拉流接入（RtspSource）',
+    role: '每路独立 TCP 拉流解析为带时间戳与代际号的 H264Packet',
+    device: '鲁班猫 4（RK3588S · M5 Config C 分配至 Cortex-A55 小核 CPU0–3）',
+    process: 'edge_vision（src/pipeline/stream_main.cpp）',
+    thread: '每路独立收流线程 ev-ingest（ThreadRole::Ingest，共 4 条）',
+    inFormat: 'RTSP over TCP（来自 1N :8554/cam 或 /sim1..3）',
+    outFormat: '标准 H.264 Annex-B 访问单元 H264Packet（pts_us + session generation）',
+    carrier: 'FFmpeg AVPacket → H264Packet（vector<uint8_t>）',
+    owner: 'FFmpeg libavformat 解复用器 → C++ 局部 H264Packet',
+    copyStatus: 'Socket 接收压缩帧（若源流为 AVCC 格式则做 Annex-B 起始码转换）',
+    syncMethod: '独立 avformat interrupt 超时回调 + generation 会话代际递增值，支持瞬间停机打断',
+    releaseTiming: 'MppDecoder::submit() 喂完硬件后 H264Packet 局部对象即刻释放',
+    source: 'src/stream/rtsp_source.cpp（RtspSource::read, stop, generation）& src/pipeline/stream_main.cpp',
+    latency: '15.0 FPS 逐帧按到达流节拍送入硬解；M5 perf 实测 4 条 ev-ingest 线程各占仅 2.00–2.43% CPU',
+    qa: '面试追问：为什么 Config C 把 ev-ingest 放在 A55 小核，把推理/输出绑在 A76 大核？',
+    qaAns:
+      'I/O 网络收包与解码提交对 L2 带宽和双 NEON 算力不敏感，放在高能效 A55（CPU0–3）吸收网络扰动，把独占 512KB L2 与乱序 4-wide 的 A76（CPU4–7）完全留给推理与 OSD！',
+    modeSub: {
+      dataflow: 'RTSP→Annex-B 包',
+      thread: 'ev-ingest (A55 0-3)',
+      memory: '每路私有不跨锁',
+      dmabuf: '尚未建 DRM 解码面',
+      perf: '仅占 2.0-2.4% CPU',
+      fault: '停sim2 12s其余稳15FPS'
+    },
+    modeNotes: {
+      dataflow: '保证送入 MPP 解码器的是干净的 H.264 Annex-B 字节流访问单元，带单调时间戳。',
+      thread: '4 路完全私有的 ev-ingest 线程，互不抢锁，A55 核从容吞下 4 路 RTSP 收包与硬解提交。',
+      memory: '每帧压缩数据包仅几十 KB，随 submit() 结束立即回收，零长期驻留堆内存。',
+      dmabuf: '此处仍在压缩域（H264Packet），下一步送入 MPP 解码器才会落入 4 号机 DRM DMA-BUF 物理池。',
+      perf: '实测 CPU 消耗极微；拉流等包时间含在 M3 Part C「MPP 解码 66.5 ms」统计段内。',
+      fault: 'M4 单停 sim2 12.024s 实测：ch2 自愈重连等 IDR，同时 ch0/1/3 全程稳居 14.94–15.01 FPS！'
+    }
+  },
+  {
+    id: 'mpp_decoder',
+    step: '08',
+    short: 'MPP Decoder',
+    title: '⑧ 4 号机 MPP 硬件解码器（MppDecoder · 全链核心分叉点！）',
+    role: '硬解出 1920×1088 DRM NV12 → 一边经 RGA/NPU 推理，一边保留原帧至 OSD 隔离复制',
+    device: '鲁班猫 4（RK3588S VPU 硬件解码核）',
+    process: 'edge_vision（src/pipeline/stream_main.cpp）',
+    thread: 'ev-ingest（取出解码 FrameBuffer 后调 ChannelInference::submit() 投递进 NpuPool）',
+    inFormat: 'H.264 Annex-B H264Packet',
+    outFormat: '宏块对齐 NV12（可见 1920×1080，hor_stride=1920, ver_stride=1088，单块 4,177,920 B）',
+    carrier: 'std::shared_ptr<const FrameBuffer> → 经 Lease Aliasing 保活同时携带 DRM dma_fd 与 virt_addr',
+    owner: '每路专属 24 块外部 DRM Buffer Group（输出面仍保留在 H.264 DPB 作后续 P 帧参考帧！）',
+    copyStatus: '0 次 CPU 像素拷贝；NPU 分支与显示合流分支共享同一份物理 DRM 帧（Zero-copy Fork）',
+    syncMethod: 'ChannelInference::submit() 先查 in_flight < 4 准入再发 frame_id（防伪缺口），入 NpuPool',
+    releaseTiming: 'Lease 一直活到【保序取出 + OSD 复制 + 编码完 frame.reset()】才 --*in_flight_ 并归还 DRM 池',
+    source: 'src/codec/mpp_decoder.cpp（submit, receive, DRM池）& src/pipeline/gateway_inference.hpp（Lease）',
+    latency: 'M3 Part C（含等包收流）P50 66.5 ms / P99 129.0 ms（M5 测过 IMMEDIATE_OUT 但尾部不均未启用）',
+    qa: '面试追问：为什么这里必须分叉并行保留原帧？为什么退场销毁不能直接调 mpp_destroy()？',
+    qaAns:
+      '① RGA 把帧缩成 640×640 送 NPU 时，原 1080p DRM 帧须留到推理完画框重编（不能等重编时重新读流），更因仍作 DPB 参考帧绝不可就地涂改；② 退场前先对已初始化上下文调 api->reset(context) 刷新 DPB 再销毁防通知停滞线程。',
+    modeSub: {
+      dataflow: 'H.264→NV12 (1088行)',
+      thread: 'ev-ingest → submit()',
+      memory: '24块DRM池 · DPB参考',
+      dmabuf: 'DRM fd 分叉共指同页',
+      perf: 'P50 66.5 / P99 129ms',
+      fault: '先准入in_flight≤4再发ID'
+    },
+    modeNotes: {
+      dataflow: '硬件强制按 16 行对齐产生 ver_stride=1088（4,177,920 B），比 1080 多出 8 行盲区，下游算 UV 必须认 1088！',
+      thread: 'ev-ingest 线程调 submit() 时先查原路 in_flight_ < 4 才入共享池，慢路满 4 帧直接原路丢弃不卡池。',
+      memory: 'ChannelInference::Lease 用 Aliasing shared_ptr 套壳原 DRM 帧，构造 ++*slots、末析构 --*slots。',
+      dmabuf: '这是 4 号机零拷贝最核心的物理源头：同一 dma_fd 左转喂给 RGA3 缩放，右转经 ReorderBuffer 去往隔离副本。',
+      perf: 'M3 时段测量含 RTSP 收包等待共 66.5 ms；M5 试过 MPP_DEC_SET_IMMEDIATE_OUT 降 ch0 到 2.5 ms 但恶化 ch3，坚守默认更稳。',
+      fault: '【核心防坑】超限流弃帧绝不递增 frame_id，保证 ReorderBuffer 永不见到假空洞（21m & 12h 跳帧严格为 0）。'
+    }
+  },
+  {
+    id: 'rga_scale',
+    step: '09',
+    short: 'RGA 缩放',
+    title: '⑨ RGA3 硬件缩放与 Letterbox（RgaProcessor）',
+    role: '从 DRM dma_fd 硬件读取 NV12 → CSC + 缩放直接写进 RKNN 共享 uncached-dma32',
+    device: '鲁班猫 4（RK3588S 双核 IM_SCHEDULER_RGA3_CORE0 | RGA3_CORE1）',
+    process: 'edge_vision（src/pipeline/stream_main.cpp）',
+    thread: 'ev-npu 推理 Worker 线程内执行（A76 大核 CPU4–7 + SCHED_FIFO 20）',
+    inFormat: '1920×1080 NV12 dma_fd（hor_stride=1920, ver_stride=1088）',
+    outFormat: '640×640 RGB888（内容 640×360 居中 + 上下各 140 行 114 灰边，首次写 1 次）',
+    carrier: '输入 DRM dma_fd → 输出直写 Worker 独占的 system-uncached-dma32（rknn_create_mem_from_fd）',
+    owner: '3 个 NPU Worker 各自复用自己预分配好的 1 块 640×640 RGB uncached DMA-BUF（零运行期分配）',
+    copyStatus: 'Hardware Blit（0 次 CPU 像素拷贝！且彻底跳过 rknn_inputs_set 内部复制）',
+    syncMethod: 'improcess(..., IM_SYNC) 硬件同步写完 DDR 后直呼 rknn_run()；uncached 页表旁路 L1/L2 D-Cache',
+    releaseTiming: 'RGA Blit 完成即交棒 RKNN；仅当分辨率/灰边变时重新 memset(114)（实测 padding_fills=1）',
+    source: 'src/preprocess/rga_processor.cpp（letterbox_nv12_to_rgb, prepare_padding）& rknn_detector.cpp',
+    latency: 'M2 复测 200 帧均值：1.990 ms（CPU 8.58%，较 OpenCV 11.89ms 提速 5.97×）；M3 实流 P50 2.5 ms / P99 3.0 ms',
+    qa: '面试追问：为什么不用 RGA2 写灰边？H1 的「Non-coherent DMA 64B 脏行覆写」怎么在这解决的？',
+    qaAns:
+      'RGA2 只认 32 位 <4G 地址会报错，改锁定 RGA3 双核并由 CPU 首帧写灰边；旧 Cacheable 内存因 CPU dmb ish 刷不掉 L1/L2 脏行致 RGA 写完被随机踩坏（2×2 正交错 40/120），换 uncached-dma32 旁路 Cache 实现 50/50 零故障且吞吐反升 +4.1%！',
+    modeSub: {
+      dataflow: 'NV12→RGB640 灰边',
+      thread: 'ev-npu (A76+FIFO)',
+      memory: 'Worker 独占 1 块缓冲',
+      dmabuf: 'uncached-dma32 零脏行',
+      perf: '1.99ms (快5.97×)',
+      fault: '避 RGA2 4G + H1 归零'
+    },
+    modeNotes: {
+      dataflow: '一步到位完成 YUV→RGB 色域转换（CSC）+ 缩放 + Letterbox 偏移贴图（padding=140），M6 还修复了 1px 偏移精度坑。',
+      thread: '紧跟在 NPU Worker 取单之后于同一条 A76+FIFO 线程内同步调用 RGA3，无额外跨线程切换。',
+      memory: '每个 NPU Worker 只保有一块固定的 640×640 RGB 目标槽，NPU 算完才能被该 Worker 下一帧复用。',
+      dmabuf: 'system-uncached-dma32（MT_NORMAL_NC）直通 DDR 不进 CPU D-Cache + GFP_DMA32 低 4G 纵深防御，省去逐帧刷 Cache！',
+      perf: 'OpenCV 耗 11.886 ms (99.94% CPU) → RGA3 共享零拷贝压到 1.990 ms (8.58% CPU)。',
+      fault: '正交对照实锤修复 H1 预热 3/10 失败（0/120 损坏帧），并发全绿 50/50 独立启动通过。'
+    }
+  },
+  {
+    id: 'rknn_npu',
+    step: '10',
+    short: 'RKNN NPU',
+    title: '⑩ RKNN 三核并发池推理（NpuPool + RknnDetector）',
+    role: 'rknn_dup_context 共享 1 份权重 × 3 核并行抢单执行 YOLOv8n INT8',
+    device: '鲁班猫 4（RK3588S 6 TOPS 三核 NPU：CORE_0 / CORE_1 / CORE_2）',
+    process: 'edge_vision（src/pipeline/stream_main.cpp）',
+    thread: '3 个常驻 Worker 线程 ev-npu（绑 A76 大核 CPU4–7 + SCHED_FIFO 20）',
+    inFormat: '640×640×3 UINT8 NHWC（mean=0, std=255 融在 NPU 首层系数，免 CPU 浮点除）',
+    outFormat: 'YOLOv8n INT8 3 尺度 9 输出（boxes/scores/score_sum，want_float=0 原生 INT8）',
+    carrier: 'rknn_set_io_mem 持久绑定 DMA-BUF（input_ms=0.000）+ shared_ptr<const Impl> weight_owner 共享权重',
+    owner: '主 context 由 weight_owner 保活只读权重（防副核先析构悬空），各核独享输入/输出 tensor',
+    copyStatus: '输入 0.000 ms 零拷贝；设 want_float=0 禁止 Runtime INT8→FP32 扩宽（省高达 49.3% output 耗时）',
+    syncMethod: 'NpuPool 有界输入队列（Block，容量 16 = 4路×4）抢单并发 → rknn_run() 在各自独立核心跑',
+    releaseTiming: '取完输出立刻 rknn_outputs_release()；NpuPool::stop() 逆序停输入→join 全员→关输出→free 模型',
+    source: 'src/inference/npu_pool.cpp, npu_pool_rknn.cpp (worker->infer), rknn_detector.cpp',
+    latency: '离线三核 119.1 / 120.245 FPS（3.917× 单核 30.5）；M4/M5 四路实流单帧 NPU P50 17.5–18.5 ms（三核 ~30.2% 均衡）',
+    qa: '面试追问：M4 四路实流 NPU P50 为何从 M3 单路 26 ms 降到 18 ms？真的是降频消失了吗？',
+    qaAns:
+      'M5 用同板/同源/同温对比 rknpu_ondemand vs performance，60 秒频率全钉死 1,000 MHz（单路均 25.0 vs 25.5 ms），直接证伪「低频驻留」猜测，将四路并发下的加速如实标为并行/缓存竞争受控 [?] 边界！',
+    modeSub: {
+      dataflow: 'NHWC U8 → 9路 INT8',
+      thread: '3× ev-npu (A76+FIFO)',
+      memory: 'dup共享权重 + weight_owner',
+      dmabuf: 'set_io_mem 零提交',
+      perf: '120.2FPS · 18ms实流',
+      fault: '异常capture保号ok=false'
+    },
+    modeNotes: {
+      dataflow: '导出期静态锁 (1,3,640,640) 并按 Shape 归组 6/9 输出张量；COCO 500 图验证 INT8 (37.50%) 较 FP16 仅掉 0.5625 pp。',
+      thread: '3 个 ev-npu 各自绑定单 NPU Core，M5 stat 实测三线程各自占用仅 10.95–11.71% 单核 CPU。',
+      memory: 'weight_owner + rknn_dup_context 省去两份模型内存且保证即使先删主核也不会悬空副核指针。',
+      dmabuf: '初始化绑一次 rknn_set_io_mem 后每帧 input_ms = 0.000 ms（连带 pass_through=1）。',
+      perf: 'M3 单核 30.5 → 三核 120.2 FPS（DVFS+并发超线性 3.92×）；M6 实证 per-channel 比 per-layer 高 +1.015 pp。',
+      fault: 'worker 内 try/catch 捕获单帧推理异常时必须保留原 frame_id 置 ok=false 吐出，防止打断 ReorderBuffer 保序！'
+    }
+  },
+  {
+    id: 'post_bytetrack',
+    step: '11',
+    short: '后处理/跟踪',
+    title: '⑪ NEON 后处理 + 分路保序 + C++17 ByteTracker + 异步 MQTT',
+    role: '16 位键值无分支解码 + ReorderBuffer 严序还帧 + 8D 卡尔曼匹配与告警隔离',
+    device: '鲁班猫 4（RK3588S · 后处理 A76 → 保序/跟踪 A76 → MQTT A55）',
+    process: 'edge_vision（src/pipeline/stream_main.cpp）',
+    thread: 'ev-npu（YoloPostProcess）→ ResultSink 路由 → ev-output（ByteTracker）→ ev-mqtt（A55）',
+    inFormat: 'INT8 3 尺度 9 输出张量（int8_t*，仅 41 格需 DFL 解码）',
+    outFormat: 'std::vector<TrackedObject>（track_id + 框）+ 5,000 ms 冷却的 ev.alert.v1 MQTT JSON',
+    carrier: 'InferenceResult（含 frame_id, channel_id 与原帧 Lease 指针）；MQTT 经 DropOldest(256)',
+    owner: '0 OpenCV / 0 Eigen（手写定长 4×4 求逆）；ReorderBuffer 按通道独立小锁管理 std::map',
+    copyStatus: '极小 vector std::move 移交；ReorderBuffer::take() 先 lock.unlock() 再移动赋值，零锁重入死锁',
+    syncMethod: 'ResultSink 无锁按只读 map 路由 → ReorderBuffer (window_=3) 保时间步长 Δt=1 → WakePipe + ::poll()',
+    releaseTiming: 'InferenceResult 消费完释放 detections；超滑窗 newest - next_ >= 3 自动 skip 防永久卡死（实测 0 skips）',
+    source: 'src/inference/yolo_postprocess.cpp, reorder_buffer.cpp (take/advance), tracking/byte_tracker.cpp, output/mqtt_reporter.cpp',
+    latency: 'INT8 后处理：9.488 ms → 2.100 ms（提速 4.52×，M3 P50 2.5 ms）；12h 累计发 89,955 条 MQTT 100% 合法',
+    qa: '面试追问：为何手写 ByteTrack 而不上 ReID？B1 早交叉串号与 B2 TSan 误报是怎么修的？',
+    qaAns:
+      '① ReID 按人头乘法吃光 NPU，改用「纯运动 8D 卡尔曼 + 高低分二阶段 + 同类门控」不花 1 ms NPU 算力；② B1 用第 1、2 帧 z2-z1 初速度+2R 协方差根治早交叉；③ B2 用 WakePipe+poll 替代 wait_until 消除 4 号机 TSan double lock 误报！',
+    modeSub: {
+      dataflow: '张量→TrackedObject',
+      thread: 'npu→output + ev-mqtt',
+      memory: 'take()先解锁再移动',
+      dmabuf: '原DRM帧随Lease前行',
+      perf: '2.10ms (NEON快4.52×)',
+      fault: 'Broker挂18s零丢帧'
+    },
+    modeNotes: {
+      dataflow: '整数门槛 + score_sum 过滤掉无效网格，NEON 16 位键值同时取最大类与分数，再经 ByteTrack 绑定永久 track_id。',
+      thread: '后处理压在 ev-npu 尾段以复用 cache，随后无锁路由到专属路 ev-output；MqttReporter 跑在 A55 + WakePipe。',
+      memory: 'ReorderBuffer 仅存储带智能指针租约的轻量结构体；take() 先解锁再赋给 out，防止旧帧析构在锁内触发 QBUF/Lease 销毁。',
+      dmabuf: '此刻带框坐标算完了！随着 InferenceResult 里携带的原 DRM shared_ptr，马上和原图在下一跳汇合。',
+      perf: 'perf 揪出 46.85% 死在 NCHW 跨步 Miss，按通道连续扫直接压至 2.100 ms，跨过 30.26 FPS 单核红线。',
+      fault: '强停 mosquitto Broker 18.229s 期间视频线程仅写 DropOldest(256)，四路零掉帧并重连补发 134 条！'
+    }
+  },
+  {
+    id: 'rga_isolate_copy',
+    step: '12',
+    short: 'RGA 隔离副本',
+    title: '⑫ RGA3 OSD 隔离副本（关键合流 node：保护 DPB 参考面！）',
+    role: '仅当本帧存在目标（annotated=true）时复制独立可写 NV12，否则零耗时直通',
+    device: '鲁班猫 4（RK3588S 双核 RGA3 CORE0 | CORE1）',
+    process: 'edge_vision（src/pipeline/stream_main.cpp）',
+    thread: 'ev-output 通道输出线程（绑 A76 大核 CPU4–7 + SCHED_FIFO 20）',
+    inFormat: '【双支合流】：① 原 1920×1080 NV12 DRM 帧（ver_stride=1088）+ ② TrackedObject[] 检测跟踪框',
+    outFormat: '有框帧：独立可写的 1920×1080 NV12 uncached 副本；无目标空帧：原 DRM 帧直接传给编码器',
+    carrier: 'DMA-BUF 句柄之间拷贝：src drm dma_fd → RGA3 → dst surface dma_fd',
+    owner: '每通道私有一块可复用隔离 OSD Surface（避免每帧重申请，仅尺寸变化时重建）',
+    copyStatus: '有框时触发 1 次 RGA3 硬件 NV12→NV12 Blit（0 CPU 拷贝）；无目标时 0 次拷贝直通跳过！',
+    syncMethod: '入口先判 max_lag_ms = 450 ms 过期扔帧（防积压雪崩）；RGA3 IM_SYNC 完成后才移交 CPU OSD 画框',
+    releaseTiming: '复制完成后该步不再需要向原帧写像素，原解码帧继续持有直到 MPP 重编码彻底结束才 reset()',
+    source: 'src/pipeline/stream_main.cpp（ChannelPipeline output loop）& src/preprocess/rga_processor.cpp（copy_nv12）',
+    latency: 'M3 Part C 实测：OSD 前 NV12 RGA 复制 P50 2.0 ms / P99 2.5 ms（无框帧为 0 ms）',
+    qa: '面试追问：为什么不能省掉这 2 ms 复制，直接用 CPU 在解码出的原 DRM 帧上画绿框？',
+    qaAns:
+      'H.264 帧间压缩需要把 I/P 帧保存在 DPB 参考缓冲池里给后续 P 帧作运动补偿预测！如果在原解码表面涂上绿色框，后面连续十几帧画面都会把这几个绿框当作纹理背景拖着跑！',
+    modeSub: {
+      dataflow: '双支合流 · DPB保护',
+      thread: 'ev-output (A76+FIFO)',
+      memory: '每路独立 OSD Surface',
+      dmabuf: 'dma_fd→dma_fd 硬件复制',
+      perf: '有框 2.0ms / 无框 0ms',
+      fault: 'max_lag>450ms 陈旧丢弃'
+    },
+    modeNotes: {
+      dataflow: '两条路线在此汇合：上方 AI 分支带着框坐标下来，下方原 DRM NV12 帧经 ReorderBuffer 保序后到达。',
+      thread: '从这站开始全程处于按路隔离的 ev-output 线程，A76 + SCHED_FIFO 20 保住极低尾部抖动。',
+      memory: '每通道复用专属的可写 Surface 副本，避免动态分配；同时牢牢保护上游 24 块 DRM DPB 池绝对只读。',
+      dmabuf: '通过 RGA3 dma_fd → dma_fd 完成 NV12 复制；接下来画框前再切换到 virt_addr 并行准备写入。',
+      perf: '有框仅 2.0 ms，无目标空帧判断 annotated=false 后令 encoder_frame = frame.get() 直接跳进第 14 站！',
+      fault: '在发送和复制入口检查单帧板内耗时是否超出 max_lag_ms=450ms，超时果断 stale_drops 防系统雪崩。'
+    }
+  },
+  {
+    id: 'nv12_osd',
+    step: '13',
+    short: 'NV12 OSD',
+    title: '⑬ 原地 NV12 点阵绘制（OsdDrawer · 0 OpenCV 依赖）',
+    role: '用 5×7 点阵字模直接修改独立副本 Y 与 UV 字节（画框 + CH<id>+#<track_id>）',
+    device: '鲁班猫 4（RK3588S Cortex-A76 大核 CPU4–7）',
+    process: 'edge_vision（src/pipeline/stream_main.cpp）',
+    thread: 'ev-output（与前一站共享 A76 大核 Cache）',
+    inFormat: '隔离后的 1920×1080 NV12 副本 + TrackedObject[]',
+    outFormat: '完成绿色追踪框与通道/ID 字符叠加的 1920×1080 NV12',
+    carrier: '切换至 virt_addr 用户态虚拟地址原地绘制，绘前后配对 DMA_BUF_IOCTL_SYNC',
+    owner: '同一个通道复用 NV12 OSD 副本（0 额外堆内存，0 OpenCV 运行库依赖）',
+    copyStatus: '0 次 NV12↔BGR 全帧色彩转换与拷贝，仅精准涂改边框/文字对应的数 KB Y/UV 像素',
+    syncMethod: '绘制前后调用 DMA_BUF_IOCTL_SYNC (START/END) + 内存屏障将脏 Cache 行刷新落盘 DDR 供 VPU 读取',
+    releaseTiming: '绘制完毕紧接着把同一个副本的 dma_fd 递给第 14 站 MppEncoder',
+    source: 'src/output/osd_drawer.cpp（OsdDrawer::draw()）& src/common/dma_buf_sync.hpp',
+    latency: 'M3 Part C 实测：NV12 OSD 原地绘制 P50 仅 0.5 ms / P99 1.0 ms',
+    qa: '面试追问：手写原地画 NV12 框最容易出哪两个低级 Bug？为什么不调用 OpenCV putText？',
+    qaAns:
+      '① 1080p MPP 缓冲高对齐是 ver_stride=1088，UV 起点必须算 1920×1088（误用 1080 会少 15,360B 导致下半屏绿条错位）；② UV 必须按 2×2 偶数坐标对齐写入并做 Cache SYNC；放弃 OpenCV 则直接砍掉 30MB+ 重库并省去全帧 NV12↔BGR 带宽。',
+    modeSub: {
+      dataflow: '原地叠加 绿框+ID',
+      thread: 'ev-output (A76+FIFO)',
+      memory: '复用副本 · 0 OpenCV',
+      dmabuf: '切回 virt_addr+IOCTL_SYNC',
+      perf: '仅 0.5 ms (P99 1.0ms)',
+      fault: '1088步长用test_osd拦'
+    },
+    modeNotes: {
+      dataflow: '只在副本 Y 平面写入边框高亮与 5×7 点阵字形，在偶数对齐 UV 平面写入绿色色度，生成视觉清晰边框。',
+      thread: '与 RGA 复制、MPP 编码同在 ev-output 线程顺次执行，A76 L1/L2 Cache 命中极佳。',
+      memory: '彻底脱离 OpenCV Mat 内存拷贝，主分析网关 edge_vision 实现零 OpenCV 依赖编译。',
+      dmabuf: '典型「CPU 要算图，切用 virt_addr + DMA_BUF_IOCTL_SYNC」边界教材：写完一定要刷回 DDR，不然下一跳硬编看不见绿框！',
+      perf: '实测仅 0.5 ms（相比 NV12→BGR→画框→NV12 的十几毫秒和满核 CPU 降维打击）。',
+      fault: '2048×1088 等对齐越界风险已在 tests/test_osd.cpp 写入单元测试守门。'
+    }
+  },
+  {
+    id: 'mpp_encoder_4',
+    step: '14',
+    short: 'MPP Enc (4)',
+    title: '⑭ 4 号机 MPP 硬件重编码（MppEncoder · M5 perf 热点揭秘！）',
+    role: 'EXT_DMA 导入带框 NV12 压回 5 Mbps H.264 → 完成后立刻归还上游 DRM 解码租约',
+    device: '鲁班猫 4（RK3588S VPU 硬件编码核 · 四路并发）',
+    process: 'edge_vision（src/pipeline/stream_main.cpp）',
+    thread: 'ev-output 提交编码（并由其 4 个子 MPP 编码线程继承 SCHED_FIFO 20）',
+    inFormat: '带框 OSD 副本或直通空帧 NV12（dma_fd，ver_stride 按来源传 1088 或 1080）',
+    outFormat: '带智能追踪框的 H.264 Annex-B H264Packet（5 Mbps，GOP=15，无 B 帧）',
+    carrier: '输入 EXT_DMA 导 dma_fd → 输出 H264Packet；编码后触发原 DRM frame.reset()',
+    owner: '编码完成一瞬间释放最后一份原帧 shared_ptr → Lease 计数减一并归还 DRM 池！',
+    copyStatus: '输入 4.18 MB NV12 0 次 CPU 拷贝；仅输出几十 KB H.264 压缩包',
+    syncMethod: '同步等待 VPU 单帧取包；M5 perf 揪出取包后逐字节扫起始码的 ev::h264_nal_types 为最大 CPU 热点',
+    releaseTiming: '【生命周期闭环】encode() 返回即触发 frame.reset()，真正完成这帧 DRM 缓冲与 in_flight 租约的最终归还',
+    source: 'src/codec/mpp_encoder.cpp（MppEncoder::encode()）& src/pipeline/stream_main.cpp',
+    latency: 'M3 Part C P50 10.5 ms / P99 64.0 ms（IDR 主导）；M5 perf 揭示 ev::h264_nal_types 占 35.37% Self Cycles',
+    qa: '面试追问：M5 用 perf 测 4 路并发网关，为什么第一名 CPU 热点不是推理或后处理而是 h264_nal_types？',
+    qaAns:
+      'VPU 虽把高负载像素压缩全干完了，但四路每帧取包后软件层仍调 ev::h264_nal_types 逐字节扫描 00 00 00 01 找 SPS/PPS/IDR 边界，1,820 个 PMU 样本实锤它吃掉 35.37% CPU 周期——典型“测量驱动发现隐藏瓶颈”案例！',
+    modeSub: {
+      dataflow: '带框NV12→H.264',
+      thread: 'ev-output + 子MPP继承FIFO',
+      memory: 'frame.reset()还DRM',
+      dmabuf: '导fd读完→完结闭环',
+      perf: '10.5ms · NAL扫占35.4%',
+      fault: '4核并发encode出错重建'
+    },
+    modeNotes: {
+      dataflow: '正确按来源区分 ver_stride=1088（无框直通 DRM 帧）与隔离副本（1080/1088）送入 VPU。',
+      thread: 'M5 实证启动时 ev-output 设置的 SCHED_FIFO 20 与 A76 亲和性会被其底层 4 条 MPP 线程继承。',
+      memory: '编码一结束即刻 frame.reset()，释放自第 8 站一直背到这里的 ChannelInference::Lease，in_flight_ 立刻 -1！',
+      dmabuf: 'VPU 通过 dma_fd 硬件读取带框 DDR 内容，全程零 RGB 转换与回拷。',
+      perf: 'P50 10.5 ms，IDR 帧冲高 P99 至 64.0 ms；M5 PMU 采样确认软件扫 NAL 为头号 CPU 热点（35.37%）。',
+      fault: '提交/取包异常支持上下文 reset/重建；无帧停机保证编码完毕再析构清理，不留僵尸线程。'
+    }
+  },
+  {
+    id: 'rtsp_out',
+    step: '15',
+    short: 'RTSP 输出',
+    title: '⑮ 4 号机 MediaMTX RTSP 输出（/ev0..3 · 12h 跨夜闭环终点）',
+    role: '推送多路实时追踪画面流（60.0003 FPS 12h 稳态 + 全系统 0 泄漏退场）',
+    device: '鲁班猫 4（本机 MediaMTX :8554/ev0..3 → PC FFplay / 验流客户端）',
+    process: 'edge_vision（RtspPublisher::publish）→ 独立 mediamtx 进程',
+    thread: 'ev-output 推流尾段（4 条线程 M5 实测各占 6.38–7.38% 单核 CPU）',
+    inFormat: 'H.264 Annex-B H264Packet（带 CH<id>+#<track_id> 追踪绿框）',
+    outFormat: 'RTSP over TCP 媒体流（rtsp://192.168.1.135:8554/ev0..3，无 B 帧）',
+    carrier: 'av_write_frame TCP Socket 报文 → 客户端 FFplay / NUT 验帧',
+    owner: 'TCP 发送完毕释放内核 SKB，主进程无任何挂留视频页，FD/RSS 维持稳定平台',
+    copyStatus: '压缩流本地回环 TCP 发至 MediaMTX 转发，主进程全路径闭环清零',
+    syncMethod: '写失败只断当前 RTSP 会话等待下个 IDR 重连，绝不拖垮上游；SIGINT/SIGTERM 有序收敛退出 0',
+    releaseTiming: '一帧旅程圆满结束！12h 运行期 edge_vision RSS 恒定 126,948 KiB、4 路退出双板残留进程与端口均为 0',
+    source: 'src/stream/rtsp_publisher.cpp（publish）& src/pipeline/stream_metrics.hpp & M5 12h_soak.py',
+    latency: '单段 publish P50 0.5ms；M3 113.5/182.5ms；M4 21m 59.95 FPS；M5 Config C 12h 2,592,094 帧 60.0003 FPS（P99 161.5ms）',
+    qa: '面试追问：12h 跨夜压测怎么验收“真长稳、零泄漏、退场清零”？板内延迟统计有什么边界？',
+    qaAns:
+      '① 脱离 SSH 跑 43,200 s 发布 2,592,094 帧（丢帧仅 0.0006%，89,955 条 MQTT 100% 校验），RSS 锁在 126,948 KiB 零攀升、SoC 38.8°C 零降频；② 如实标注延迟从 4 号机 av_read_frame 到 av_write_frame 计（因未插跨板 SEI，不含 1N 与播放端）。',
+    modeSub: {
+      dataflow: 'RTSP /ev0..3 输出',
+      thread: 'ev-output (6.4-7.4% CPU)',
+      memory: 'RSS恒126.9MB · 0泄漏',
+      dmabuf: '主进程无帧页残留',
+      perf: '12h 60.0003 FPS ✅',
+      fault: '11/11全绿 · 断流IDR重连'
+    },
+    modeNotes: {
+      dataflow: '1080p带绿框追踪画面以 ~5 Mbps/路实时输出，Windows 拉流全帧 -xerror 解码退出 0、PTS 严增。',
+      thread: 'ev-output（OSD+重编+推流）总共仅耗 6.38–7.38% 单核，在 Config C 下四路丝滑齐跑。',
+      memory: '从 04 站开始流转的 FrameBuffer 至此彻底清零归还；12h 曲线证实 RSS 平坦、FD 退场 probe 严格归属。',
+      dmabuf: '全链条闭环收官：1N 与 4 号机各司其职，板内全程走 dma_fd + virt_addr/SYNC 边界清晰、零冗余搬运。',
+      perf: '全项目终局成绩单：12 小时 2,592,094 帧稳态 60.0003 FPS、P99 161.5 ms（Max 278.5 ms）、SoC 38.8°C。',
+      fault: '停源、停 Broker、非 root 回退 FIFO、ASan/TSan 11/11 全绿、12h 跨夜断网不断机全部实测闭环！'
+    }
+  }
+];
+
+const JOURNEY_LAST_STATE_KEY = 'edgevision_journey_last_v1';
+
+const journey7Stages = [
+  {
+    num: '01',
+    title: '摄像头光学采集与 DMA 导出',
+    board: '鲁班猫 1N (RK3566)',
+    nodes: '① IMX415 → ② CSI-2 → ③ ISP → ④ V4L2/EXPBUF',
+    entryNode: 'v4l2_dmabuf',
+    desc: 'I2C 1-001a 控参 + 2-lane RAW10 → rkisp 3A 闭环输出 1-plane NV12 → EXPBUF 导出 dma_fd。'
+  },
+  {
+    num: '02',
+    title: 'VPU 硬件 H.264 编码',
+    board: '鲁班猫 1N (RK3566)',
+    nodes: '⑤ MPP H.264 Encoder',
+    entryNode: 'mpp_encoder_1n',
+    desc: '零拷贝导入 dma_fd → 4.88 Mbps Annex-B 码流（GOP=15, 0 B帧），CPU 仅 14.8%。'
+  },
+  {
+    num: '03',
+    title: 'RTSP 网络推流与千兆拉流',
+    board: 'eth0 千兆直连 (0.68ms)',
+    nodes: '⑥ MediaMTX → ⑦ FFmpeg RtspSource',
+    entryNode: 'ffmpeg_pull',
+    desc: 'MediaMTX 独立进程隔离分发；4 号机 A55 线程走 RTSP/TCP 拉流并等待 SPS/PPS+IDR。'
+  },
+  {
+    num: '04',
+    title: 'VPU 硬件解码与双路分叉',
+    board: '鲁班猫 4 (RK3588S)',
+    nodes: '⑧ MPP Decoder (24× DRM 1088行)',
+    entryNode: 'mpp_decoder',
+    desc: '核心分叉点！产出 1920×1088 只读 NV12（DPB 参考保护）→ 经 ChannelInference(in_flight≤4) 提交。'
+  },
+  {
+    num: '05',
+    title: 'RGA 预处理与 3 核 NPU 并发',
+    board: '鲁班猫 4 (RK3588S)',
+    nodes: '⑨ RGA3 Letterbox → ⑩ RKNN 3核池',
+    entryNode: 'rknn_npu',
+    desc: 'RGA3 1.99ms 写入 uncached-dma32 640 RGB → CORE_0/1/2 rknn_dup_context 抢单（120.2 FPS）。'
+  },
+  {
+    num: '06',
+    title: 'NEON 解码 · 跟踪与隔离 OSD',
+    board: '鲁班猫 4 (RK3588S)',
+    nodes: '⑪ 后处理/ByteTrack → ⑫ 隔离副本 → ⑬ NV12 OSD',
+    entryNode: 'rga_isolate_copy',
+    desc: 'ReorderBuffer 恢复帧序 → 无 ReID 8D Kalman 跟踪 → 有框才用 RGA 隔离复制并在 NV12 原地画框。'
+  },
+  {
+    num: '07',
+    title: '重编码输出与异步 MQTT 上报',
+    board: '鲁班猫 4 (RK3588S)',
+    nodes: '⑭ MPP Enc → ⑮ RTSP 输出 & MQTT Worker',
+    entryNode: 'rtsp_out',
+    desc: '重编 H.264 推 /ev0..3（12h 60.0003 FPS）与异步 POSIX TCP MQTT（断连 18.2s 不断流）双路并进。'
+  }
+];
+
+function initFrameJourney() {
+  const viewBar = document.getElementById('journeyViewBar');
+  const overview7El = document.getElementById('journeyOverview7');
+  const detailArea = document.getElementById('journeyDetailArea');
+  const modeBar = document.getElementById('journeyModeBar');
+  const modeBanner = document.getElementById('journeyModeBanner');
+  const svgWrap = document.getElementById('journeyDiagramWrap');
+  const stepRail = document.getElementById('journeyStepRail');
+  const inspector = document.getElementById('journeyInspector');
+  if (!svgWrap || !inspector || typeof svgWrap.querySelectorAll !== 'function') {
+    return;
+  }
+
+  const svgNodes = Array.from(svgWrap.querySelectorAll('.journey-node[data-journey-node]'));
+  const modeButtons = modeBar ? Array.from(modeBar.querySelectorAll('[data-journey-mode]')) : [];
+  const viewButtons = viewBar ? Array.from(viewBar.querySelectorAll('[data-journey-view]')) : [];
+
+  let savedJourney = {};
+  try {
+    const raw = localStorage.getItem(JOURNEY_LAST_STATE_KEY);
+    if (raw) savedJourney = JSON.parse(raw) || {};
+  } catch {
+    savedJourney = {};
+  }
+
+  let activeView = savedJourney.view === 'detail15' ? 'detail15' : 'overview7';
+  let activeMode = savedJourney.mode && journeyModes[savedJourney.mode] ? savedJourney.mode : 'dataflow';
+  let activeNodeId =
+    savedJourney.node && journeyNodes.some((n) => n.id === savedJourney.node) ? savedJourney.node : 'mpp_decoder';
+
+  function persistJourneyState() {
+    try {
+      localStorage.setItem(
+        JOURNEY_LAST_STATE_KEY,
+        JSON.stringify({ view: activeView, mode: activeMode, node: activeNodeId })
+      );
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  function setJourneyView(viewName) {
+    activeView = viewName === 'detail15' ? 'detail15' : 'overview7';
+    viewButtons.forEach((btn) => {
+      const act = btn.dataset.journeyView === activeView;
+      btn.classList.toggle('active', act);
+      btn.setAttribute('aria-selected', String(act));
+    });
+    if (overview7El) overview7El.hidden = activeView !== 'overview7';
+    if (detailArea) detailArea.hidden = activeView !== 'detail15';
+    persistJourneyState();
+  }
+
+  if (overview7El) {
+    overview7El.innerHTML = journey7Stages
+      .map(
+        (st) => `
+      <button type="button" class="journey-stage7-card" data-stage-entry="${escapeHtml(st.entryNode)}">
+        <div class="journey-stage7-top">
+          <span class="journey-stage7-num">STAGE ${escapeHtml(st.num)}</span>
+          <span class="journey-stage7-board">${escapeHtml(st.board)}</span>
+        </div>
+        <div class="journey-stage7-title">${escapeHtml(st.title)}</div>
+        <div class="journey-stage7-desc">${escapeHtml(st.desc)}</div>
+        <div class="journey-stage7-go">${escapeHtml(st.nodes)} · 点此展开细节 →</div>
+      </button>
+    `
+      )
+      .join('');
+
+    overview7El.querySelectorAll('[data-stage-entry]').forEach((card) => {
+      card.addEventListener('click', () => {
+        setJourneyView('detail15');
+        renderJourneyNode(card.dataset.stageEntry, { syncUrl: true });
+      });
+    });
+  }
+
+  viewButtons.forEach((btn) => {
+    btn.addEventListener('click', () => setJourneyView(btn.dataset.journeyView));
+  });
+
+  if (stepRail) {
+    stepRail.innerHTML = journeyNodes
+      .map(
+        (n) =>
+          `<button type="button" class="journey-step-pill" data-journey-pill="${escapeHtml(n.id)}">${escapeHtml(n.step)} ${escapeHtml(n.short)}</button>`
+      )
+      .join('');
+  }
+  const railButtons = stepRail ? Array.from(stepRail.querySelectorAll('[data-journey-pill]')) : [];
+
+  function syncModeVisuals() {
+    const modeInfo = journeyModes[activeMode] || journeyModes.dataflow;
+    modeButtons.forEach((btn) => {
+      const isActive = btn.dataset.journeyMode === activeMode;
+      btn.classList.toggle('active', isActive);
+      btn.setAttribute('aria-selected', String(isActive));
+    });
+    if (modeBanner) {
+      if (typeof modeBanner.setAttribute === 'function') {
+        modeBanner.setAttribute('data-mode', activeMode);
+      }
+      modeBanner.innerHTML = `<div>${modeInfo.banner}</div><span class="tag tag-done">已切换为重点精简视图 · 点击下方可展开全部 13 项</span>`;
+    }
+    svgNodes.forEach((g) => {
+      const nodeId = g.dataset.journeyNode;
+      const data = journeyNodes.find((item) => item.id === nodeId);
+      if (!data) {
+        return;
+      }
+      const subEl = g.querySelector('.journey-node-sub');
+      if (subEl && data.modeSub && data.modeSub[activeMode]) {
+        subEl.textContent = data.modeSub[activeMode];
+      }
+      const isPerfHotspot =
+        activeMode === 'perf' && (nodeId === 'mpp_encoder_4' || nodeId === 'rknn_npu' || nodeId === 'rga_scale' || nodeId === 'mpp_decoder');
+      const isFaultKey =
+        activeMode === 'fault' && (nodeId === 'v4l2_dmabuf' || nodeId === 'mpp_decoder' || nodeId === 'post_bytetrack' || nodeId === 'rga_isolate_copy');
+      g.classList.toggle('is-hotspot', isPerfHotspot);
+      g.classList.toggle('is-fault', isFaultKey);
+    });
+    persistJourneyState();
+  }
+
+  function buildFocusedCards(node, nextNode, modeNote) {
+    if (activeMode === 'thread') {
+      return [
+        { label: '所在设备', val: node.device },
+        { label: '所在进程', val: node.process },
+        { label: '所在线程', val: node.thread },
+        { label: '调度 / 同步与等待条件', val: node.syncMethod }
+      ];
+    }
+    if (activeMode === 'memory') {
+      return [
+        { label: '内存所有者', val: node.owner },
+        { label: '数据载体', val: node.carrier },
+        { label: '是否发生拷贝', val: node.copyStatus },
+        { label: '资源释放条件与时机', val: node.releaseTiming }
+      ];
+    }
+    if (activeMode === 'dmabuf') {
+      return [
+        { label: 'DMA-BUF 载体形态', val: node.carrier },
+        { label: '映射与所有权池', val: node.owner },
+        { label: '硬件/Cache 同步方式', val: node.syncMethod },
+        { label: 'FD / 内存释放时机', val: node.releaseTiming }
+      ];
+    }
+    if (activeMode === 'perf') {
+      return [
+        { label: '实测耗时 / 吞吐', val: node.latency },
+        { label: '执行硬件设备', val: node.device },
+        { label: '拷贝与带宽开销', val: node.copyStatus },
+        { label: '性能定位与调优重点', val: modeNote }
+      ];
+    }
+    if (activeMode === 'fault') {
+      return [
+        { label: '本节点典型异常与影响范围', val: modeNote },
+        { label: '故障隔离 / 同步边界', val: node.syncMethod },
+        { label: '异常处理后的释放行为', val: node.releaseTiming },
+        { label: '源码防线位置', val: node.source, isCode: true }
+      ];
+    }
+    // Default: dataflow
+    return [
+      { label: '输入格式', val: node.inFormat },
+      { label: '输出格式', val: node.outFormat },
+      { label: '核心处理动作', val: node.role },
+      { label: '下一站去向', val: nextNode ? `${nextNode.step} ${nextNode.title}` : '终端 RTSP 播放 / 录制闭环结束' }
+    ];
+  }
+
+  function syncUrlForNode(nodeId) {
+    if (typeof window === 'undefined' || !window.location) return;
+    const h = window.location.hash || '';
+    if (h.startsWith('#/project/frame-journey')) {
+      const targetHash = `#/project/frame-journey/${nodeId}`;
+      if (h !== targetHash && typeof window.history.replaceState === 'function') {
+        window.history.replaceState(null, '', targetHash);
+        const routeBadge = document.getElementById('docRouteBadge');
+        if (routeBadge) routeBadge.textContent = targetHash;
+        try {
+          localStorage.setItem('edgevision_doc_last_route_v1', JSON.stringify(targetHash));
+        } catch {
+          // Ignore storage error
+        }
+      }
+    }
+  }
+
+  function renderJourneyNode(id, opts = {}) {
+    const idx = journeyNodes.findIndex((item) => item.id === id);
+    if (idx === -1) {
+      return;
+    }
+    activeNodeId = id;
+    const node = journeyNodes[idx];
+    const prevNode = idx > 0 ? journeyNodes[idx - 1] : null;
+    const nextNode = idx < journeyNodes.length - 1 ? journeyNodes[idx + 1] : null;
+    const modeInfo = journeyModes[activeMode] || journeyModes.dataflow;
+    const modeNote = (node.modeNotes && node.modeNotes[activeMode]) || '';
+
+    svgNodes.forEach((g) => {
+      const match = g.dataset.journeyNode === id;
+      g.classList.toggle('active', match);
+      g.setAttribute('aria-pressed', String(match));
+    });
+    railButtons.forEach((b) => {
+      b.classList.toggle('active', b.dataset.journeyPill === id);
+    });
+
+    const focusedCards = buildFocusedCards(node, nextNode, modeNote);
+    const allSpecs = [
+      { label: '所在设备', val: node.device },
+      { label: '所在进程', val: node.process },
+      { label: '所在线程', val: node.thread },
+      { label: '输入格式', val: node.inFormat },
+      { label: '输出格式', val: node.outFormat },
+      { label: '数据载体', val: node.carrier },
+      { label: '内存所有者', val: node.owner },
+      { label: '是否发生拷贝', val: node.copyStatus },
+      { label: '同步方式', val: node.syncMethod },
+      { label: '资源释放时机', val: node.releaseTiming, span: 'span-2' },
+      { label: '实测耗时', val: node.latency },
+      { label: '对应源码', val: node.source, span: 'span-3', isCode: true }
+    ];
+
+    if (inspector.style) {
+      inspector.style.borderLeftColor = modeInfo.borderColor;
+    }
+    inspector.innerHTML = `
+      <div class="journey-inspector-head">
+        <div>
+          <div class="arch-inspector-badges">
+            <span class="arch-chip">第 ${escapeHtml(node.step)} / 15 站</span>
+            <span class="arch-chip">当前聚焦：${escapeHtml(modeInfo.label)}</span>
+          </div>
+          <h4 class="arch-inspector-title">${escapeHtml(node.title)}</h4>
+          <p class="arch-inspector-sub">${escapeHtml(node.role)}</p>
+        </div>
+        <div class="journey-nav-btns">
+          <button type="button" class="arch-inspector-btn" data-journey-step="${prevNode ? escapeHtml(prevNode.id) : ''}" ${prevNode ? '' : 'disabled'}>
+            ← 上一站${prevNode ? ` (${escapeHtml(prevNode.short)})` : ''}
+          </button>
+          <button type="button" class="arch-inspector-btn" data-journey-step="${nextNode ? escapeHtml(nextNode.id) : ''}" ${nextNode ? '' : 'disabled'}>
+            下一站${nextNode ? ` (${escapeHtml(nextNode.short)})` : ''} →
+          </button>
+        </div>
+      </div>
+
+      <div class="journey-spotlight" style="border-left-color: ${escapeHtml(modeInfo.borderColor)};">
+        <strong>🔍 ${escapeHtml(modeInfo.label)}核心聚焦：</strong>${escapeHtml(modeNote)}
+      </div>
+
+      <div class="journey-focus-grid">
+        ${focusedCards
+          .map(
+            (s) => `
+          <div class="journey-spec-item">
+            <div class="journey-spec-label">${escapeHtml(s.label)}</div>
+            <div class="journey-spec-val">${s.isCode ? `<code>${escapeHtml(s.val)}</code>` : escapeHtml(s.val)}</div>
+          </div>`
+          )
+          .join('')}
+      </div>
+
+      <details class="journey-details">
+        <summary>📋 查看该节点全部技术细节（13 项完整字段与源码路径） ▾</summary>
+        <div class="journey-spec-grid">
+          ${allSpecs
+            .map(
+              (s) => `
+            <div class="journey-spec-item ${s.span || ''}">
+              <div class="journey-spec-label">${escapeHtml(s.label)}</div>
+              <div class="journey-spec-val">${s.isCode ? `<code>${escapeHtml(s.val)}</code>` : escapeHtml(s.val)}</div>
+            </div>`
+            )
+            .join('')}
+        </div>
+      </details>
+
+      <details class="journey-details journey-qa-details">
+        <summary>💡 面试高频追问：${escapeHtml(node.qa)} ▾</summary>
+        <div class="journey-qa-box" style="margin-top: 10px;">
+          <div class="journey-qa-title">💡 ${escapeHtml(node.qa)}</div>
+          <div class="journey-qa-body">${escapeHtml(node.qaAns)}</div>
+        </div>
+      </details>
+    `;
+
+    inspector.querySelectorAll('[data-journey-step]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const targetId = btn.dataset.journeyStep;
+        if (targetId) {
+          renderJourneyNode(targetId, { syncUrl: true });
+        }
+      });
+    });
+
+    persistJourneyState();
+    if (opts.syncUrl) {
+      syncUrlForNode(id);
+    }
+  }
+
+  modeButtons.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      activeMode = btn.dataset.journeyMode || 'dataflow';
+      syncModeVisuals();
+      renderJourneyNode(activeNodeId, { syncUrl: false });
+    });
+  });
+
+  svgNodes.forEach((node) => {
+    node.addEventListener('click', () => renderJourneyNode(node.dataset.journeyNode, { syncUrl: true }));
+    node.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        renderJourneyNode(node.dataset.journeyNode, { syncUrl: true });
+      }
+    });
+  });
+
+  railButtons.forEach((btn) => {
+    btn.addEventListener('click', () => renderJourneyNode(btn.dataset.journeyPill, { syncUrl: true }));
+  });
+
+  if (typeof window !== 'undefined') {
+    window.__journeySelectNode = (nodeId) => {
+      setJourneyView('detail15');
+      renderJourneyNode(nodeId, { syncUrl: false });
+    };
+  }
+
+  setJourneyView(activeView);
+  syncModeVisuals();
+  renderJourneyNode(activeNodeId, { syncUrl: false });
+
+  // Interactive 3-Core ReorderBuffer Out-of-Order Execution Demo
+  const stageEl = document.getElementById('reorderAnimStage');
+  const playBtn = document.getElementById('reorderAnimPlayBtn');
+  const stepBtn = document.getElementById('reorderAnimStepBtn');
+  const resetBtn = document.getElementById('reorderAnimResetBtn');
+  if (stageEl) {
+    const frames = [
+      {
+        title: 't=0 · 顺序投递入共享 NpuPool::input_ 队列（next_ = 100）',
+        c0: [{ id: 100, st: 'running', txt: '帧 100 (重帧推理中…)' }],
+        c1: [{ id: 101, st: 'running', txt: '帧 101 (推理中…)' }],
+        c2: [{ id: 102, st: 'running', txt: '帧 102 (推理中…)' }],
+        finished: [],
+        pending: [],
+        output: [],
+        note: '3 个 worker 同时从有界输入池领走 100/101/102，帧 103 在输入队列排队。'
+      },
+      {
+        title: 't=1 · Core 1 率先完成帧 101，Core 1 紧接领走帧 103',
+        c0: [{ id: 100, st: 'running', txt: '帧 100 (仍在推理)' }],
+        c1: [{ id: 101, st: 'done', txt: '101 完工' }, { id: 103, st: 'running', txt: '帧 103 (推理中)' }],
+        c2: [{ id: 102, st: 'running', txt: '帧 102 (即将完工)' }],
+        finished: ['101'],
+        pending: ['101 (等 100)'],
+        output: [],
+        note: '101 != next_(100)！ReorderBuffer 将 101 暂存 std::map pending_ 并继续等待 100。'
+      },
+      {
+        title: 't=2 · Core 2 完成帧 102（连续两帧在 Core 0 前完工）',
+        c0: [{ id: 100, st: 'running', txt: '帧 100 (收尾中)' }],
+        c1: [{ id: 101, st: 'done', txt: '101' }, { id: 103, st: 'running', txt: '帧 103' }],
+        c2: [{ id: 102, st: 'done', txt: '102 完工' }],
+        finished: ['101', '102'],
+        pending: ['101', '102'],
+        output: [],
+        note: '完成顺序已达 101 → 102，但 100 仍在途且未超过滑窗上限(window=3)，严格阻塞保序。'
+      },
+      {
+        title: 't=3 · Core 0 完成帧 100！触发 ReorderBuffer::advance() 连环冲刷',
+        c0: [{ id: 100, st: 'done', txt: '100 完工!' }],
+        c1: [{ id: 101, st: 'done', txt: '101' }, { id: 103, st: 'running', txt: '帧 103' }],
+        c2: [{ id: 102, st: 'done', txt: '102' }],
+        finished: ['101', '102', '100'],
+        pending: [],
+        output: ['100', '101', '102'],
+        note: '100 一到立刻与 pending_ 中已就绪的 101、102 一次性按序推进 ready_ 队列并唤醒输出线程！'
+      },
+      {
+        title: 't=4 · Core 1 完成帧 103，直接匹配 next_=103 秒速放行',
+        c0: [{ id: 100, st: 'done', txt: '100' }],
+        c1: [{ id: 101, st: 'done', txt: '101' }, { id: 103, st: 'done', txt: '103 完工' }],
+        c2: [{ id: 102, st: 'done', txt: '102' }],
+        finished: ['101', '102', '100', '103'],
+        pending: [],
+        output: ['100', '101', '102', '103'],
+        note: '输入 100→101→102→103，完成 101→102→100→103，经 ReorderBuffer 吐出严格保持 100→101→102→103，保护 ByteTrack 时间单调性！'
+      }
+    ];
+    let animIdx = 0;
+    let timer = null;
+
+    function renderAnim() {
+      const f = frames[animIdx];
+      const renderChips = (list) =>
+        list.length
+          ? list.map((x) => `<span class="reorder-chip ${x.st}">${escapeHtml(x.txt)}</span>`).join('')
+          : `<span style="font-size:11.5px; color:var(--subtle);">空闲</span>`;
+      stageEl.innerHTML = `
+        <div style="font-size:13px; font-weight:700; color:var(--primary); margin-bottom:10px;">${escapeHtml(f.title)}</div>
+        <div class="reorder-cores-grid">
+          <div class="reorder-core-lane"><div class="reorder-core-title">NPU Core 0</div><div class="reorder-bar-row">${renderChips(f.c0)}</div></div>
+          <div class="reorder-core-lane"><div class="reorder-core-title">NPU Core 1</div><div class="reorder-bar-row">${renderChips(f.c1)}</div></div>
+          <div class="reorder-core-lane"><div class="reorder-core-title">NPU Core 2</div><div class="reorder-bar-row">${renderChips(f.c2)}</div></div>
+        </div>
+        <div class="reorder-status-row">
+          <div class="reorder-stage-box"><strong>实际推理完成顺序</strong>${f.finished.length ? f.finished.map((x) => `<span class="reorder-chip waiting">${escapeHtml(x)}</span>`).join(' → ') : '等待中…'}</div>
+          <div class="reorder-stage-box"><strong>ReorderBuffer pending_ (std::map)</strong>${f.pending.length ? f.pending.map((x) => `<span class="reorder-chip waiting">${escapeHtml(x)}</span>`).join(' ') : '空'}</div>
+          <div class="reorder-stage-box"><strong>严格保序输出 (ready_)</strong>${f.output.length ? f.output.map((x) => `<span class="reorder-chip done">${escapeHtml(x)}</span>`).join(' → ') : '等待帧 100…'}</div>
+        </div>
+        <div style="margin-top:8px; font-size:12px; color:var(--muted);">💡 ${escapeHtml(f.note)}</div>
+      `;
+    }
+
+    if (playBtn) {
+      playBtn.addEventListener('click', () => {
+        if (timer) clearInterval(timer);
+        animIdx = 0;
+        renderAnim();
+        timer = setInterval(() => {
+          if (animIdx < frames.length - 1) {
+            animIdx += 1;
+            renderAnim();
+          } else {
+            clearInterval(timer);
+            timer = null;
+          }
+        }, 1200);
+      });
+    }
+    if (stepBtn) {
+      stepBtn.addEventListener('click', () => {
+        if (timer) { clearInterval(timer); timer = null; }
+        animIdx = (animIdx + 1) % frames.length;
+        renderAnim();
+      });
+    }
+    if (resetBtn) {
+      resetBtn.addEventListener('click', () => {
+        if (timer) { clearInterval(timer); timer = null; }
+        animIdx = 0;
+        renderAnim();
+      });
+    }
+    renderAnim();
+  }
+}
+
+initFrameJourney();
+
+// ============================================================================
+// Documentation 3-Column Portal Engine (Hash Router, Sidebar, TOC, Search, Mastery)
+// ============================================================================
+const DOC_MASTERY_KEY = 'edgevision_doc_mastery_v1';
+const DOC_LAST_ROUTE_KEY = 'edgevision_doc_last_route_v1';
+const DOC_THEME_KEY = 'edgevision_doc_theme_v1';
+const DOC_INTERVIEW_MODE_KEY = 'edgevision_doc_interview_mode_v1';
+
+const docGroups = [
+  { id: 'arch-core', label: '核心架构专题（P0/P1）' },
+  { id: 'project', label: '阶段实战（M0–M6）' },
+  { id: 'foundations', label: '基础知识体系' },
+  { id: 'interview', label: '面试冲刺训练' }
+];
+
+const docChapters = [
+  {
+    id: 'home',
+    group: null,
+    route: '#/home',
+    breadcrumb: '学习首页',
+    title: '学习首页 · 双板全景与 M0–M6 演进',
+    short: '学习首页',
+    goal: '总览 鲁班猫 1N (RK3566) + 鲁班猫 4 (RK3588S) 双板硬件拓扑、端到端数据流以及 M0→M6 七阶段全部交付成果。',
+    sections: ['overview', 'roadmap'],
+    children: []
+  },
+  {
+    id: 'frame-journey',
+    group: 'arch-core',
+    route: '#/project/frame-journey',
+    breadcrumb: '核心架构专题 / 一帧旅程',
+    title: '《一帧图像的旅程》· 7 步概览 × 15 站 × 6 工程视角',
+    short: '🎞️ 一帧图像的旅程',
+    goal: '先用 7 步概览建立心智模型，再点击展开 15 站拓扑并切换 6 种工程聚焦视角（同步 URL、可交互演示 3 核保序）。',
+    sections: ['frame-journey'],
+    children: [
+      { route: '#/project/frame-journey/v4l2_dmabuf', label: '04 · V4L2 → DMA-BUF FD', journeyNode: 'v4l2_dmabuf' },
+      { route: '#/project/frame-journey/mpp_decoder', label: '08 · MPP 硬解与分叉点', journeyNode: 'mpp_decoder' },
+      { route: '#/project/frame-journey/rknn_npu', label: '10 · RKNN 3核 NPU 推理', journeyNode: 'rknn_npu' },
+      { route: '#/project/frame-journey/rga_isolate_copy', label: '12 · RGA 隔离副本防 DPB 污染', journeyNode: 'rga_isolate_copy' }
+    ]
+  },
+  {
+    id: 'design-decisions',
+    group: 'arch-core',
+    route: '#/project/design-decisions',
+    breadcrumb: '核心架构专题 / 设计决策',
+    title: '项目需求与 12 项核心架构设计决策（为什么这样设计）',
+    short: '📐 架构设计决策 (P0)',
+    goal: '从 1.49 Gbps 原始视频超限等定量约束出发，按「需求 → 可选方案 → 选择 → 理由 → 代价 → 验证」推导全部 12 项设计决策。',
+    sections: ['design-decisions-doc'],
+    children: [
+      { route: '#/project/design-decisions#dd-nv12-math', label: '01 为何不传原始 NV12 (1.49Gbps)', anchor: 'dd-nv12-math' },
+      { route: '#/project/design-decisions#dd-matrix', label: '02 12 项架构决策推导卡', anchor: 'dd-matrix' }
+    ]
+  },
+  {
+    id: 'lifecycle',
+    group: 'arch-core',
+    route: '#/project/lifecycle',
+    breadcrumb: '核心架构专题 / 程序生命周期',
+    title: '《一个程序的生命周期》：从启动、运行到零泄漏退出',
+    short: '🔄 程序生命周期 (P0)',
+    goal: '对照 ipc_main.cpp 与 stream_main.cpp 源码理清信号屏蔽、首帧启动 NpuPool、失败回滚与严格停机 join 顺序。',
+    sections: ['lifecycle-doc'],
+    children: [
+      { route: '#/project/lifecycle#lc-overview-svg', label: '01 启动到退出全景流程图', anchor: 'lc-overview-svg' },
+      { route: '#/project/lifecycle#lc-code-trace', label: '02 双程序调用与释放对照', anchor: 'lc-code-trace' },
+      { route: '#/project/lifecycle#lc-deep-qa', label: '03 7 大并发停机追问精讲', anchor: 'lc-deep-qa' }
+    ]
+  },
+  {
+    id: 'objects',
+    group: 'arch-core',
+    route: '#/project/objects',
+    breadcrumb: '核心架构专题 / 核心对象',
+    title: '核心数据结构与对象关系（13 个 C++ 类 & 7 层内存模型）',
+    short: '🧱 核心对象关系 (P0)',
+    goal: '拆解 13 个核心 C++ 类的创建/持有/修改/析构契约，并严格区分 FrameBuffer、控制块、FD、virt_addr 与 DPB 参考帧。',
+    sections: ['objects-doc'],
+    children: [
+      { route: '#/project/objects#obj-map-panel', label: '01 13 个核心 C++ 对象地图', anchor: 'obj-map-panel' },
+      { route: '#/project/objects#obj-7layer-svg', label: '02 7 层所有权与内存实体图', anchor: 'obj-7layer-svg' }
+    ]
+  },
+  {
+    id: 'concurrency-map',
+    group: 'arch-core',
+    route: '#/project/concurrency-map',
+    breadcrumb: '核心架构专题 / 线程与阻塞',
+    title: '《线程、队列与阻塞关系图》：edge_vision 并发与 6 种故障模拟',
+    short: '🧵 线程队列阻塞图 (P0)',
+    goal: '基于源码实态查清全部 14 个应用线程与 4 类队列的容量/锁/唤醒边界，并切换 6 种运行故障场景推演水位与释放。',
+    sections: ['concurrency-map-doc'],
+    children: []
+  },
+  {
+    id: 'memory-budget',
+    group: 'arch-core',
+    route: '#/project/memory-budget',
+    breadcrumb: '核心架构专题 / 内存预算',
+    title: '《一帧图像到底占用了多少内存》：对齐计算与系统三账对比',
+    short: '💾 单帧与系统内存 (P1)',
+    goal: '精确核算单帧 NV12/1088 对齐/RGB/Tensor 字节数，对比四路理论值、配置上限与 126,948 KiB 实测 VmRSS 差异。',
+    sections: ['memory-budget-doc'],
+    children: [
+      { route: '#/project/memory-budget#mem-single-frame', label: '01 单帧理论与对齐占用', anchor: 'mem-single-frame' },
+      { route: '#/project/memory-budget#mem-system-budget', label: '02 系统预算与 RSS 归因', anchor: 'mem-system-budget' }
+    ]
+  },
+  {
+    id: 'quickstart',
+    group: 'arch-core',
+    route: '#/project/quickstart',
+    breadcrumb: '核心架构专题 / 从零运行',
+    title: '项目从零构建与运行手册（12 步实机操作 · 3 种实验模式）',
+    short: '🚀 从零运行手册 (P0)',
+    goal: '从硬件确认、直连网络、CMake 编译与 11/11 CTest 到 MediaMTX、ev_ipc、edge_vision 与 MQTT 验收的完整实机指令链。',
+    sections: ['quickstart-doc'],
+    children: []
+  },
+  {
+    id: 'm0',
+    group: 'project',
+    route: '#/project/m0',
+    breadcrumb: '项目实战 / M0 工程底座',
+    title: 'M0 · 环境搭建 · 4 层架构与 Modern CMake 13 库',
+    short: 'M0 环境与架构',
+    goal: '掌握「无硬件逻辑 vs SDK 私有封装」的 4 层解耦规范、13 个静态库拼装方式、以及双板实测数据与 ASan/TSan 门禁。',
+    sections: ['code-arch', 'metrics'],
+    children: [
+      { route: '#/project/m0', label: '01 分层软件架构图', anchor: 'code-arch' },
+      { route: '#/project/m0/code-map', label: '02 CMake 13 库代码地图', anchor: 'codeArchGrid' },
+      { route: '#/project/m0/metrics', label: '03 板端实测证据墙 & ASan', anchor: 'metrics' }
+    ]
+  },
+  {
+    id: 'm1',
+    group: 'project',
+    route: '#/project/m1',
+    breadcrumb: '项目实战 / M1 图像采集',
+    title: 'M1 · V4L2 图像采集 · DMA-BUF 与并发队列',
+    short: 'M1 V4L2 图像采集',
+    goal: '理解 MPLANE 1-plane NV12 采集、VIDIOC_EXPBUF 导出 DMA-BUF、缓冲配额公式以及 Aliasing shared_ptr 与锁外析构防死锁。',
+    sections: ['diagrams'],
+    defaultTab: 'm1-overview',
+    children: [
+      { route: '#/project/m1', label: '01 全链路框图 & 方案对比', tab: 'm1-overview' },
+      { route: '#/project/m1/dmabuf', label: '02 DMA-BUF 零拷贝 & 配额', tab: 'dataflow' },
+      { route: '#/project/m1/capture', label: '03 采集完整流程 (open→stop)', tab: 'v4l2' },
+      { route: '#/project/m1/lifetime', label: '04 Aliasing 指针生命周期', tab: 'lifetime' },
+      { route: '#/project/m1/queue', label: '05 BoundedQueue 锁外析构', tab: 'queue' }
+    ]
+  },
+  {
+    id: 'm2',
+    group: 'project',
+    route: '#/project/m2',
+    breadcrumb: '项目实战 / M2 AI 推理',
+    title: 'M2 · RGA3 硬件预处理 · RKNN 与 NEON 后处理',
+    short: 'M2 AI 推理与优化',
+    goal: '掌握 RGA3 硬件 Letterbox 零拷贝（1.99 ms）、9 输出 YOLOv8n 拆头与 INT8 16-bit 无分支 NEON 后处理（4.52×）。',
+    sections: ['m2-diagrams'],
+    defaultTab: 'm2-overview',
+    children: [
+      { route: '#/project/m2', label: '01 M2 全链路与 5 大难题', tab: 'm2-overview' },
+      { route: '#/project/m2/rga', label: '02 RGA 7 步硬件零拷贝', tab: 'm2-rga' },
+      { route: '#/project/m2/neon', label: '03 NEON 无分支 DFL 后处理', tab: 'm2-neon' },
+      { route: '#/project/m2/int8', label: '04 INT8 量化与单核 30 FPS', tab: 'm2-int8' },
+      { route: '#/project/m2/debug', label: '05 M2 实机排障与版本契约', tab: 'm2-debug' }
+    ]
+  },
+  {
+    id: 'm3',
+    group: 'project',
+    route: '#/project/m3',
+    breadcrumb: '项目实战 / M3 音视频与多核池',
+    title: 'M3 · 三核 NPU 池 · MPP 硬编解 · H1 缓存一致性',
+    short: 'M3 音视频 & H1 排障',
+    goal: '吃透 rknn_dup_context 3 核并行池（120.2 FPS）、Non-coherent DMA H1 2×2 正交排查、滑动窗口保序与原地 NV12 OSD。',
+    sections: ['m3-npu-pool'],
+    defaultTab: 'm3-arch',
+    children: [
+      { route: '#/project/m3', label: '01 三核架构总览 & 120 FPS', tab: 'm3-arch' },
+      { route: '#/project/m3/dataflow', label: '02 数据流与零拷贝三形态', tab: 'm3-dataflow' },
+      { route: '#/project/m3/reorder', label: '03 ReorderBuffer 与 DPB 隔离', tab: 'm3-reorder' },
+      { route: '#/project/m3/concurrency', label: '04 并发原语与停机防线', tab: 'm3-concurrency' },
+      { route: '#/project/m3/perf', label: '05 三核吞吐 3.92× 与 DVFS', tab: 'm3-perf' },
+      { route: '#/project/m3/h1', label: '06 H1 缓存一致性排障 ★', tab: 'm3-h1' },
+      { route: '#/project/m3/stream', label: '07 MPP + NV12 OSD + RTSP', tab: 'm3-stream' },
+      { route: '#/project/m3/cases', label: '08 实机经典排障案例', tab: 'm3-cases' },
+      { route: '#/project/m3/practice', label: '09 90s 口播与 12h 收尾', tab: 'm3-practice' }
+    ]
+  },
+  {
+    id: 'm4',
+    group: 'project',
+    route: '#/project/m4',
+    breadcrumb: '项目实战 / M4 多路网关',
+    title: 'M4 · 四路 60 FPS 边缘分析网关 · ByteTrack · MQTT',
+    short: 'M4 多路分析网关',
+    goal: '理解「状态私有、算力池化」设计：先准入（in_flight<=4）再发 frame_id、纯 C++17 无 ReID ByteTrack 与断连 18.2s 隔离。',
+    sections: ['m4-gateway'],
+    defaultTab: 'm4-flow',
+    children: [
+      { route: '#/project/m4', label: '01 四路流水线与准入保序', tab: 'm4-flow' },
+      { route: '#/project/m4/decisions', label: '02 ByteTrack & 异步 MQTT', tab: 'm4-decisions' },
+      { route: '#/project/m4/debug', label: '03 双故障隔离实证', tab: 'm4-debug' },
+      { route: '#/project/m4/soak', label: '04 21 分钟四路稳态指标', tab: 'm4-soak' },
+      { route: '#/project/m4/practice', label: '05 M4 60s 口播 & 问答', tab: 'm4-practice' }
+    ]
+  },
+  {
+    id: 'm5',
+    group: 'project',
+    route: '#/project/m5',
+    breadcrumb: '项目实战 / M5 调优驱动与 12h',
+    title: 'M5 · 大小核 SCHED_FIFO 调优 · IMX415 驱动 · 12h 拷机',
+    short: 'M5 性能优化 & 12h',
+    goal: '掌握 perf 定位 35.37% H.264 热点、Config C (A55+A76+FIFO20 P99 161.5ms)、IMX415 DTS/3A 闭环与 12h 259 万帧验证。',
+    sections: ['m5-tuning'],
+    defaultTab: 'm5-overview',
+    children: [
+      { route: '#/project/m5', label: '01 M5 三阶段闭环总览', tab: 'm5-overview' },
+      { route: '#/project/m5/perf', label: '02 perf 热点 & Config A-D', tab: 'm5-perf' },
+      { route: '#/project/m5/driver', label: '03 IMX415 DTS 与 3A 闭环', tab: 'm5-driver' },
+      { route: '#/project/m5/debug', label: '04 7 大 Debug & 11/11 门禁', tab: 'm5-debug' },
+      { route: '#/project/m5/soak', label: '05 12h 259 万帧曲线与边界', tab: 'm5-soak' },
+      { route: '#/project/m5/practice', label: '06 M5 90s 口播与练习', tab: 'm5-practice' }
+    ]
+  },
+  {
+    id: 'm6',
+    group: 'project',
+    route: '#/project/m6',
+    breadcrumb: '项目实战 / M6 量化与带宽',
+    title: 'M6 · COCO 500 图 INT8 帕累托 · DMC/NPU 双扫频',
+    short: 'M6 模型量化与带宽',
+    goal: '量化评估 INT8 mAP 损失 (-0.5625 pp)、channel vs layer (+1.015 pp)、混合精度取舍、DMC DDR 扫频与 want_float=0 优化。',
+    sections: ['m6-quant'],
+    defaultTab: 'm6-eval',
+    children: [
+      { route: '#/project/m6', label: '01 COCO 500 图与实机排障', tab: 'm6-eval' },
+      { route: '#/project/m6/pareto', label: '02 16 组帕累托方案对比', tab: 'm6-pareto' },
+      { route: '#/project/m6/bandwidth', label: '03 DMC/NPU 扫频 & want_float', tab: 'm6-bandwidth' },
+      { route: '#/project/m6/interview', label: '04 面试关注点与 60s 口播', tab: 'm6-interview' }
+    ]
+  },
+
+  // Foundations
+  {
+    id: 'cpp',
+    group: 'foundations',
+    route: '#/cpp',
+    breadcrumb: '基础知识 / C / C++17',
+    title: 'C / C++17 嵌入式实战（左值右值 · 移动 · Lambda · RAII · 并发）',
+    short: 'C / C++17 核心实战',
+    goal: '将现代 C++ 核心语言机制与 EdgeVision-RK 源码深度绑定：从 O(1) Move-only fd、Aliasing 智能指针到 ARMv8 弱内存序。',
+    sections: ['cpp17-embedded'],
+    children: [
+      { route: '#/cpp', label: '总纲 · 三大实战支柱', anchor: 'cpp17-pillars' },
+      { route: '#/cpp/lvalue-rvalue', label: '01 左值、右值与引用分工', anchor: 'cpp17-values' },
+      { route: '#/cpp/move', label: '02 移动语义与五法则', anchor: 'cpp17-move' },
+      { route: '#/cpp/lambda', label: '03 Lambda 与表达式捕获', anchor: 'cpp17-lambda' },
+      { route: '#/cpp/raii', label: '04 RAII 与智能指针 ★', anchor: 'cpp17-raii' },
+      { route: '#/cpp/concurrency', label: '05 并行与并发 & ARM 内存序', anchor: 'cpp17-concurrency' }
+    ]
+  },
+  {
+    id: 'linux',
+    group: 'foundations',
+    route: '#/linux',
+    breadcrumb: '基础知识 / Linux 驱动 (V4L2)',
+    title: 'Linux V4L2 摄像头驱动从 0 到 1（L0–L5 + 30 讲提炼）',
+    short: 'Linux V4L2 驱动精讲',
+    goal: '结合 30 讲系统知识与 1N IMX415 源码，理清 v4l2_device/subdev/video_device、DTS OF Graph、probe/ops、3A 闭环与 vb2。',
+    sections: ['v4l2-deep'],
+    defaultTab: 'v4l2-l0',
+    children: [
+      { route: '#/linux', label: 'L0 硬件双面与五对象全景', tab: 'v4l2-l0' },
+      { route: '#/linux/dts', label: 'L1 设备树 DTS 与 OF Graph', tab: 'v4l2-l1' },
+      { route: '#/linux/sensor', label: 'L2 Sensor 驱动精读 (imx415)', tab: 'v4l2-l2' },
+      { route: '#/linux/mc-3a', label: 'L3 异步绑定 · MC 与 3A 闭环', tab: 'v4l2-l3' },
+      { route: '#/linux/vb2', label: 'L4 vb2 引擎与四层零拷贝', tab: 'v4l2-l4' },
+      { route: '#/linux/bringup', label: 'L5 1N 排障手册 & 30 讲索引', tab: 'v4l2-l5' }
+    ]
+  },
+  {
+    id: 'linux-ipc',
+    group: 'foundations',
+    route: '#/linux/ipc',
+    breadcrumb: '基础知识 / Linux 系统编程',
+    title: 'Linux IPC · eventfd / Self-Pipe 唤醒与异步信号安全',
+    short: 'Linux IPC & 信号停机',
+    goal: '理解单进程共享 DMA-BUF vs MediaMTX 进程分离边界、eventfd/WakePipe + poll() 唤醒与 pthread_sigmask + sigtimedwait 安全退出。',
+    sections: ['linux-ipc-doc'],
+    children: [
+      { route: '#/linux/ipc#ipc-boundary', label: '01 进程边界与隔离决策', anchor: 'ipc-boundary' },
+      { route: '#/linux/ipc#ipc-mechanisms', label: '02 IPC 与唤醒原语对比表', anchor: 'ipc-mechanisms' },
+      { route: '#/linux/ipc#ipc-signal-flow', label: '03 统一唤醒闭环图', anchor: 'ipc-signal-flow' },
+      { route: '#/linux/ipc#ipc-code', label: '04 源码片段与面试追问', anchor: 'ipc-code' }
+    ]
+  },
+  {
+    id: 'network',
+    group: 'foundations',
+    route: '#/network',
+    breadcrumb: '基础知识 / 网络编程',
+    title: '网络编程 · RTSP/TCP 流媒体与零依赖 POSIX MQTT 3.1.1',
+    short: '网络编程 (RTSP/MQTT)',
+    goal: '理解千兆 RTSP Interleaved TCP、RtspSource 等 IDR 状态机、手写非阻塞 POSIX MQTT 客户端与 SIGPIPE 隔离机制。',
+    sections: ['network-doc'],
+    children: [
+      { route: '#/network#net-rtsp', label: '01 RTSP/TCP vs UDP 选型', anchor: 'net-rtsp' },
+      { route: '#/network#net-mqtt', label: '02 手写 POSIX MQTT 3.1.1', anchor: 'net-mqtt' },
+      { route: '#/network#net-code', label: '03 非阻塞发包与高频追问', anchor: 'net-code' }
+    ]
+  },
+  {
+    id: 'os',
+    group: 'foundations',
+    route: '#/os',
+    breadcrumb: '基础知识 / 操作系统与体系结构',
+    title: '操作系统 · Cache 一致性 · ARMv8 内存序 · 异构调度',
+    short: '操作系统 & 硬件体系',
+    goal: '打通 CPU L1–L3 Cache 与伪共享、Non-coherent DMA 与 MT_NORMAL_NC、dmb ish 边界、IOMMU 页表及大小核 SCHED_FIFO 调度。',
+    sections: ['os-doc'],
+    children: [
+      { route: '#/os#os-cache-dma', label: '01 Cache · 伪共享 & DMA', anchor: 'os-cache-dma' },
+      { route: '#/os#os-memory-order', label: '02 ARMv8 弱内存序 & dmb', anchor: 'os-memory-order' },
+      { route: '#/os#os-vmem-sched', label: '03 IOMMU · 调度与 ASan', anchor: 'os-vmem-sched' }
+    ]
+  },
+  {
+    id: 'edge-ai',
+    group: 'foundations',
+    route: '#/edge-ai',
+    breadcrumb: '基础知识 / 端侧 AI 部署',
+    title: '端侧 AI 部署完整框架（图优化 · 量化 · 排布 · 并发 · 卸载）',
+    short: '端侧 AI 部署框架',
+    goal: '建立面向 RKNN / TensorRT 的通用端侧部署方法论：ONNX 9 输出截断、仿射量化推导、NC1HWC2 零拷贝、多核调度与 NEON 卸载。',
+    sections: ['edge-ai-guide'],
+    children: [
+      { route: '#/edge-ai', label: '01 五大支柱全景', anchor: 'edge-ai-guide' },
+      { route: '#/edge-ai/graph', label: '02 图导出与 9 输出拆头', anchor: 'edgeAiNotes' },
+      { route: '#/edge-ai/ptq', label: '03 量化原理与直尺速通', anchor: 'quantDecisionMatrix' },
+      { route: '#/edge-ai/layout', label: '04 NPU 排布与零拷贝', anchor: 'npuLayoutAndZeroCopy' },
+      { route: '#/edge-ai/sched', label: '05 多核并发与 NEON 卸载', anchor: 'multiCoreScheduling' }
+    ]
+  },
+
+  // Interview Training
+  {
+    id: 'interview-cockpit',
+    group: 'interview',
+    route: '#/interview/cockpit',
+    breadcrumb: '面试训练 / 考前 10 分钟速查',
+    title: '⚡ 面试 10 分钟速查中控台 & 全项目实测证据墙',
+    short: '⚡ 10 分钟速查中控台',
+    goal: '临场考前快速过一遍：3 分钟项目全景总述稿、10 个防混淆核心指标卡、简历条目直达映射与全阶段 Benchmark/ASan 证据。',
+    sections: ['interview-cockpit', 'metrics'],
+    children: []
+  },
+  {
+    id: 'interview-chains',
+    group: 'interview',
+    route: '#/interview/chains',
+    breadcrumb: '面试训练 / 连环追问',
+    title: '🌳 5 条大厂“一问到底”连环追问树',
+    short: '🌳 5 条连环追问树',
+    goal: '模拟大厂技术面深挖路径：沿着因果链连串应答 4–6 问，不碎片化背题。',
+    sections: ['interview'],
+    defaultAnchor: 'deepDiveChains',
+    children: []
+  },
+  {
+    id: 'interview-bank',
+    group: 'interview',
+    route: '#/interview/bank',
+    breadcrumb: '面试训练 / 76 题题库',
+    title: '📝 76 题交互式面试题库（支持单题直达 #/interview/q23）',
+    short: '📝 76 题题库 (支持单题 URL)',
+    goal: '按技术域与追问链筛选刷题并打卡，支持通过独立链接（如 #/interview/q23）直接定位展开特定高难追问。',
+    sections: ['interview'],
+    defaultAnchor: 'qaList',
+    children: [
+      { route: '#/interview/bank', label: '全部 76 题浏览', anchor: 'qaList' },
+      { route: '#/interview/q2', label: '直达 Q2 · Aliasing 生命周期', questionId: 'q2' },
+      { route: '#/interview/q23', label: '直达 Q23 · INT8 整数预过滤 ★', questionId: 'q23' },
+      { route: '#/interview/q54', label: '直达 Q54 · H1 缓存一致性', questionId: 'q54' }
+    ]
+  }
+];
+
+function initDocPortal() {
+  if (typeof window === 'undefined' || !document.body || typeof document.createElement !== 'function') {
+    return;
+  }
+
+  const sidebarEl = document.getElementById('docSidebar');
+  const pageHeaderEl = document.getElementById('docPageHeader');
+  const mainEl = document.getElementById('docMain');
+  const tocEl = document.getElementById('docToc');
+  const pagerEl = document.getElementById('docPager');
+  const restoredBannerEl = document.getElementById('docRestoredBanner');
+  const restoredTextEl = document.getElementById('docRestoredText');
+  const restoredCloseBtn = document.getElementById('docRestoredClose');
+  const overallProgressEl = document.getElementById('docOverallProgressText');
+  const progressPillBtn = document.getElementById('docProgressPill');
+  const interviewModeBtn = document.getElementById('docInterviewModeBtn');
+  const themeBtn = document.getElementById('docThemeBtn');
+  const themeIconEl = document.getElementById('docThemeIcon');
+  const themeLabelEl = document.getElementById('docThemeLabel');
+
+  const searchModal = document.getElementById('docSearchModal');
+  const searchOpenBtn = document.getElementById('docSearchOpenBtn');
+  const searchCloseBtn = document.getElementById('docSearchCloseBtn');
+  const searchBackdrop = document.getElementById('docSearchBackdrop');
+  const searchInput = document.getElementById('docSearchInput');
+  const searchResults = document.getElementById('docSearchResults');
+
+  if (!sidebarEl || !pageHeaderEl || !mainEl || !tocEl || !pagerEl) {
+    return;
+  }
+
+  // Load persisted states
+  function loadJson(key, fallback) {
+    try {
+      const raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : fallback;
+    } catch {
+      return fallback;
+    }
+  }
+  function saveJson(key, value) {
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  const chapterMastery = loadJson(DOC_MASTERY_KEY, {});
+  const collapsedGroups = new Set();
+  const collapsedChapters = new Set();
+
+  function getChapterChecks(chapterId) {
+    const rec = chapterMastery[chapterId] || {};
+    return {
+      understand: Boolean(rec.understand),
+      source: Boolean(rec.source),
+      implement: Boolean(rec.implement),
+      interview: Boolean(rec.interview)
+    };
+  }
+
+  function countChapterDone(chapterId) {
+    const c = getChapterChecks(chapterId);
+    return (c.understand ? 1 : 0) + (c.source ? 1 : 0) + (c.implement ? 1 : 0) + (c.interview ? 1 : 0);
+  }
+
+  function updateOverallProgress() {
+    const totalChecks = docChapters.length * 4;
+    let doneChecks = 0;
+    docChapters.forEach((ch) => {
+      doneChecks += countChapterDone(ch.id);
+    });
+    const pct = totalChecks ? Math.round((doneChecks / totalChecks) * 100) : 0;
+    if (overallProgressEl) {
+      overallProgressEl.textContent = `${pct}%`;
+    }
+  }
+
+  // Theme & Interview Mode
+  function applyTheme(dark) {
+    document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+    if (themeBtn) themeBtn.setAttribute('aria-pressed', String(dark));
+    if (themeIconEl) themeIconEl.textContent = dark ? '☀️' : '🌙';
+    if (themeLabelEl) themeLabelEl.textContent = dark ? '亮色' : '暗黑';
+  }
+
+  let isDark = loadJson(DOC_THEME_KEY, false) === true;
+  applyTheme(isDark);
+  if (themeBtn) {
+    themeBtn.addEventListener('click', () => {
+      isDark = !isDark;
+      saveJson(DOC_THEME_KEY, isDark);
+      applyTheme(isDark);
+    });
+  }
+
+  function applyInterviewMode(on) {
+    document.body.classList.toggle('interview-mode', on);
+    if (interviewModeBtn) interviewModeBtn.setAttribute('aria-pressed', String(on));
+  }
+  let isInterviewMode = loadJson(DOC_INTERVIEW_MODE_KEY, false) === true;
+  applyInterviewMode(isInterviewMode);
+  if (interviewModeBtn) {
+    interviewModeBtn.addEventListener('click', () => {
+      isInterviewMode = !isInterviewMode;
+      saveJson(DOC_INTERVIEW_MODE_KEY, isInterviewMode);
+      applyInterviewMode(isInterviewMode);
+    });
+  }
+
+  if (progressPillBtn) {
+    progressPillBtn.addEventListener('click', () => {
+      window.location.hash = '#/interview/cockpit';
+    });
+  }
+
+  // Resolve route descriptor -> { chapter, tab, anchor, questionId, journeyNode, normalizedRoute }
+  const routeExactMap = new Map();
+  docChapters.forEach((ch) => {
+    routeExactMap.set(ch.route, { chapter: ch, tab: ch.defaultTab || null, anchor: ch.defaultAnchor || null });
+    (ch.children || []).forEach((child) => {
+      const baseChildRoute = child.route.split('#').slice(0, 2).join('#');
+      const trailingAnchor = child.route.split('#')[2] || child.anchor || null;
+      routeExactMap.set(child.route, {
+        chapter: ch,
+        tab: child.tab || ch.defaultTab || null,
+        anchor: trailingAnchor,
+        questionId: child.questionId || null,
+        journeyNode: child.journeyNode || null
+      });
+      if (baseChildRoute && !routeExactMap.has(baseChildRoute)) {
+        routeExactMap.set(baseChildRoute, {
+          chapter: ch,
+          tab: child.tab || ch.defaultTab || null,
+          anchor: trailingAnchor,
+          questionId: child.questionId || null,
+          journeyNode: child.journeyNode || null
+        });
+      }
+    });
+  });
+
+  // Tab -> Route reverse map
+  const tabToRouteMap = new Map();
+  docChapters.forEach((ch) => {
+    (ch.children || []).forEach((c) => {
+      if (c.tab) {
+        tabToRouteMap.set(c.tab, c.route);
+      }
+    });
+  });
+
+  function findChapterByElementId(elId) {
+    if (!elId) return null;
+    const el = document.getElementById(elId);
+    if (!el) return null;
+    const ownerSection = el.closest('main#docMain > section');
+    if (!ownerSection) return null;
+    return docChapters.find((ch) => ch.sections.includes(ownerSection.id)) || null;
+  }
+
+  function resolveHash(rawHash) {
+    let h = (rawHash || '').trim();
+    if (!h || h === '#') {
+      return { chapter: docChapters[0], tab: null, anchor: null, canonicalRoute: '#/home' };
+    }
+
+    // Legacy hash aliases (#overview, #cpp17-raii, #diagrams, #interview, etc.)
+    if (!h.startsWith('#/')) {
+      const bareId = h.replace(/^#/, '');
+      if (bareId === 'frame-journey') return resolveHash('#/project/frame-journey');
+      if (bareId === 'interview-cockpit' || bareId === 'metrics') return resolveHash('#/interview/cockpit');
+      if (bareId === 'interview') return resolveHash('#/interview/bank');
+      const owner = findChapterByElementId(bareId);
+      if (owner) {
+        const matchedChild = (owner.children || []).find((c) => c.anchor === bareId);
+        return {
+          chapter: owner,
+          tab: (matchedChild && matchedChild.tab) || owner.defaultTab || null,
+          anchor: bareId,
+          canonicalRoute: (matchedChild && matchedChild.route) || `${owner.route}#${bareId}`
+        };
+      }
+      return { chapter: docChapters[0], tab: null, anchor: null, canonicalRoute: '#/home' };
+    }
+
+    // Exact match first
+    if (routeExactMap.has(h)) {
+      const m = routeExactMap.get(h);
+      return { ...m, canonicalRoute: h };
+    }
+
+    // Interview single question deep link: #/interview/q23 or #/interview/23
+    const qMatch = h.match(/^#\/interview\/(?:q)?(\d+)$/i);
+    if (qMatch) {
+      const qId = `q${qMatch[1]}`;
+      const bankCh = docChapters.find((c) => c.id === 'interview-bank');
+      return { chapter: bankCh, tab: null, anchor: null, questionId: qId, canonicalRoute: `#/interview/${qId}` };
+    }
+
+    // Frame journey single node deep link: #/project/frame-journey/<nodeId>
+    const jMatch = h.match(/^#\/project\/frame-journey\/([a-z0-9_]+)$/i);
+    if (jMatch) {
+      const jCh = docChapters.find((c) => c.id === 'frame-journey');
+      return { chapter: jCh, tab: null, anchor: null, journeyNode: jMatch[1], canonicalRoute: h };
+    }
+
+    // Sub-anchor inside a doc route: #/linux/ipc#ipc-mechanisms or #/cpp#cpp17-raii
+    const secondHashIdx = h.indexOf('#', 2);
+    if (secondHashIdx !== -1) {
+      const baseRoute = h.slice(0, secondHashIdx);
+      const subAnchor = h.slice(secondHashIdx + 1);
+      if (routeExactMap.has(baseRoute)) {
+        const m = routeExactMap.get(baseRoute);
+        return { ...m, anchor: subAnchor, canonicalRoute: h };
+      }
+    }
+
+    // Prefix fallback by chapter route
+    const chPrefix = [...docChapters]
+      .sort((a, b) => b.route.length - a.route.length)
+      .find((c) => h.startsWith(c.route));
+    if (chPrefix) {
+      return { chapter: chPrefix, tab: chPrefix.defaultTab || null, anchor: null, canonicalRoute: h };
+    }
+
+    return { chapter: docChapters[0], tab: null, anchor: null, canonicalRoute: '#/home' };
+  }
+
+  let currentChapter = docChapters[0];
+  let currentCanonicalRoute = '#/home';
+  let isInitialRestoring = false;
+
+  // Render Left Sidebar
+  function renderSidebar() {
+    const homeCh = docChapters[0];
+    const homeActive = currentChapter.id === 'home';
+
+    const groupsHtml = docGroups
+      .map((grp) => {
+        const items = docChapters.filter((ch) => ch.group === grp.id);
+        const isGroupCollapsed = collapsedGroups.has(grp.id);
+        return `
+          <div class="doc-nav-group ${isGroupCollapsed ? 'collapsed' : ''}" data-doc-group="${grp.id}">
+            <button type="button" class="doc-nav-group-toggle" data-toggle-group="${grp.id}">
+              <span>${isGroupCollapsed ? '▸' : '▾'} ${escapeHtml(grp.label)}</span>
+              <span>${items.length}</span>
+            </button>
+            <div class="doc-nav-group-list">
+              ${items
+                .map((ch) => {
+                  const hasChildren = ch.children && ch.children.length > 0;
+                  const isChActive = currentChapter.id === ch.id;
+                  const isChCollapsed = hasChildren && collapsedChapters.has(ch.id);
+                  const done = countChapterDone(ch.id);
+                  return `
+                    <div class="doc-chapter-wrap ${isChCollapsed ? 'collapsed' : ''}" data-doc-chapter="${ch.id}">
+                      <div class="doc-chapter-row">
+                        <button type="button" class="doc-chapter-caret ${hasChildren ? '' : 'is-leaf'}" data-toggle-chapter="${ch.id}" aria-label="展开或折叠子节">
+                          ${isChCollapsed ? '▸' : '▾'}
+                        </button>
+                        <a href="${escapeHtml(ch.route)}" class="doc-chapter-link ${isChActive ? 'active' : ''}" title="${escapeHtml(ch.title)}">
+                          <span class="doc-chapter-title">${escapeHtml(ch.short)}</span>
+                          <span class="doc-chapter-badge ${done === 4 ? 'is-done' : ''}">${done === 4 ? '✓' : `${done}/4`}</span>
+                        </a>
+                      </div>
+                      ${
+                        hasChildren
+                          ? `<div class="doc-sub-list">
+                              ${ch.children
+                                .map((sub) => {
+                                  const subActive = currentCanonicalRoute === sub.route || (sub.route.includes('#') && currentCanonicalRoute === sub.route);
+                                  return `<a href="${escapeHtml(sub.route)}" class="doc-sub-link ${subActive ? 'active' : ''}">${escapeHtml(sub.label)}</a>`;
+                                })
+                                .join('')}
+                            </div>`
+                          : ''
+                      }
+                    </div>
+                  `;
+                })
+                .join('')}
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+
+    sidebarEl.innerHTML = `
+      <a href="#/home" class="doc-sidebar-home ${homeActive ? 'active' : ''}">
+        <span>🏠 学习首页 · 双板全景</span>
+        <span class="doc-chapter-badge ${countChapterDone('home') === 4 ? 'is-done' : ''}">${countChapterDone('home')}/4</span>
+      </a>
+      ${groupsHtml}
+    `;
+
+    sidebarEl.querySelectorAll('[data-toggle-group]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const g = btn.dataset.toggleGroup;
+        if (collapsedGroups.has(g)) collapsedGroups.delete(g);
+        else collapsedGroups.add(g);
+        renderSidebar();
+      });
+    });
+
+    sidebarEl.querySelectorAll('[data-toggle-chapter]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const cid = btn.dataset.toggleChapter;
+        if (collapsedChapters.has(cid)) collapsedChapters.delete(cid);
+        else collapsedChapters.add(cid);
+        renderSidebar();
+      });
+    });
+  }
+
+  // Copy helper
+  function copyText(text, btn, defaultHtml) {
+    const done = () => {
+      if (!btn) return;
+      btn.classList.add('copied');
+      const prev = defaultHtml || btn.innerHTML;
+      btn.textContent = '已复制 ✓';
+      setTimeout(() => {
+        btn.classList.remove('copied');
+        btn.innerHTML = prev;
+      }, 1600);
+    };
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      navigator.clipboard.writeText(text).then(done).catch(done);
+    } else {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+      } catch {
+        // Ignore fallback failure
+      }
+      document.body.removeChild(ta);
+      done();
+    }
+  }
+
+  function buildFullShareUrl(route) {
+    const base = window.location.href.split('#')[0];
+    return `${base}${route}`;
+  }
+
+  // Render Page Header
+  function renderPageHeader() {
+    const done = countChapterDone(currentChapter.id);
+    pageHeaderEl.innerHTML = `
+      <div class="doc-breadcrumb-row">
+        <div class="doc-breadcrumb">
+          <span>文档手册</span>
+          <span>›</span>
+          <span>${escapeHtml(currentChapter.breadcrumb)}</span>
+        </div>
+        <div class="doc-header-actions">
+          <span class="doc-route-code" id="docRouteBadge">${escapeHtml(currentCanonicalRoute)}</span>
+          <button type="button" class="doc-copy-url-btn" id="docCopyPageUrlBtn">🔗 复制本节独立 URL</button>
+          <span class="tag ${done === 4 ? 'tag-done' : 'tag-wip'}">本章掌握 ${done}/4</span>
+        </div>
+      </div>
+      <h1 class="doc-page-title">${escapeHtml(currentChapter.title)}</h1>
+      <p class="doc-learning-goal"><strong>🎯 学习目标：</strong>${escapeHtml(currentChapter.goal)}</p>
+      <div class="doc-interview-banner">🎯 面试模式已开启：下方页面已高亮所有口播标准稿、追问考点框与关键实验数据口径。</div>
+    `;
+
+    const copyBtn = document.getElementById('docCopyPageUrlBtn');
+    if (copyBtn) {
+      copyBtn.addEventListener('click', () => {
+        copyText(buildFullShareUrl(currentCanonicalRoute), copyBtn, '🔗 复制本节独立 URL');
+      });
+    }
+  }
+
+  // Render Bottom Previous / Next Pager
+  function renderPager() {
+    const idx = docChapters.findIndex((c) => c.id === currentChapter.id);
+    const prevCh = idx > 0 ? docChapters[idx - 1] : null;
+    const nextCh = idx >= 0 && idx < docChapters.length - 1 ? docChapters[idx + 1] : null;
+
+    pagerEl.innerHTML = `
+      ${
+        prevCh
+          ? `<a href="${escapeHtml(prevCh.route)}" class="doc-pager-card prev">
+              <span class="doc-pager-dir">← 上一节</span>
+              <span class="doc-pager-title">${escapeHtml(prevCh.short)}</span>
+              <span class="doc-pager-sub">${escapeHtml(prevCh.breadcrumb)}</span>
+            </a>`
+          : `<div></div>`
+      }
+      ${
+        nextCh
+          ? `<a href="${escapeHtml(nextCh.route)}" class="doc-pager-card next">
+              <span class="doc-pager-dir">下一节 →</span>
+              <span class="doc-pager-title">${escapeHtml(nextCh.short)}</span>
+              <span class="doc-pager-sub">${escapeHtml(nextCh.breadcrumb)}</span>
+            </a>`
+          : `<div></div>`
+      }
+    `;
+  }
+
+  // Attach copyable `#` anchor buttons on visible headings and populate Right TOC + 4-Check Mastery
+  let tocItemsCache = [];
+  function renderRightToc() {
+    const activeSections = currentChapter.sections
+      .map((sid) => document.getElementById(sid))
+      .filter(Boolean);
+
+    // Check if primary section has tabs
+    const tabBtns = [];
+    activeSections.forEach((sec) => {
+      sec.querySelectorAll('.tabs .tab').forEach((tb) => tabBtns.push(tb));
+    });
+
+    // Collect visible headings (avoid hidden tab panels)
+    const headings = [];
+    let autoCounter = 1;
+    activeSections.forEach((sec) => {
+      const els = sec.querySelectorAll('h2, h3');
+      els.forEach((h) => {
+        const tabPanel = h.closest('.tab-panel');
+        if (tabPanel && !tabPanel.classList.contains('active')) {
+          return;
+        }
+        const hostPanel = h.closest('.panel') || h;
+        const targetId = hostPanel.id || h.id || `doc-sec-${currentChapter.id}-${autoCounter++}`;
+        if (!hostPanel.id && !h.id) {
+          h.id = targetId;
+        }
+        // Attach copy anchor button once
+        if (!h.querySelector('.doc-anchor-btn')) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'doc-anchor-btn';
+          btn.title = '复制本小节直达链接';
+          btn.textContent = '#';
+          btn.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            const subRoute = `${currentChapter.route}#${targetId}`;
+            window.history.replaceState(null, '', subRoute);
+            copyText(buildFullShareUrl(subRoute), btn, '#');
+          });
+          h.appendChild(btn);
+        }
+        const cleanTitle = Array.from(h.childNodes)
+          .filter((n) => !(n.nodeType === 1 && n.classList.contains('doc-anchor-btn')))
+          .map((n) => n.textContent || '')
+          .join('')
+          .replace(/\s+/g, ' ')
+          .trim();
+        if (cleanTitle) {
+          headings.push({
+            id: targetId,
+            el: h,
+            label: cleanTitle,
+            level: h.tagName === 'H2' ? 2 : 3
+          });
+        }
+      });
+    });
+
+    tocItemsCache = headings;
+
+    const checks = getChapterChecks(currentChapter.id);
+    const doneCount = countChapterDone(currentChapter.id);
+
+    const tabsTocHtml = tabBtns.length
+      ? `
+        <div class="doc-toc-title" style="margin-bottom:6px;">📑 本章分节标签</div>
+        <div class="doc-toc-list" style="margin-bottom:14px;">
+          ${tabBtns
+            .map((tb) => {
+              const tName = tb.dataset.tab;
+              const isAct = tb.classList.contains('active');
+              const tRoute = tabToRouteMap.get(tName) || '';
+              return `<button type="button" class="doc-toc-link ${isAct ? 'active' : ''}" data-toc-tab="${escapeHtml(tName)}" data-toc-route="${escapeHtml(tRoute)}">${escapeHtml(tb.textContent.trim())}</button>`;
+            })
+            .join('')}
+        </div>
+      `
+      : '';
+
+    const headingsHtml = headings.length
+      ? headings
+          .slice(0, 18)
+          .map(
+            (item, i) => `
+          <button type="button" class="doc-toc-link ${item.level === 3 && headings.some((x) => x.level === 2) ? 'is-sub' : ''}" data-toc-scroll="${escapeHtml(item.id)}">
+            <span>${String(i + 1).padStart(2, '0')}. ${escapeHtml(item.label.length > 26 ? `${item.label.slice(0, 26)}…` : item.label)}</span>
+          </button>
+        `
+          )
+          .join('')
+      : `<div style="font-size:12px; color:var(--subtle);">当前视图无更多子标题</div>`;
+
+    tocEl.innerHTML = `
+      ${tabsTocHtml}
+      <div class="doc-toc-title">本页目录</div>
+      <div class="doc-toc-list" id="docTocHeadingList">${headingsHtml}</div>
+      <hr class="doc-toc-divider" />
+      <div class="doc-mastery-box">
+        <div class="doc-mastery-head">
+          <strong>学习状态（本章）</strong>
+          <span class="doc-mastery-score" id="docChapterMasteryScore">${doneCount} / 4</span>
+        </div>
+        <div class="doc-mastery-list">
+          <label class="doc-mastery-item">
+            <input type="checkbox" data-doc-check="understand" ${checks.understand ? 'checked' : ''} />
+            <span>理解原理</span>
+          </label>
+          <label class="doc-mastery-item">
+            <input type="checkbox" data-doc-check="source" ${checks.source ? 'checked' : ''} />
+            <span>阅读源码</span>
+          </label>
+          <label class="doc-mastery-item">
+            <input type="checkbox" data-doc-check="implement" ${checks.implement ? 'checked' : ''} />
+            <span>独立实现</span>
+          </label>
+          <label class="doc-mastery-item">
+            <input type="checkbox" data-doc-check="interview" ${checks.interview ? 'checked' : ''} />
+            <span>面试讲解</span>
+          </label>
+        </div>
+      </div>
+      <div class="doc-toc-quick-card">
+        <strong>直达与检索提示</strong><br/>
+        • 按 <code>Ctrl+K</code> 全局搜索任意概念或 Q1–Q76 题号<br/>
+        • 悬停标题点击 <code>#</code> 可复制该小节独立 URL<br/>
+        • 阅读位置与勾选状态自动保存在本地
+      </div>
+    `;
+
+    tocEl.querySelectorAll('[data-toc-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const targetRoute = btn.dataset.tocRoute;
+        const tabName = btn.dataset.tocTab;
+        if (targetRoute) {
+          window.location.hash = targetRoute;
+        } else if (tabName) {
+          const domTab = document.querySelector(`.tab[data-tab="${tabName}"]`);
+          if (domTab) domTab.click();
+          renderRightToc();
+        }
+      });
+    });
+
+    tocEl.querySelectorAll('[data-toc-scroll]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const el = document.getElementById(btn.dataset.tocScroll);
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      });
+    });
+
+    tocEl.querySelectorAll('[data-doc-check]').forEach((cb) => {
+      cb.addEventListener('change', () => {
+        const field = cb.dataset.docCheck;
+        if (!chapterMastery[currentChapter.id]) {
+          chapterMastery[currentChapter.id] = {};
+        }
+        chapterMastery[currentChapter.id][field] = cb.checked;
+        saveJson(DOC_MASTERY_KEY, chapterMastery);
+        updateOverallProgress();
+        renderSidebar();
+        const sc = document.getElementById('docChapterMasteryScore');
+        if (sc) sc.textContent = `${countChapterDone(currentChapter.id)} / 4`;
+        const tag = pageHeaderEl.querySelector('.doc-header-actions .tag');
+        if (tag) {
+          const d = countChapterDone(currentChapter.id);
+          tag.textContent = `本章掌握 ${d}/4`;
+          tag.className = `tag ${d === 4 ? 'tag-done' : 'tag-wip'}`;
+        }
+      });
+    });
+  }
+
+  // Sync URL hash whenever user manually clicks an internal .tab button
+  document.querySelectorAll('.tabs .tab').forEach((tb) => {
+    tb.addEventListener('click', () => {
+      const mappedRoute = tabToRouteMap.get(tb.dataset.tab);
+      if (mappedRoute && window.location.hash !== mappedRoute) {
+        currentCanonicalRoute = mappedRoute;
+        window.history.replaceState(null, '', mappedRoute);
+        saveJson(DOC_LAST_ROUTE_KEY, mappedRoute);
+        renderSidebar();
+        const badge = document.getElementById('docRouteBadge');
+        if (badge) badge.textContent = mappedRoute;
+      }
+      setTimeout(renderRightToc, 20);
+    });
+  });
+
+  // Activate a resolved route
+  function activateResolvedRoute(rawHash, options = {}) {
+    const resolved = resolveHash(rawHash);
+    currentChapter = resolved.chapter;
+    currentCanonicalRoute = resolved.canonicalRoute || resolved.chapter.route;
+
+    // Expand group & chapter in sidebar
+    if (currentChapter.group) collapsedGroups.delete(currentChapter.group);
+    collapsedChapters.delete(currentChapter.id);
+
+    // Show only target sections
+    const allSections = mainEl.querySelectorAll(':scope > section');
+    allSections.forEach((sec) => {
+      sec.classList.toggle('doc-section-active', currentChapter.sections.includes(sec.id));
+    });
+
+    // Activate matching tab if applicable
+    if (resolved.tab) {
+      const tabBtn = document.querySelector(`.tab[data-tab="${resolved.tab}"]`);
+      if (tabBtn && !tabBtn.classList.contains('active')) {
+        tabBtn.click();
+      }
+    }
+
+    // Special deep links: single interview question (#/interview/q23)
+    document.querySelectorAll('.qa-card.qa-highlight').forEach((c) => c.classList.remove('qa-highlight'));
+    if (resolved.questionId) {
+      const resetDom = document.querySelector('#filterBar [data-filter="all"]');
+      if (resetDom) resetDom.click();
+      const resetChain = document.querySelector('#chainFilterBar [data-chain-filter-btn="all"]');
+      if (resetChain) resetChain.click();
+    }
+
+    // Special deep link: Frame Journey single node (#/project/frame-journey/v4l2_dmabuf)
+    if (resolved.journeyNode) {
+      if (typeof window.__journeySelectNode === 'function') {
+        window.__journeySelectNode(resolved.journeyNode);
+      } else {
+        const jPill = document.querySelector(`[data-journey-pill="${resolved.journeyNode}"]`);
+        if (jPill) jPill.click();
+      }
+    }
+
+    renderSidebar();
+    renderPageHeader();
+    renderPager();
+    renderRightToc();
+
+    if (!options.skipSave) {
+      saveJson(DOC_LAST_ROUTE_KEY, currentCanonicalRoute);
+    }
+
+    // Scroll handling: use instant deterministic scroll on route change
+    const scrollTargetTop = (el, centerOffset) => {
+      const rect = el.getBoundingClientRect();
+      const absTop = rect.top + window.scrollY;
+      const offset = centerOffset ? Math.max(82, Math.floor((window.innerHeight - Math.min(rect.height, 400)) / 2)) : 78;
+      window.scrollTo({ top: Math.max(0, absTop - offset), behavior: 'instant' });
+    };
+
+    requestAnimationFrame(() => {
+      if (resolved.questionId) {
+        const card = document.querySelector(`.qa-card[data-id="${resolved.questionId}"]`);
+        if (card) {
+          if (!card.classList.contains('open')) {
+            const sumBtn = card.querySelector('.qa-summary');
+            if (sumBtn) sumBtn.click();
+          }
+          card.classList.add('qa-highlight');
+          scrollTargetTop(card, true);
+          return;
+        }
+      }
+
+      if (resolved.anchor) {
+        const target = document.getElementById(resolved.anchor);
+        if (target) {
+          scrollTargetTop(target, false);
+          return;
+        }
+      }
+
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    });
+  }
+
+  // Expose cross-jump handler for resume anchors & deepDiveChains buttons
+  window.__docJump = (sectionId, tabName) => {
+    let targetRoute = null;
+    if (tabName && tabToRouteMap.has(tabName)) {
+      targetRoute = tabToRouteMap.get(tabName);
+    } else if (sectionId) {
+      const owner = findChapterByElementId(sectionId);
+      if (owner) {
+        targetRoute = owner.route === `#/${sectionId}` ? owner.route : `${owner.route}#${sectionId}`;
+      }
+    }
+    if (targetRoute) {
+      window.location.hash = targetRoute;
+    } else {
+      activateResolvedRoute(`#${sectionId || ''}`);
+    }
+  };
+
+  // ScrollSpy for Right TOC headings
+  let spyTick = false;
+  window.addEventListener('scroll', () => {
+    if (spyTick || !tocItemsCache.length) return;
+    spyTick = true;
+    requestAnimationFrame(() => {
+      spyTick = false;
+      let activeId = tocItemsCache[0].id;
+      const offset = 110;
+      for (const item of tocItemsCache) {
+        const rect = item.el.getBoundingClientRect();
+        if (rect.top <= offset) {
+          activeId = item.id;
+        }
+      }
+      tocEl.querySelectorAll('[data-toc-scroll]').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.tocScroll === activeId);
+      });
+    });
+  }, { passive: true });
+
+  // Global Ctrl+K Search Index & Modal
+  const searchIndex = [];
+  function buildSearchIndex() {
+    if (searchIndex.length) return;
+    docChapters.forEach((ch) => {
+      searchIndex.push({
+        kind: '章节',
+        title: ch.title,
+        sub: `${ch.breadcrumb} · ${ch.goal}`,
+        route: ch.route,
+        keywords: `${ch.short} ${ch.title} ${ch.goal}`.toLowerCase()
+      });
+      (ch.children || []).forEach((sub) => {
+        searchIndex.push({
+          kind: '小节',
+          title: `${ch.short} › ${sub.label}`,
+          sub: ch.breadcrumb,
+          route: sub.route,
+          keywords: `${ch.short} ${sub.label} ${sub.route}`.toLowerCase()
+        });
+      });
+    });
+
+    if (typeof journeyNodes !== 'undefined' && Array.isArray(journeyNodes)) {
+      journeyNodes.forEach((jn) => {
+        searchIndex.push({
+          kind: '旅程节点',
+          title: `${jn.step} ${jn.title}`,
+          sub: `${jn.device} · ${jn.process} · ${jn.carrier}`,
+          route: `#/project/frame-journey/${jn.id}`,
+          keywords: `${jn.title} ${jn.short} ${jn.carrier} ${jn.source} ${jn.qa}`.toLowerCase()
+        });
+      });
+    }
+
+    if (typeof interviewQuestions !== 'undefined' && Array.isArray(interviewQuestions)) {
+      interviewQuestions.forEach((q) => {
+        searchIndex.push({
+          kind: '面试题',
+          title: `${q.id.toUpperCase()} · ${q.question}`,
+          sub: `${q.tag} · ${q.ref}`,
+          route: `#/interview/${q.id}`,
+          keywords: `${q.id} ${q.tag} ${q.question} ${q.focus} ${q.answer} ${q.ref}`.toLowerCase()
+        });
+      });
+    }
+
+    if (typeof codeModules !== 'undefined' && Array.isArray(codeModules)) {
+      codeModules.forEach((cm) => {
+        searchIndex.push({
+          kind: '代码库',
+          title: `${cm.target} · ${cm.title}`,
+          sub: `${cm.files} · ${cm.desc}`,
+          route: '#/project/m0/code-map',
+          keywords: `${cm.target} ${cm.title} ${cm.files} ${cm.desc}`.toLowerCase()
+        });
+      });
+    }
+
+    if (typeof designDecisionsData !== 'undefined' && Array.isArray(designDecisionsData)) {
+      designDecisionsData.forEach((dd) => {
+        searchIndex.push({
+          kind: '设计决策',
+          title: `${dd.question} → ${dd.choice}`,
+          sub: dd.reason,
+          route: '#/project/design-decisions',
+          keywords: `${dd.question} ${dd.choice} ${dd.reason} ${dd.tradeoff} ${dd.verified}`.toLowerCase()
+        });
+      });
+    }
+
+    if (typeof coreObjectsData !== 'undefined' && Array.isArray(coreObjectsData)) {
+      coreObjectsData.forEach((obj) => {
+        searchIndex.push({
+          kind: '核心对象',
+          title: `${obj.name} (${obj.role})`,
+          sub: obj.definedAt,
+          route: '#/project/objects',
+          keywords: `${obj.name} ${obj.role} ${obj.definedAt} ${obj.fields} ${obj.faults}`.toLowerCase()
+        });
+      });
+    }
+  }
+
+  let selectedSearchIdx = 0;
+  let currentMatches = [];
+
+  function renderSearchResults(query) {
+    buildSearchIndex();
+    const q = (query || '').trim().toLowerCase();
+    currentMatches = q
+      ? searchIndex.filter((item) => item.keywords.includes(q) || item.route.toLowerCase().includes(q)).slice(0, 24)
+      : searchIndex.slice(0, 14);
+
+    if (selectedSearchIdx >= currentMatches.length) {
+      selectedSearchIdx = 0;
+    }
+
+    if (!currentMatches.length) {
+      searchResults.innerHTML = `<div style="padding:20px; text-align:center; color:var(--subtle); font-size:13px;">未找到与 “${escapeHtml(query)}” 匹配的内容，换个关键词（如 dma_fd、raii、q23、ByteTrack、3A）试试</div>`;
+      return;
+    }
+
+    searchResults.innerHTML = currentMatches
+      .map(
+        (m, idx) => `
+      <button type="button" class="doc-search-item ${idx === selectedSearchIdx ? 'active' : ''}" data-search-route="${escapeHtml(m.route)}">
+        <div>
+          <div class="doc-search-item-title">[${escapeHtml(m.kind)}] ${escapeHtml(m.title)}</div>
+          <div class="doc-search-item-sub">${escapeHtml(m.sub)}</div>
+        </div>
+        <span class="doc-search-item-route">${escapeHtml(m.route)}</span>
+      </button>
+    `
+      )
+      .join('');
+
+    searchResults.querySelectorAll('[data-search-route]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const target = btn.dataset.searchRoute;
+        closeSearchModal();
+        window.location.hash = target;
+      });
+    });
+  }
+
+  function openSearchModal(initialQuery) {
+    if (!searchModal) return;
+    searchModal.hidden = false;
+    selectedSearchIdx = 0;
+    if (searchInput) {
+      searchInput.value = initialQuery || '';
+      renderSearchResults(searchInput.value);
+      setTimeout(() => searchInput.focus(), 10);
+    }
+  }
+
+  function closeSearchModal() {
+    if (!searchModal) return;
+    searchModal.hidden = true;
+  }
+
+  if (searchOpenBtn) searchOpenBtn.addEventListener('click', () => openSearchModal(''));
+  if (searchCloseBtn) searchCloseBtn.addEventListener('click', closeSearchModal);
+  if (searchBackdrop) searchBackdrop.addEventListener('click', closeSearchModal);
+
+  if (searchModal) {
+    searchModal.querySelectorAll('[data-search-preset]').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        if (searchInput) {
+          searchInput.value = chip.dataset.searchPreset;
+          selectedSearchIdx = 0;
+          renderSearchResults(searchInput.value);
+          searchInput.focus();
+        }
+      });
+    });
+  }
+
+  if (searchInput) {
+    searchInput.addEventListener('input', () => {
+      selectedSearchIdx = 0;
+      renderSearchResults(searchInput.value);
+    });
+    searchInput.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        if (currentMatches.length) {
+          selectedSearchIdx = (selectedSearchIdx + 1) % currentMatches.length;
+          renderSearchResults(searchInput.value);
+        }
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (currentMatches.length) {
+          selectedSearchIdx = (selectedSearchIdx - 1 + currentMatches.length) % currentMatches.length;
+          renderSearchResults(searchInput.value);
+        }
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        const chosen = currentMatches[selectedSearchIdx];
+        if (chosen) {
+          closeSearchModal();
+          window.location.hash = chosen.route;
+        }
+      }
+    });
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      if (searchModal && searchModal.hidden) openSearchModal('');
+      else closeSearchModal();
+    } else if (e.key === 'Escape' && searchModal && !searchModal.hidden) {
+      closeSearchModal();
+    }
+  });
+
+  if (restoredCloseBtn && restoredBannerEl) {
+    restoredCloseBtn.addEventListener('click', () => {
+      restoredBannerEl.hidden = true;
+    });
+  }
+
+  // Handle initial route & auto-restore last reading position
+  window.addEventListener('hashchange', () => {
+    if (restoredBannerEl && !isInitialRestoring) restoredBannerEl.hidden = true;
+    isInitialRestoring = false;
+    activateResolvedRoute(window.location.hash);
+  });
+
+  updateOverallProgress();
+
+  const initialHash = window.location.hash;
+  if (!initialHash || initialHash === '#') {
+    const savedRoute = loadJson(DOC_LAST_ROUTE_KEY, null);
+    if (savedRoute && typeof savedRoute === 'string' && savedRoute !== '#/home') {
+      isInitialRestoring = true;
+      window.history.replaceState(null, '', savedRoute);
+      activateResolvedRoute(savedRoute, { instant: true, skipSave: true });
+      if (restoredBannerEl && restoredTextEl) {
+        restoredTextEl.textContent = `📌 已自动恢复上次阅读位置：${currentChapter.title} (${savedRoute})`;
+        restoredBannerEl.hidden = false;
+      }
+    } else {
+      window.history.replaceState(null, '', '#/home');
+      activateResolvedRoute('#/home', { instant: true });
+    }
+  } else {
+    activateResolvedRoute(initialHash, { instant: true });
+  }
+}
+
+initDocPortal();
+
+// ============================================================================
+// P0/P1 Architecture & System Explorers Data + Renderers
+// ============================================================================
+const designDecisionsData = [
+  {
+    id: 'dd1',
+    question: '为什么使用双板？',
+    choice: '鲁班猫 1N (RK3566) + 鲁班猫 4 (RK3588S)',
+    short: '模拟真实前端 IPC + 后端分析网关',
+    demand: '既要完成 MIPI Sensor 采集推流，又要承担多路硬解、6 TOPS INT8 NPU 推理与重编码，模拟海康/大华工业级生产拓扑。',
+    options: 'A. 单板 RK3588S 自采自推（缺少网络视频流边界）；B. RK3566 + RK3588S 双板千兆直连分工。',
+    reason: '真实安防与机器人边缘盒往往前端相机远端部署、后端分析机房集中接入；双板天然引入编码、网络抖动、重连等工程课题。',
+    tradeoff: '增加跨板 H.264 编解码、RTSP 建链延迟与双机时间/配置协同管理成本。',
+    verified: '双板 eth0 RTT 0.68ms；12h 跨夜跑满 2,592,094 帧、60.0003 FPS 零崩溃。'
+  },
+  {
+    id: 'dd2',
+    question: '为什么摄像头接在 RK3566？',
+    choice: '采集推流与 AI 分析物理分离',
+    short: '硬件专长分工与网络化部署',
+    demand: '让前段专心做好 IMX415 2-lane CSI、rkisp 3A 与编码推流，避免采集与 NPU 抢占同一套 DDR/CPU。',
+    options: 'A. 摄像头直插 RK3588S；B. 接 RK3566 作前端智能 IPC，经千兆网供流 1 真 + 3 模拟流。',
+    reason: 'RK3566 自带独立 ISP + MPP H.264 硬编足够喂满 1080P15 采集编码，4 号机全力服务 4 路 RTSP 解码与 3 核 NPU。',
+    tradeoff: '必须解决 1N Linux 6.1 DTS 2-lane 与 rkaiq_3A_server 闭环，及千兆网线 4 路并发。',
+    verified: '1N 12h05m 发布 652,509 帧 0 丢帧，VmRSS 稳居 29,228 KiB（FD=22）。'
+  },
+  {
+    id: 'dd3',
+    question: '为什么使用 RTSP？',
+    choice: '独立 MediaMTX 进程 + RTSP over TCP',
+    short: '流接入解耦与客户端通用兼容性',
+    demand: '兼容多路 FFmpeg 拉流、Windows VLC/ffprobe 抽检验帧，并防止慢速拉流客户端拖垮分析/采集主进程。',
+    options: 'A. 裸 TCP 自定义二进制协议；B. 进程内自写 RTSP Server；C. 独立 MediaMTX + RTSP/TCP。',
+    reason: 'MediaMTX 将外部多播放器会话、缓冲与分析进程彻底隔离；RTSP over TCP 消除 UDP 丢 MTU 导致整组 P 帧花屏的风险。',
+    tradeoff: '多出一个守护进程，且需处理推流重连时 Wait-IDR 与 MediaMTX 队列大小。',
+    verified: '30:05 连续拉流 27,066 帧 drop=0、-xerror exit=0；短暂重启 MediaMTX 约 3s 自动重连。'
+  },
+  {
+    id: 'dd4',
+    question: '为什么使用 H.264？',
+    choice: 'MPP 硬件 H.264 编码（Annex-B，GOP=15，无 B 帧）',
+    short: '压缩 76× 适配千兆网且保低延迟',
+    demand: '四路 1080P15 原始 NV12 高达 1.49 Gbps，直接超过千兆以太网理论带宽，必须压缩后经网口传输。',
+    options: 'A. 传原始 NV12（1.49 Gbps 爆网）；B. MJPEG；C. libx264 软编（CPU 144.2%）；D. MPP 硬编。',
+    reason: 'MPP 硬件将带宽从 373.25 Mbps 压到 ~4.88 Mbps，1N CPU 仅占 14.8%（较软编降 89.7%），无 B 帧避免重排延迟。',
+    tradeoff: '引入单帧硬编 (~20.3ms on 1N / ~10.5ms on 4) 与硬解 (~66.5ms P50) 延迟，且需维护 Annex-B + SPS/PPS/IDR 门禁。',
+    verified: 'ev_ipc 实测每帧编码 20.332 ms、码率 4.804 Mbps、CPU 14.804%。'
+  },
+  {
+    id: 'dd5',
+    question: '为什么使用 NV12？',
+    choice: '硬件全链路统一 1-plane / 对齐 NV12',
+    short: '打通 ISP → V4L2 → MPP → RGA → OSD',
+    demand: '减少 CPU 色彩空间转换（如 NV12↔BGR888 吃光单核且倍增带宽），让外设直接消费同一格式。',
+    options: 'A. 采集即转 BGR888；B. 2-plane NV12M（双 FD）；C. 连续 1-plane NV12。',
+    reason: '1N rkisp、MPP 硬编/硬解、RGA3 缩放与自研 OsdDrawer 全部原生认 NV12；1-plane 每帧只需 1 次 mmap 和 1 个 dma_fd。',
+    tradeoff: '4 号机 MPP 解码输出强制按 16 行对齐为 ver_stride=1088，下游计算 UV 起点必须严守 1920×1088（否则提前 15,360 B 花屏）。',
+    verified: '1N 实测 1-plane 3,110,400 B；4 号机 test_osd 单测锁定 2048×1088 边界防线。'
+  },
+  {
+    id: 'dd6',
+    question: '为什么使用 DMA-BUF？',
+    choice: '跨硬件外设传 dma_fd + CPU 算图走 IOCTL_SYNC',
+    short: '物理页直通外设，消除全帧 CPU 拷贝',
+    demand: '每帧 3–4 MB 图像在多路 60 FPS 下若靠 CPU memcpy 搬运，将产生 GB/s 级 DDR 压力并冲刷 L2/L3 Cache。',
+    options: 'A. 用户态 memcpy 虚地址；B. V4L2 USERPTR；C. DMA-BUF FD（外设用 uncached-dma32，OSD 写隔离副本）。',
+    reason: 'V4L2 EXPBUF、MPP DRM 池、RGA3 与 RKNN 均可通过 fd 直接映射 IOMMU 页表访问物理 DDR。',
+    tradeoff: '必须解决 RK3588S Non-coherent DMA 缓存撕裂（M3 H1）并严格管理多核并发释放生命周期。',
+    verified: 'RGA 直写 RKNN DMA-BUF 将预处理压至 1.990 ms（CPU 8.58%）；H1 切换 uncached-dma32 达成 50/50 零故障。'
+  },
+  {
+    id: 'dd7',
+    question: '为什么使用有界队列？',
+    choice: 'BoundedQueue（DropOldest 采集端 / Block 推理池）',
+    short: '兜底内存水位并控制实时端到端延迟',
+    demand: '下游 NPU 或网络偶发抖动时，必须既不无限积压引发 OOM，又不让画面变成几秒前的“历史录像”。',
+    options: 'A. std::queue 无界队列；B. 全部无限阻塞；C. 采集/MQTT 用 DropOldest，NPU 池配合准入用 Block。',
+    reason: 'ev_ipc 用 buffer_count-2 (容量2) DropOldest；4 号机前置 in_flight<=4 准入丢旧，确保积压有绝对上界且延迟不漂移。',
+    tradeoff: '满载超额时会丢弃老帧；且 pop/drop 必须用 std::list::splice 在锁外析构 shared_ptr 防死锁。',
+    verified: 'test_queue 验证 4P4C ASan/TSan 零竞争；12h 拷机 4 号机丢帧率仅 0.0006%。'
+  },
+  {
+    id: 'dd8',
+    question: '为什么每路独立保序？',
+    choice: 'ChannelInference + 独立 ReorderBuffer',
+    short: '避免跨路互相拖累与假编号缺口',
+    demand: '4 路并发共享 3 核 NPU 池时，第 0 路断流或延迟波动绝不能卡死第 1–3 路输出。',
+    options: 'A. 全局单一把 ReorderBuffer；B. 不保序直接画框；C. 每路独立 ChannelInference + ReorderBuffer。',
+    reason: '各自只按本路单调 frame_id 排序，ResultSink 无锁按 channel_id 路由分发；且先过 in_flight<=4 准入才发 frame_id，消除假缺口。',
+    tradeoff: '若 NPU Core 间耗时差异拉大，ReorderBuffer 最坏保留 window_=3 帧租约直到前置帧到达。',
+    verified: '21m 与 12h 压测四路 reorder_skips 全部为 0；单路注入断流期间其余三路保持 15 FPS 零受累。'
+  },
+  {
+    id: 'dd9',
+    question: '为什么共享 NPU Pool？',
+    choice: '单一 3 核任务池（rknn_dup_context 共享权重）',
+    short: '兼顾 DVFS 高频与 4 路削峰填谷',
+    demand: '4 路流如何高效利用 RK3588S 3 个独立 NPU 核心？',
+    options: 'A. 4 路各绑 1 个独享实例（多出 1 路抢核且权重翻 4 倍）；B. RKNN NPU_CORE_AUTO；C. 单 3 核池 CORE_0/1/2。',
+    reason: '共享权重节省内存、避免核间冷迁，且 4 路任何一路空窗瞬间算力立刻补给其余 3 路，吃满最高 1GHz DVFS。',
+    tradeoff: '4 路并发抢 3 核引入乱序完成问题，必须配套 ChannelInference 准入与 ReorderBuffer。',
+    verified: '三核离线达 120.245 FPS（单核 3.92×）；21m 四路核载极度均衡：30.01% / 30.34% / 30.35%。'
+  },
+  {
+    id: 'dd10',
+    question: '为什么使用 ByteTrack？',
+    choice: '纯 C++17 手写无 ReID ByteTracker（8D Kalman + 匈牙利）',
+    short: '跨帧赋予 track_id 消除漏检闪烁与告警风暴',
+    demand: '需要稳定的目标 track_id 以支持 MQTT 5 秒冷却去重（否则每帧都会重复报警）且不能抢占 NPU 算力。',
+    options: 'A. 每帧无状态直接上报；B. DeepSORT（加跑 ReID CNN 模型）；C. 无 ReID ByteTrack + 同类门控。',
+    reason: '省去 N×FPS 次 ReID NPU 推理，利用低分框第二阶段匹配捞回短时遮挡目标，并仅限 Tracked 状态防漂移。',
+    tradeoff: '手写 4×4 矩阵求逆与精确匈牙利匹配算法；依赖前级 ReorderBuffer 保证 Δt=1 单调推进。',
+    verified: '0 OpenCV/Eigen 依赖直接跑通 ASan/TSan CTest；12h 准确输出 89,955 条带 track_id JSON。'
+  },
+  {
+    id: 'dd11',
+    question: '为什么 MQTT 异步发送？',
+    choice: 'ev-mqtt 独立线程 + DropOldest(256) + WakePipe + poll()',
+    short: '彻底隔离网络阻塞与 Broker 离线故障',
+    demand: 'MQTT 连接与 TCP 重传超时若跑在视频输出线程里，Broker 掉线一秒就会拖崩 60 FPS 视频流。',
+    options: 'A. 输出线程同步 send()；B. 引入 libmosquitto 外部重库；C. 手写纯 C++17 POSIX TCP + WakePipe。',
+    reason: '输出线程调 report() 只是纳秒级进队列并写 1 字节管道，全局忽略 SIGPIPE 后 Broker 彻底崩溃也不影响视频流。',
+    tradeoff: '需手工编码 MQTT 3.1.1 变长报文头与非阻塞 connect/KeepAlive 状态机。',
+    verified: '强杀 Mosquitto Broker 18.229 秒期间四路 60 FPS 零掉帧、零阻塞；12h 89,955/89,955 条 100% 校验。'
+  },
+  {
+    id: 'dd12',
+    question: '为什么需要 RGA 隔离副本？',
+    choice: '有框帧用 RGA3 拷贝至可复用的 uncached DMA-BUF 再画 OSD',
+    short: '严守 H.264 解码器 DPB 参考帧只读边界',
+    demand: '必须在输出视频上画检测框与 track_id，又绝不能写坏 H.264 P 帧正在参考的原解码帧表面。',
+    options: 'A. 直接在 MppDecoder 输出帧画框（导致残影雪花传染）；B. 每帧无条件拷贝；C. 仅在有框时用 RGA 隔离复制（OsdSurface）。',
+    reason: 'H.264 解码器可能仍在用输出帧作后续 P 帧参考（DPB）；按路复用一块 uncached OsdSurface 仅耗时 2.0 ms 且零内存增长。',
+    tradeoff: '多分配每路 ~2.99 MiB 的隔离表面及 2 ms RGA blit 开销；无框帧跳过直接零拷贝进编码器。',
+    verified: '实流长测 30:05 全帧带框无任何 DPB 撕裂拖尾残影。'
+  }
+];
+
+function initDesignDecisionExplorer() {
+  const root = document.getElementById('designDecisionExplorer');
+  if (!root) return;
+  let activeId = designDecisionsData[0].id;
+
+  function render() {
+    const item = designDecisionsData.find((d) => d.id === activeId) || designDecisionsData[0];
+    root.innerHTML = `
+      <div class="doc-explorer-cols">
+        <div class="doc-selector-list">
+          ${designDecisionsData
+            .map(
+              (d, idx) => `
+            <button type="button" class="doc-selector-btn ${d.id === item.id ? 'active' : ''}" data-dd-id="${d.id}">
+              <div class="doc-selector-title">${String(idx + 1).padStart(2, '0')}. ${escapeHtml(d.question)}</div>
+              <div class="doc-selector-sub">${escapeHtml(d.choice)}</div>
+            </button>
+          `
+            )
+            .join('')}
+        </div>
+        <div class="doc-detail-card">
+          <div class="arch-inspector-badges">
+            <span class="arch-chip">当前选择：${escapeHtml(item.choice)}</span>
+            <span class="tag tag-done">${escapeHtml(item.short)}</span>
+          </div>
+          <h4>${escapeHtml(item.question)}</h4>
+          <div class="doc-derivation-chain">
+            <div class="doc-deriv-step is-full">
+              <div class="doc-deriv-label">① 需求约束（Demand）</div>
+              ${escapeHtml(item.demand)}
+            </div>
+            <div class="doc-deriv-step is-full">
+              <div class="doc-deriv-label">② 可选方案（Alternatives）</div>
+              ${escapeHtml(item.options)}
+            </div>
+            <div class="doc-deriv-step">
+              <div class="doc-deriv-label">③ 当前方案（Decision）</div>
+              <strong>${escapeHtml(item.choice)}</strong>
+            </div>
+            <div class="doc-deriv-step">
+              <div class="doc-deriv-label">④ 选择理由（Rationale）</div>
+              ${escapeHtml(item.reason)}
+            </div>
+            <div class="doc-deriv-step">
+              <div class="doc-deriv-label">⑤ 引入的代价（Trade-off）</div>
+              ${escapeHtml(item.tradeoff)}
+            </div>
+            <div class="doc-deriv-step">
+              <div class="doc-deriv-label">⑥ 板端实测验证（Verified）</div>
+              ${escapeHtml(item.verified)}
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+    root.querySelectorAll('[data-dd-id]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        activeId = btn.dataset.ddId;
+        render();
+      });
+    });
+  }
+  render();
+}
+
+const lifecyclePrograms = {
+  edge_vision: {
+    name: '4 号机分析网关：edge_vision (src/pipeline/stream_main.cpp)',
+    summary: '多路 RTSP 拉流 → MPP 硬解 → 首帧懒启动 3 核 NPU 池 → 每路保序/跟踪/OSD/编码/MQTT 全闭环',
+    phases: [
+      { stage: '1. CLI 参数解析', calls: 'ev::parse_stream_options(argc, argv)', detail: '校验 --model、1..4 路 --channel ID,SRC,OUT、--pool(1|3)、--pin-a76、--rt-prio(1..99) 及 MQTT 配置，生成 client_id="edgevision-<pid>"。' },
+      { stage: '2. 信号屏蔽 & 基线', calls: 'pthread_sigmask(SIG_BLOCK, SIGINT|SIGTERM) · signal(SIGPIPE, SIG_IGN) · open_fds()', detail: '在派生任何工作线程前屏蔽停机信号（工作线程自动继承），忽略 SIGPIPE 防止半关闭 Socket 误杀进程，记录 before FD 快照。' },
+      { stage: '3. 构造 Gateway 与组件', calls: 'Gateway pipeline(options) → InferenceChannels · NpuPool · ChannelPipeline · MqttReporter', detail: 'InferenceChannels 创建每路 ChannelInference(capacity=4, ReorderBuffer(0,3))；NpuPool 构造容纳 4×4=16 的 Block 输入池；MqttReporter 立即起 ev-mqtt 线程。' },
+      { stage: '4. 启动各路流水线线程', calls: 'channel->start(pool_, start_pool, reporter) · 启动 runner 线程', detail: '先起 output_ (ev-output，若设 --pin-a76/--rt-prio 则绑 A76+FIFO)，再起 input_ (ev-ingest，A55 收流硬解)。注意此时 NPU Pool 尚未开启 workers！' },
+      { stage: '5. 首帧触发 NpuPool 启动', calls: 'Gateway::start_pool(first_frame) → start_mutex_ → NpuPool::start(config, first_frame)', detail: '任一路收到第一帧解码 NV12 时加 start_mutex_ 互斥进入，Core 0 加载 RKNN，Core 1/2 用 init_from() 复制上下文并串行 RGA 预热 3 个输入缓冲，随后派生 3 个 ev-npu 线程并置 accepting_=true。' },
+      { stage: '6. 主线程停机监测', calls: 'while (!finished) sigtimedwait(&signals, 100ms) + pipeline.report(1s)', detail: '主线程每 100ms 轮询等待 SIGINT/SIGTERM 并每秒输出各路/总网关吞吐；收到信号后调 pipeline.stop() 打断 RtspSource。' },
+      { stage: '7. 严格有序停机与资源清零', calls: 'stop() → join_input() → pool_.stop() → channels_inference_.close() → join_output() → reporter_->stop() → closelog()', detail: '上游全部停流退出后再停 NPU 池（input_.stop() + join 3 workers + output_.close()），随后关每路 ReorderBuffer 并等待 output_ 编码发完在途帧，最后停 MQTT 并核对 open_fds() == before。' }
+    ]
+  },
+  ev_ipc: {
+    name: '1N 采集推流端：ev_ipc (src/ipc/ipc_main.cpp)',
+    summary: 'IMX415 V4L2 MPLANE 采图 → BoundedQueue(buffer_count-2) → MPP 硬编 H.264 → RTSP 推往 MediaMTX',
+    phases: [
+      { stage: '1. CLI 参数解析', calls: 'parse_options(argc, argv)', detail: '校验 --device (/dev/video0)、偶数宽高、--fps 15、--bitrate、--url (rtsp://...) 与可选目标帧数 --frames。' },
+      { stage: '2. 信号屏蔽与清理掩码', calls: 'pthread_sigmask(SIG_BLOCK, SIGINT|SIGTERM) · signal(SIGINT/TERM, SIG_DFL) · signal(SIGPIPE, SIG_IGN)', detail: '防止后台监督器继承被忽略的 SIGINT；记录 open_fd_count() 初始快照 before。' },
+      { stage: '3. 启动 V4l2Camera', calls: 'camera.open() → camera.start() · FrameQueue queue(buffer_count - 2)', detail: '协商 1920×1080 1-plane NV12，申请 4 块 mmap+EXPBUF 驱动缓冲；queue 容量设为 4 - 2 = 2（保留驱动与处理在途余量）。' },
+      { stage: '4. 派生消费与生产异步任务', calls: 'std::async(launch::async, encode_frames) · std::async(launch::async, grab loop)', detail: '消费者首帧弹出时按实际 stride 初始化 MppEncoder 与 RtspPublisher（带 encoder.headers() SPS/PPS）；生产者 loop 调 camera.grab(200ms) 若 5s 无帧则报错退出。' },
+      { stage: '5. 主线程等待与停机', calls: 'sigtimedwait(&signals, 100ms) → stop(): cancelled=true; queue.stop(); camera.stop()', detail: 'producer 跑完 --frames 或收到信号立即调用 stop()，camera.stop() 写 eventfd 毫秒级唤醒 poll() 退出抓帧。' },
+      { stage: '6. join 异步任务与 FD 快照', calls: 'producer.get() → consumer.get() → ~V4l2Camera() → ::closelog() → open_fd_count()', detail: '注意额外调 ::closelog() 释放 MPP 首次开启编码器时在进程内打开的 syslog socket，确保退出 FD 快照与 before 严格一致（22 归位）。' }
+    ]
+  }
+};
+
+function initLifecycleExplorer() {
+  const root = document.getElementById('lifecycleExplorer');
+  if (!root) return;
+  let activeProg = 'edge_vision';
+
+  function render() {
+    const p = lifecyclePrograms[activeProg];
+    root.innerHTML = `
+      <div class="doc-chip-grid">
+        <button type="button" class="arch-inspector-btn ${activeProg === 'edge_vision' ? 'active' : ''}" data-lc-prog="edge_vision">4 号机主网关：edge_vision</button>
+        <button type="button" class="arch-inspector-btn ${activeProg === 'ev_ipc' ? 'active' : ''}" data-lc-prog="ev_ipc">1N 前端采集：ev_ipc</button>
+      </div>
+      <div class="doc-detail-card">
+        <h4>${escapeHtml(p.name)}</h4>
+        <p style="margin:0 0 12px; font-size:13px; color:var(--muted);">${escapeHtml(p.summary)}</p>
+        <div class="sub-table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th style="width:170px;">生命周期阶段</th>
+                <th style="width:310px;">精确源码调用序列</th>
+                <th>设计意图与关键并发保证</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${p.phases
+                .map(
+                  (ph) => `
+                <tr>
+                  <td><strong>${escapeHtml(ph.stage)}</strong></td>
+                  <td><code>${escapeHtml(ph.calls)}</code></td>
+                  <td>${escapeHtml(ph.detail)}</td>
+                </tr>
+              `
+                )
+                .join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+    root.querySelectorAll('[data-lc-prog]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        activeProg = btn.dataset.lcProg;
+        render();
+      });
+    });
+  }
+  render();
+}
+
+const coreObjectsData = [
+  {
+    name: 'FrameBuffer',
+    role: '全链路通用图像帧描述符',
+    definedAt: 'src/common/frame_buffer.hpp (struct FrameBuffer)',
+    fields: 'frame_id, channel_id, timestamp_us, width, height, hor_stride, ver_stride, format, dma_fd, virt_addr, size, release_cb；显式 = delete 禁止拷贝',
+    creator: 'V4l2Camera::dequeue_locked()、MppDecoder::receive()、RknnDetector (dma_input)、OsdSurface',
+    holder: '通过 std::shared_ptr<[const] FrameBuffer> 在 BoundedQueue、NpuPool、ReorderBuffer、Output 间传递',
+    modifier: 'V4L2/MPP 原帧对外为 const 禁止改像素；RknnDetector 写灰边；OsdSurface 隔离副本允许 OsdDrawer 原地画 Y/UV',
+    crossThread: '是：以 16B 控制块指针跨 capture/ingest → npu-worker → output 线程 std::move',
+    backingAlloc: '不拥有物理内存：仅引用内核 vb2/DRM/dma_heap 分配的物理页（dma_fd + mmap virt_addr）',
+    lifeEnd: '最后一个持有该 shared_ptr 的线程调用 reset() 或离开作用域时触发 ~FrameBuffer()',
+    onDestroy: '执行 release_cb()（如 V4L2 VIDIOC_QBUF 还池或释放 MppFrame / Lease）',
+    faults: '误允许拷贝会导致 release_cb 双重归还；在队列锁内析构可能引起锁重入死锁；ver_stride=1088 算错导致绿条。'
+  },
+  {
+    name: 'BufferPool',
+    role: 'V4L2 内核缓冲池与 mmap/EXPBUF 托管体',
+    definedAt: 'src/capture/v4l2_camera.cpp (struct V4l2Camera::BufferPool)',
+    fields: 'device fd, wake_fd (eventfd), streaming 标记, slots[4] (virt_addr/size/dma_fd/queued), mutex_',
+    creator: 'V4l2Camera::open() 时以 std::make_shared<BufferPool> 分配',
+    holder: 'V4l2Camera::pool_ 及每帧 HeldFrame::pool（强引用保活，防相机先析构）',
+    modifier: 'V4l2Camera::start/grab/stop 与 release_cb（通过 weak_ptr::lock() 回交缓冲）',
+    crossThread: 'pool 对象本身不动，其释放回调可能跨消费线程在末尾归还 QBUF 时调用',
+    backingAlloc: '内核 vb2-dma-contig 驱动（VIDIOC_REQBUFS + mmap + VIDIOC_EXPBUF）',
+    lifeEnd: '相机关闭且所有已经分发给下游的 HeldFrame 均销毁后释放',
+    onDestroy: 'munmap 全部槽位、关闭全部 dma_fd、wake_fd 与 video_fd（FD 实测 4→4 归位）',
+    faults: '未等旧帧全释放就重开同设备可能占着 /dev/video0；若 release_cb 拿强引用则有环引用风险。'
+  },
+  {
+    name: 'V4l2Camera',
+    role: '1N Linux V4L2 MPLANE 采集封装',
+    definedAt: 'src/capture/v4l2_camera.hpp / .cpp',
+    fields: 'config_ (1920×1080, buffer_count=4, export_dmabuf=true), mutex_, pool_',
+    creator: 'ev_ipc / ev_capture_demo 主运行流程栈上创建',
+    holder: '1N 运行函数局部作用域独享（不可拷贝）',
+    modifier: 'open() / start() 初始化，grab(timeout_ms) 生产者线程采帧，stop() 停机线程唤醒',
+    crossThread: 'grab() 在采集线程阻塞 poll(video_fd, wake_fd)；stop() 可从信号/停机线程安全调用',
+    backingAlloc: '委托内部 BufferPool 管理内核缓冲',
+    lifeEnd: 'ev_ipc 结束且 producer 退出后在 run() 返回时析构',
+    onDestroy: '触发 stop() 并释放 V4l2Camera::pool_ 引用（若仍有在途帧则池延后随帧销毁）',
+    faults: '1N 上若 dtb 未开 2-lane 或未跑 rkaiq_3A_server，STREAMON 会失败或采集全黑偏绿。'
+  },
+  {
+    name: 'H264Packet',
+    role: '跨网络/编解码器传递的 Annex-B H.264 访问单元',
+    definedAt: 'src/codec/h264_packet.hpp',
+    fields: 'std::vector<uint8_t> annex_b, timestamp_us, frame_id, keyframe',
+    creator: 'MppEncoder::encode() 与 RtspSource::read()（复用局部实例）',
+    holder: 'encode_frames / ingest / consume 线程栈局部持有（每帧覆盖写）',
+    modifier: '编解码/拉流模块填充 annex_b 与 keyframe 标志（00 00 00 01 SPS/PPS/IDR 扫描）',
+    crossThread: '单线程局部复用（先编码出 packet，重置输入 FrameBuffer，再同步 publish）',
+    backingAlloc: 'std::vector 堆内存（单帧压缩后仅数十 KB，复用 capacity 避免频繁 malloc）',
+    lifeEnd: '线程循环退出离开作用域析构',
+    onDestroy: '释放 vector 内部字节缓冲区',
+    faults: 'RtspSource 若未将 AVCC 长度头转成 Annex-B 起始码，MPP 解码器直接报错丢弃。'
+  },
+  {
+    name: 'RtspSource',
+    role: '4 号机 FFmpeg RTSP/TCP 拉流与等 IDR 恢复器',
+    definedAt: 'src/stream/rtsp_source.hpp / .cpp',
+    fields: 'url, AVFormatContext, AVBSFContext(h264_mp4toannexb), generation_, discarded_, stop_flag',
+    creator: '每路 ChannelPipeline 成员构造时初始化（1..4 路独立隔离）',
+    holder: 'ChannelPipeline 独享（每路各自一套，无跨路共享锁）',
+    modifier: 'read() 仅在对应通道 ev-ingest 线程调用；stop() 由停机流程触发中断',
+    crossThread: '仅 read() 与 stop() 两点交互（原子/中断回调打断 FFmpeg阻塞 IO）',
+    backingAlloc: 'FFmpeg AVPacket 内部缓冲按包拷贝转为 H264Packet',
+    lifeEnd: 'Gateway 析构、ChannelPipeline 销毁时释放',
+    onDestroy: '关闭 RTSP TCP socket 与 AVFormatContext',
+    faults: '断流重连后若不跳过首串非 IDR 帧，MPP 会直接输出灰屏马赛克；generation_ 不递增会导致未重置 DPB。'
+  },
+  {
+    name: 'MppDecoder',
+    role: 'RK3588S VPU 硬件 H.264 解码与 DRM 池管家',
+    definedAt: 'src/codec/mpp_decoder.hpp / .cpp',
+    fields: 'std::shared_ptr<Impl> impl_ (MppCtx, MppApi*, group[24], initialized), next_frame_id_',
+    creator: 'ChannelPipeline::ingest() 线程栈上按需开启（收到首个 IDR 或流切换时 open()）',
+    holder: 'ingest 线程直接持有，并通过 FrameLease::decoder 共享保活给每张未归还的解码帧',
+    modifier: 'submit(packet) 送包、receive(frame) 取解码帧；info_change 时绑定 24 块 DRM 池',
+    crossThread: 'open/submit/receive 均在 ev-ingest 单线程；帧释放回调可在任意下游线程触发',
+    backingAlloc: 'mpp_buffer_group_get_internal(MPP_BUFFER_TYPE_DRM) limit=24, 单块 4,177,920 B',
+    lifeEnd: 'ingest 退出且所有该路 FrameLease 销毁后（保证先于 mpp_destroy reset()）',
+    onDestroy: '先 api->reset(context) 排空解码线程通知（避开 MPP 1.5.0 销毁挂死），再 mpp_destroy',
+    faults: '下游长时间不释放帧租约耗尽 24 块 DRM 池导致 Decode 卡死；直接向输出帧画框破坏 DPB。'
+  },
+  {
+    name: 'NpuPool',
+    role: '3 核 RKNN 并发任务调度线程池',
+    definedAt: 'src/inference/npu_pool.hpp / .cpp & npu_pool_rknn.cpp',
+    fields: 'input_ BoundedQueue(Block, cap=16), output_ ReorderBuffer, workers_[3], processors_[3], sink_, accepting_',
+    creator: 'Gateway 构造时创立容器，收到首解码帧后 start(config, first_frame) 拉起 3 个 worker',
+    holder: 'Gateway（或单路 infer_demo）独享所有权',
+    modifier: 'submit() 由 4 路 ev-ingest 并发投递；process() 由 3 个 ev-npu 线程串行抢单执行',
+    crossThread: '多线程汇聚核心枢纽：多生产者 (4 ingest) → Block 队列 → 3 消费者 (npu) → sink',
+    backingAlloc: '3 个 RknnWorker 各持独立 RgaRgbTarget(1.23 MB uncached-dma32) 并共享权重',
+    lifeEnd: 'Gateway::run() 在 join_input() 之后显式调用 pool_.stop()，最后 ~Gateway 析构',
+    onDestroy: '置 accepting_=false → input_.stop() → join 3 worker 线程 → 清 processors_ → output_.close()',
+    faults: '如果不串行预热 3 个输入缓冲会踩 librga 1.9.2 H1 首帧撕裂；停机顺序反了会导致 worker 悬空。'
+  },
+  {
+    name: 'ChannelInference',
+    role: '单路并发准入限流与 Lease 租约控制器',
+    definedAt: 'src/pipeline/gateway_inference.hpp',
+    fields: 'capacity=4, next_ (单调帧号), ReorderBuffer results_(0, 3), std::atomic<size_t> in_flight_',
+    creator: 'InferenceChannels 在 Gateway 启动前一次性按通道 ID 创建在 std::map（结构只读不变）',
+    holder: 'InferenceChannels::channels_ 拥有；ChannelPipeline 持引用；Lease 持 shared_ptr<atomic> 计数',
+    modifier: 'submit() 仅由该路 ingest 线程调；route() 由任意 NPU worker 调 results().push()',
+    crossThread: 'in_flight_ 原子加减跨 ingest 分配与 output 帧析构（Lease 归零才释放！）',
+    backingAlloc: '无图像缓冲：通过 Lease 将原 MppDecoder 帧与 view FrameBuffer 绑在一起',
+    lifeEnd: '所有 NPU worker 停机且 output 线程排空后随 Gateway 销毁',
+    onDestroy: 'map 析构清理尚未消费的尾部结果租约',
+    faults: '若准入失败也递增 next_ 会在 ReorderBuffer 制造假缺口；capacity×4 不匹配池容会导致某路饿死跨路。'
+  },
+  {
+    name: 'ReorderBuffer',
+    role: '滑动窗口乱序恢复器（按路保序核心）',
+    definedAt: 'src/inference/reorder_buffer.hpp / .cpp',
+    fields: 'window_=3, next_, std::map pending_, std::deque ready_, mutex_, condition_variable ready_changed_',
+    creator: 'ChannelInference 内嵌构造（或独立 NpuPool 默认成员）',
+    holder: '归属各路 ChannelInference 独有，互不加锁干扰',
+    modifier: 'push() 接收 NPU 结果并用 advance() 推进滑窗；pop()/try_pop() 消费有序结果',
+    crossThread: '3 个 ev-npu worker 调 push()，对应路 ev-output 线程调 pop()；take() 先 unlock 再 move 赋出！',
+    backingAlloc: '仅在 pending_/ready_ 中持有轻量 InferenceResult（框坐标 + frame shared_ptr）',
+    lifeEnd: 'channels_inference_.close() 唤醒等待，join_output() 后析构',
+    onDestroy: '清空未取结果并释放持有的帧租约',
+    faults: '如果 take() 在持锁下直接执行 out = std::move(...) 覆盖旧 frame，可能触发锁内还帧死锁！'
+  },
+  {
+    name: 'RknnDetector',
+    role: 'RKNN Runtime 推理会话与 DMA-BUF 零拷贝引擎',
+    definedAt: 'src/inference/rknn_detector.hpp / .cpp',
+    fields: 'context (rknn_context), input_mem (rknn_tensor_mem*), input_frame (system-uncached-dma32), decoder (YoloPostProcess)',
+    creator: 'NpuPool::start() 内 3 个 RknnWorker 各自创建（Core 0 调 init，Core 1/2 调 init_from）',
+    holder: '被 RknnWorker 闭包 std::move 进 NpuPool::processors_[3]',
+    modifier: '一个实例绑定一个固定 NPU 核，严格由对应单个 ev-npu 线程串行调用 infer_dma_input()',
+    crossThread: '严禁跨线程共享同一 context；权重靠 rknn_dup_context 内部引用共享只读',
+    backingAlloc: 'input_frame 从 /dev/dma_heap/system-uncached-dma32 分配 640×640×3 = 1,228,800 B；输出用 want_float=0 int8 缓冲',
+    lifeEnd: 'pool_.stop() 清除 processors_ 时全部 RknnWorker 销毁',
+    onDestroy: '严格先 rknn_destroy_mem(context, input_mem) → munmap + close(dma_fd) → rknn_destroy(context)',
+    faults: '忘记先调 rknn_destroy_mem 或用 cached 内存未 sync 会致 H1 花屏或泄漏；3 个核不要放进 1 个无保护上下文。'
+  },
+  {
+    name: 'ByteTracker',
+    role: '纯 C++17 零依赖多目标跟踪器（无 ReID）',
+    definedAt: 'src/tracking/byte_tracker.hpp / .cpp',
+    fields: 'config_ (high 0.50/low 0.10/buf 30/min_hits 2), tracks_ (8D Kalman), removed_, next_id_',
+    creator: '每路 ChannelPipeline 构造时独享创建（各路追踪 ID 与状态彻底隔离）',
+    holder: '归属单路 ChannelPipeline::tracker_',
+    modifier: '仅在对应路 ev-output 线程按有序帧序列调用 update(detections)',
+    crossThread: '完全无锁单线程（依赖上游 ReorderBuffer 保序确保 Δt=1）',
+    backingAlloc: '纯 CPU std::vector 小对象 + 定长 float 8×8 状态矩阵（零 Eigen/OpenCV）',
+    lifeEnd: '随 ChannelPipeline 析构销毁',
+    onDestroy: '释放轨迹 vector',
+    faults: '若未先经 ReorderBuffer 保序，乱序帧会让卡尔曼滤波器预测直接发散；跨类别不门控会人车串号。'
+  },
+  {
+    name: 'MqttReporter',
+    role: '非阻塞告警异步上报器（5s 冷却 + Self-Pipe）',
+    definedAt: 'src/output/mqtt_reporter.hpp / .cpp + mqtt_client.hpp / .cpp',
+    fields: 'Impl: MqttClient (POSIX TCP), WakePipe (pipe2), queue_ (cap=256), cooldown (5000ms), worker thread',
+    creator: 'Gateway 构造时若配置了 --mqtt HOST:PORT 则 emplace 启动',
+    holder: 'Gateway 全局共享 1 个实例（4 路 output 线程并发调 report()）',
+    modifier: '4 路 ev-output 加短锁去重入队并写 WakePipe；ev-mqtt 单线程出队封装 ev.alert.v1 发送',
+    crossThread: '多线程无阻塞写入 → 单个 ev-mqtt 线程独立网络发送（与视频输出全隔离）',
+    backingAlloc: '纯文本 Alert/JSON std::deque（cap=256，仅几十 KB）',
+    lifeEnd: 'Gateway::run() 在所有 output 线程退出后调用 reporter_->stop() join ev-mqtt',
+    onDestroy: '写 WakePipe 唤醒 poll() 排空后退出线程，关闭 pipe fd 与 TCP socket',
+    faults: '未全局忽略 SIGPIPE 会导致 Broker 断开瞬间进程崩退出；如果写 MQTT 跑在 output 线程则网络抖动全路卡死。'
+  },
+  {
+    name: 'MppEncoder',
+    role: 'VPU 硬件 H.264 编码器（支持 DMA-BUF 导入）',
+    definedAt: 'src/codec/mpp_encoder.hpp / .cpp',
+    fields: 'MppEncoderConfig (w/h/hor_stride/ver_stride/fps/bitrate), headers_ (SPS+PPS), impl_',
+    creator: 'ev_ipc 或 ChannelPipeline::consume 首帧拿到实际对齐布局时延迟 open()',
+    holder: '1N 编码线程 / 4 号机各路 ev-output 线程各自独享（流尺寸变化会 reset 重建）',
+    modifier: 'encode(input, packet)：当 input.dma_fd >= 0 时通过 mpp_buffer_import 零拷贝送入硬件编码',
+    crossThread: '每实例严格单线程同步调用，编码完毕立即返回，不保留跨帧写依赖',
+    backingAlloc: '内部仅编码输出码流缓冲，输入直接引用传入 NV12 dma_fd（无额外大块帧池）',
+    lifeEnd: '输出线程退出或流分辨率变化重开时销毁',
+    onDestroy: 'mpp_destroy 释放编码器硬件上下文',
+    faults: '如果 1N/4 号机直接把带框写入与参考帧同一块缓冲区就会污染后续 P 帧；4 号机必传独立 OsdSurface。'
+  }
+];
+
+function initObjectMapExplorer() {
+  const root = document.getElementById('objectMapExplorer');
+  if (!root) return;
+  let activeName = 'FrameBuffer';
+
+  function render() {
+    const obj = coreObjectsData.find((o) => o.name === activeName) || coreObjectsData[0];
+    root.innerHTML = `
+      <div class="doc-chip-grid">
+        ${coreObjectsData
+          .map(
+            (o) => `
+          <button type="button" class="arch-inspector-btn ${o.name === obj.name ? 'active' : ''}" data-obj-name="${escapeHtml(o.name)}">
+            ${escapeHtml(o.name)}
+          </button>
+        `
+          )
+          .join('')}
+      </div>
+      <div class="doc-detail-card">
+        <div class="arch-inspector-badges">
+          <span class="arch-chip"><code>${escapeHtml(obj.name)}</code></span>
+          <span class="tag tag-done">${escapeHtml(obj.role)}</span>
+        </div>
+        <h4>${escapeHtml(obj.name)} · 10 维生命周期与内存契约</h4>
+        <div class="doc-derivation-chain">
+          <div class="doc-deriv-step"><div class="doc-deriv-label">1. 定义位置</div><code>${escapeHtml(obj.definedAt)}</code></div>
+          <div class="doc-deriv-step"><div class="doc-deriv-label">2. 关键字段</div><code>${escapeHtml(obj.fields)}</code></div>
+          <div class="doc-deriv-step"><div class="doc-deriv-label">3. 谁负责创建</div>${escapeHtml(obj.creator)}</div>
+          <div class="doc-deriv-step"><div class="doc-deriv-label">4. 谁持有它</div>${escapeHtml(obj.holder)}</div>
+          <div class="doc-deriv-step"><div class="doc-deriv-label">5. 谁可以修改</div>${escapeHtml(obj.modifier)}</div>
+          <div class="doc-deriv-step"><div class="doc-deriv-label">6. 在哪些线程间传递</div>${escapeHtml(obj.crossThread)}</div>
+          <div class="doc-deriv-step"><div class="doc-deriv-label">7. 底层内存由谁分配</div>${escapeHtml(obj.backingAlloc)}</div>
+          <div class="doc-deriv-step"><div class="doc-deriv-label">8. 生命周期何时结束</div>${escapeHtml(obj.lifeEnd)}</div>
+          <div class="doc-deriv-step"><div class="doc-deriv-label">9. 析构后发生什么</div>${escapeHtml(obj.onDestroy)}</div>
+          <div class="doc-deriv-step"><div class="doc-deriv-label">10. 哪些错误会泄漏或花屏</div>${escapeHtml(obj.faults)}</div>
+        </div>
+      </div>
+    `;
+    root.querySelectorAll('[data-obj-name]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        activeName = btn.dataset.objName;
+        render();
+      });
+    });
+  }
+  render();
+}
+
+const concScenarios = [
+  {
+    id: 'normal',
+    label: '✅ 正常运行（4 路 60 FPS）',
+    summary: '4 路 ev-ingest 以 ~15 FPS/路投递，ChannelInference::in_flight_ 稳态 1–2，NpuPool::input_ 队列深度长期 0–2，3 个 ev-npu 核载均衡（~30%/核），输出与 MQTT 零阻塞。',
+    states: {
+      ingest: { st: 'state-ok', note: '4 线程在 CPU0–3 (A55) 平稳收流硬解；每路 in_flight_ ≤ 4 顺畅发单。' },
+      npu_queue: { st: 'state-ok', note: '深度长期 0–2（上限 16），Block 策略不触发等待，无 backpressure_drops。' },
+      npu_workers: { st: 'state-ok', note: '3 线程抢单（CPU4–7 A76 + FIFO），RGA 2ms + INT8 28ms 稳态消化 60 FPS。' },
+      reorder: { st: 'state-ok', note: '每路独立 std::map，window_=3，reorder_skips = 0（轻微乱序瞬间冲刷）。' },
+      output: { st: 'state-ok', note: '4 线程在 A76+FIFO 运行 ByteTrack + RGA 隔离复制 + OSD + MPP 重编推流。' },
+      mqtt: { st: 'state-ok', note: '队列深度 ~0（上限 256），ev-mqtt 在 A55 通过 WakePipe 唤醒发送 JSON。' }
+    }
+  },
+  {
+    id: 'npu_slow',
+    label: '⚠️ NPU 推理速度下降',
+    summary: '当单核推理突然变慢（如降频或高目标负载）超过 60 FPS 消化能力：每路 in_flight_ 先顶满 4，后续解码帧在 ChannelInference::submit() 主动触发 backpressure_drops_（丢弃超额新帧）并归还解码器 DRM 缓冲！',
+    states: {
+      ingest: { st: 'state-warn', note: '并不阻塞！*in_flight_ >= 4 时 submit() 立即 ++backpressure_drops_ 丢帧并释放原帧回 DRM 池，保持实时追踪最新画面。' },
+      npu_queue: { st: 'state-warn', note: '最高总水位被 4 路 × 4 严格封顶为 16（等于容量），不会触发跨路无限等待导致某路饿死！' },
+      npu_workers: { st: 'state-block', note: '3 个 ev-npu 线程满负荷 100% 运算，成为全系统吞吐瓶颈。' },
+      reorder: { st: 'state-ok', note: '因被准入丢弃的帧不消耗 frame_id，ReorderBuffer 编号严格连续，无假缺口！' },
+      output: { st: 'state-warn', note: 'pop() 短暂等待，输出帧率随 NPU 实际产能平滑降频但不堆积旧延迟。' },
+      mqtt: { st: 'state-ok', note: '无异常堆积，正常发送告警。' }
+    }
+  },
+  {
+    id: 'ch_drop',
+    label: '🔌 某一路视频断流（如 ch0）',
+    summary: '仅影响 ch0：ch0 的 ev-ingest 在 RtspSource::read() 重试（2s IO 超时 + 500ms 退避等待 IDR），ch0 的 ev-output 阻塞在 ReorderBuffer::pop()；ch1–ch3 照常以 45 FPS 总速运行，NPU 算力自动让渡给其余三路！',
+    states: {
+      ingest: { st: 'state-block', note: '仅 ch0 ev-ingest 停在 RtspSource 断流重连；ch1–ch3 完全不受影响继续喂流。' },
+      npu_queue: { st: 'state-ok', note: 'ch0 在途逐步清空归 0，剩余算力直接全额服务 ch1–ch3，三核利用率无浪费。' },
+      npu_workers: { st: 'state-ok', note: '3 核照常消费 ch1–ch3 任务，零交叉阻塞。' },
+      reorder: { st: 'state-warn', note: 'ch0 ReorderBuffer 静止等待下一帧；ch1–ch3 独立门锁，reorder_skips 保持 0。' },
+      output: { st: 'state-warn', note: 'ch0 ev-output 挂在条件变量休眠省电；ch1–ch3 输出线程稳态 15 FPS/路推流。' },
+      mqtt: { st: 'state-ok', note: 'ch0 若有久未出现目标，可按 track_buffer 到期触发 track_lost 事件后回归静默。' }
+    }
+  },
+  {
+    id: 'mqtt_off',
+    label: '🌐 MQTT Broker 离线',
+    summary: 'Broker 断连仅隔离在 ev-mqtt 单线程与 256 深度 DropOldest 队列内！4 路 60 FPS 视频采集、解码、NPU 推理与 RTSP 推流全程零阻塞、零掉帧（实测 18.229 秒离线零掉帧）。',
+    states: {
+      ingest: { st: 'state-ok', note: '全速正常运行，完全感知不到 MQTT 异常。' },
+      npu_queue: { st: 'state-ok', note: '全速正常运行。' },
+      npu_workers: { st: 'state-ok', note: '全速正常运行。' },
+      reorder: { st: 'state-ok', note: '全速正常运行。' },
+      output: { st: 'state-ok', note: 'report() 加短锁压入告警后立即解锁继续编码发 RTSP，永不等待 TCP Socket！' },
+      mqtt: { st: 'state-block', note: 'ev-mqtt 进入非阻塞退避重连（SIGPIPE 已忽略）；队列超过 256 条才从队头 DropOldest 并计数 mqtt_drops。' }
+    }
+  },
+  {
+    id: 'enc_slow',
+    label: '🐢 某一帧输出编码变慢',
+    summary: '若单路 ev-output（OSD + MPP 编码 + RTSP 发流）临时卡顿：age_ms(*frame) > 450 ms 触发 StaleDrop 保护实时性；若连续卡慢导致该路 in_flight_ 积压到 4（因为帧租约延续到编码发布完成才 reset），则该路会自动在上游限流保护！',
+    states: {
+      ingest: { st: 'state-warn', note: '当该路积压 4 帧（正在输出 + Reorder + NPU 合计达 capacity=4）时，该路主动丢新帧限流，不影响其余三路！' },
+      npu_queue: { st: 'state-ok', note: '其它 3 路仍可在剩余 12 个池配额内正常排队，绝不会被慢输出通道霸占公共池！' },
+      npu_workers: { st: 'state-ok', note: 'NPU worker 只调 sink() 非阻塞投递进 ReorderBuffer，不被耗时的 MPP 编码拖垮。' },
+      reorder: { st: 'state-warn', note: 'ready_ 队列可能短时囤积 <=3 帧等待该路 ev-output 消费。' },
+      output: { st: 'state-block', note: '卡慢路径的 ev-output 线程耗时升高；一旦帧龄 > 450 ms 直接 StaleDrop 跳过编码以追回实时延迟。' },
+      mqtt: { st: 'state-ok', note: '不受影响。' }
+    }
+  },
+  {
+    id: 'sigint',
+    label: '🛑 用户按下 Ctrl+C (SIGINT / SIGTERM)',
+    summary: '主线程 sigtimedwait() 捕获信号 → pipeline.stop() 中断所有 RtspSource → 等 4 路 ingest 退出 → NpuPool::stop() 排空输入并 join 3 worker → 关 4 路 ReorderBuffer → 等 4 路 output 退出 → WakePipe 停 ev-mqtt → FD 零泄漏退场！',
+    states: {
+      ingest: { st: 'state-block', note: 'RtspSource::stop() 置原子停机标志打断 FFmpeg IO，4 路 ev-ingest 迅速退出并 join_input() 回收。' },
+      npu_queue: { st: 'state-warn', note: 'NpuPool::stop() 置 accepting_=false 并调用 input_.stop()，广播唤醒等待线程排空池中已有任务后关闭。' },
+      npu_workers: { st: 'state-warn', note: '3 个 ev-npu worker 处理完队列余帧后跳出 pop() 循环，由 pool_.stop() 逐个 join() 安全退出。' },
+      reorder: { st: 'state-warn', note: 'channels_inference_.close() 关停各路条件变量，放行剩余有序帧。' },
+      output: { st: 'state-warn', note: '4 路 ev-output 取完残余有序结果退出并由 join_output() 回收，所有帧 shared_ptr 清零还 DRM 池。' },
+      mqtt: { st: 'state-warn', note: 'reporter_->stop() 往 WakePipe 写 1 字节秒级打断 poll()，join ev-mqtt 线程后打印 stream_fds before==after。' }
+    }
+  }
+];
+
+const concThreadsAndQueues = [
+  { name: 'main / runner 线程', creator: 'src/pipeline/stream_main.cpp · main() / run()', prod: 'OS 信号 + 1s 定时器', cons: 'Gateway::stop() / pipeline.report()', dtype: 'sigset_t / StreamMetrics', cap: '1 线程', full: '跳过重入', empty: 'sigtimedwait(100ms)', lock: 'start_mutex_ (仅首帧)', wake: 'sigtimedwait + finished atomic', stop: 'runner.join() 后打印 FD 快照' },
+  { name: '4 × ev-ingest 线程', creator: 'ChannelPipeline::start() · input_ (CPU0–3 A55)', prod: 'RtspSource + MppDecoder', cons: 'ChannelInference::submit() → NpuPool', dtype: 'shared_ptr<const FrameBuffer> (Lease)', cap: '每路 in_flight_ ≤ 4', full: '丢弃超额新帧(++backpressure_drops_)并不占 frame_id', empty: 'AVFormat/FFmpeg poll 2s 超时', lock: '不持大锁（atomic 查 in_flight_）', wake: 'RtspSource::stop() (AVIOInterruptCB)', stop: 'Gateway::run() 先于 pool_.stop() 执行 join_input()' },
+  { name: 'NpuPool::input_ 队列', creator: 'NpuPool::NpuPool() (BoundedQueue, Block)', prod: '4 × ev-ingest 线程', cons: '3 × ev-npu worker 线程', dtype: 'std::shared_ptr<const FrameBuffer>', cap: '4 × 4 = 16（等于 4 路原子准入总和）', full: 'OverflowPolicy::Block（因前端准入≤16，正常永不跨路阻塞）', empty: 'not_empty_.wait(lock, stopped || !items.empty)', lock: 'BoundedQueue::mutex_（splice O(1) 锁外赋值）', wake: 'not_empty_.notify_one() / stop() notify_all()', stop: 'NpuPool::stop() 置 accepting_=false 并调用 input_.stop()' },
+  { name: '3 × ev-npu worker 线程', creator: 'NpuPool::start() · workers_[3] (CPU4–7 A76 + FIFO)', prod: 'NpuPool::input_', cons: 'ResultSink → InferenceChannels::route()', dtype: 'InferenceResult (frame + detections + timings)', cap: '3 个独立 RKNN/RGA 实例', full: '串联处理当前帧后立即归还取下一单', empty: '阻塞在 NpuPool::input_.pop()', lock: '各自 RknnWorker 私有无锁，仅 route() 入目标路小锁', wake: 'input_.stop() 广播唤醒排空后退出', stop: 'NpuPool::stop() 内 workers_[0..2].join()' },
+  { name: '4 × ReorderBuffer 队列', creator: 'InferenceChannels (每路 ChannelInference 私有)', prod: '任意 ev-npu worker (经 ResultSink)', cons: '对应单路 ev-output 线程', dtype: 'InferenceResult (按 frame_id std::map 排序)', cap: '滑动窗口 window_ = 3', full: '不丢失；队首缺号超过 window_=3 时滑窗跳过防死等', empty: 'ready_changed_.wait(lock, closed || !ready.empty)', lock: '每路独立 mutex_；take() 先 unlock 再 std::move 移出', wake: 'advance() 就绪 notify_all() / close()', stop: 'pool_.stop() join 全部 worker 后调 channels_inference_.close()' },
+  { name: '4 × ev-output 线程', creator: 'ChannelPipeline::start() · output_ (CPU4–7 A76 + FIFO)', prod: '对应单路 ReorderBuffer', cons: 'OsdDrawer + MppEncoder + RtspPublisher + MqttReporter', dtype: '有序 InferenceResult', cap: '4 线程 (每路 1 个)', full: '帧龄 > 450 ms 触发 StaleDrop 保实时', empty: '阻塞在 ReorderBuffer::pop()', lock: '各自独立 ByteTracker / OsdSurface / MppEncoder 无交叉锁', wake: 'ReorderBuffer::close()', stop: 'channels_inference_.close() 之后执行 join_output()' },
+  { name: '1 × ev-mqtt + 告警队列', creator: 'MqttReporter::Impl() (CPU0–3 A55)', prod: '4 × ev-output 调 report()', cons: 'ev-mqtt POSIX TCP Client', dtype: 'ev.alert.v1 Alert struct (std::deque)', cap: '256 (DropOldest), cooldown=5000 ms', full: '弹出最旧告警(++drops)保证视频零阻塞', empty: 'WakePipe self-pipe + poll() 定时心跳休眠', lock: 'MqttReporter 队列短锁（复制数据即 unlock + notify）', wake: 'WakePipe::notify() 写 1 字节唤醒 poll()', stop: 'join_output() 全停后调用 reporter_->stop() join' }
+];
+
+function initConcurrencyMapExplorer() {
+  const root = document.getElementById('concurrencyMapExplorer');
+  if (!root) return;
+  let activeScenarioId = 'normal';
+  let activeSpecIdx = 1;
+
+  function render() {
+    const sc = concScenarios.find((s) => s.id === activeScenarioId) || concScenarios[0];
+    const spec = concThreadsAndQueues[activeSpecIdx] || concThreadsAndQueues[0];
+    const nodes = [
+      { key: 'ingest', title: '4 × ev-ingest (A55)' },
+      { key: 'npu_queue', title: 'ChannelInference(4) + NPU 池(16)' },
+      { key: 'npu_workers', title: '3 × ev-npu Workers (A76+FIFO)' },
+      { key: 'reorder', title: '4 × ReorderBuffer (window=3)' },
+      { key: 'output', title: '4 × ev-output (A76+FIFO)' },
+      { key: 'mqtt', title: '队列(256) + 1 × ev-mqtt (A55)' }
+    ];
+
+    root.innerHTML = `
+      <div class="conc-scenario-bar">
+        ${concScenarios
+          .map(
+            (s) => `
+          <button type="button" class="arch-inspector-btn ${s.id === sc.id ? 'active' : ''}" data-conc-sc="${s.id}">
+            ${escapeHtml(s.label)}
+          </button>
+        `
+          )
+          .join('')}
+      </div>
+      <div class="journey-spotlight" style="border-left-color: #2563eb; margin-top:0;">
+        <strong>🎬 场景推演（${escapeHtml(sc.label)}）：</strong>${escapeHtml(sc.summary)}
+      </div>
+
+      <div class="conc-grid">
+        ${nodes
+          .map((n) => {
+            const info = sc.states[n.key];
+            return `
+            <div class="conc-node-card ${info.st}">
+              <div class="conc-node-title"><span>${escapeHtml(n.title)}</span></div>
+              <div class="conc-node-meta">${escapeHtml(info.note)}</div>
+            </div>
+          `;
+          })
+          .join('')}
+      </div>
+
+      <div class="doc-detail-card" style="margin-top: 16px;">
+        <div class="panel-header" style="margin-bottom:10px;">
+          <div>
+            <h4>02. 点击线程 / 队列查看全部 10 项工程规格（源自源码实态）</h4>
+          </div>
+        </div>
+        <div class="doc-chip-grid">
+          ${concThreadsAndQueues
+            .map(
+              (item, idx) => `
+            <button type="button" class="arch-inspector-btn ${idx === activeSpecIdx ? 'active' : ''}" data-conc-spec="${idx}">
+              ${escapeHtml(item.name)}
+            </button>
+          `
+            )
+            .join('')}
+        </div>
+        <div class="doc-derivation-chain">
+          <div class="doc-deriv-step"><div class="doc-deriv-label">1. 谁创建它</div><code>${escapeHtml(spec.creator)}</code></div>
+          <div class="doc-deriv-step"><div class="doc-deriv-label">2. 生产者 / 上游</div>${escapeHtml(spec.prod)}</div>
+          <div class="doc-deriv-step"><div class="doc-deriv-label">3. 消费者 / 下游</div>${escapeHtml(spec.cons)}</div>
+          <div class="doc-deriv-step"><div class="doc-deriv-label">4. 存储数据类型</div><code>${escapeHtml(spec.dtype)}</code></div>
+          <div class="doc-deriv-step"><div class="doc-deriv-label">5. 容量与默认值</div>${escapeHtml(spec.cap)}</div>
+          <div class="doc-deriv-step"><div class="doc-deriv-label">6. 队列满策略</div>${escapeHtml(spec.full)}</div>
+          <div class="doc-deriv-step"><div class="doc-deriv-label">7. 队列空策略</div>${escapeHtml(spec.empty)}</div>
+          <div class="doc-deriv-step"><div class="doc-deriv-label">8. 持锁范围与保护对象</div>${escapeHtml(spec.lock)}</div>
+          <div class="doc-deriv-step"><div class="doc-deriv-label">9. 唤醒机制</div>${escapeHtml(spec.wake)}</div>
+          <div class="doc-deriv-step"><div class="doc-deriv-label">10. 退出与 join 顺序</div>${escapeHtml(spec.stop)}</div>
+        </div>
+      </div>
+    `;
+
+    root.querySelectorAll('[data-conc-sc]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        activeScenarioId = btn.dataset.concSc;
+        render();
+      });
+    });
+    root.querySelectorAll('[data-conc-spec]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        activeSpecIdx = Number(btn.dataset.concSpec);
+        render();
+      });
+    });
+  }
+  render();
+}
+
+const quickstartModes = {
+  demo: {
+    title: '入口 A · 单模块 Demo（独立理解 V4L2 采集 / RGA+RKNN 推理）',
+    summary: '先脱离 RTSP 网络与多线程队列，单独验证 1N 采集 dump 与 4 号机单帧/并发池推理 benchmark。',
+    cmds: `# 1N 鲁班猫采集测试（150 帧 1080P NV12 + ASan 检漏）\n./build/ev_capture_demo --device /dev/video0 --width 1920 --height 1080 --frames 150 --dump /tmp/m1_sample.nv12\n\n# 4 号机 RK3588S 3 核 NPU 推理测速\nsudo -n ./build-release/ev_infer_demo --model models/yolov8n_i8.rknn --pool 3 --dma`
+  },
+  single: {
+    title: '入口 B · 单路端到端（1N 活体相机 → 4 号机完整 AI 流水线 → RTSP）',
+    summary: '在 1N 开 MediaMTX + ev_ipc 推 /cam，在 4 号机开 MediaMTX + edge_vision (--src/--out)，用 VLC/FFmpeg 拉流验框。',
+    cmds: `# 1N 上启动分发与推流\n~/.local/bin/mediamtx-v1.21.3 scripts/m3b_mediamtx.yml &\n./build-ipc/ev_ipc --device /dev/video0 --width 1920 --height 1080 --fps 15 --bitrate 5000000 --url rtsp://127.0.0.1:8554/cam\n\n# 4 号机上启动单路分析\n~/.local/bin/mediamtx-v1.21.3 scripts/m3c_mediamtx.yml &\n./build-release/edge_vision --src rtsp://192.168.10.1:8554/cam --model models/yolov8n_i8.rknn --pool 3 --out rtsp://127.0.0.1:8554/ev`
+  },
+  multi4: {
+    title: '入口 C · 四路并发 + ByteTrack + MQTT + Config C 12h 完整生产流',
+    summary: '1N 启动 /cam 真相机 + /sim1..3 模拟流（共 60 FPS），4 号机挂 4 路 --channel、Mosquitto 与 A76+FIFO 实时调度。',
+    cmds: `# 1N 推荐用脱离 SSH 监督器同时拉起 /cam 与 /sim1..3\npython3 scripts/m5_12h_soak.py start --board 1n --duration-s 43200 --clip sim1.mp4 sim2.mp4 sim3.mp4\n\n# 4 号机按 Config C (A76 绑核 + SCHED_FIFO 20) 启动四路边缘网关\n./release/edge_vision --model models/yolov8n_i8.rknn --pool 3 \\\n  --mqtt 127.0.0.1:1883 --mqtt-topic edgevision/alerts --alert-cooldown-ms 5000 --track-buffer 30 \\\n  --channel 0,rtsp://192.168.10.1:8554/cam,rtsp://127.0.0.1:8554/ev0 \\\n  --channel 1,rtsp://192.168.10.1:8554/sim1,rtsp://127.0.0.1:8554/ev1 \\\n  --channel 2,rtsp://192.168.10.1:8554/sim2,rtsp://127.0.0.1:8554/ev2 \\\n  --channel 3,rtsp://192.168.10.1:8554/sim3,rtsp://127.0.0.1:8554/ev3 \\\n  --pin-a76 --rt-prio 20`
+  }
+};
+
+const quickstartSteps12 = [
+  { step: '01', title: '硬件接线准备', board: '物理双板', pre: '野火 IMX415 2-lane 排线插入 1N CSI0；千兆网线直连两板 eth0。', cmd: 'ssh cat@192.168.1.139 "uname -a" && ssh cat@192.168.1.135 "uname -a"', log: 'Linux 6.1.99-rk356x #9 (1N) / Linux 5.10.160 #16 (4)', fail: 'SSH 无法登录或 CSI 排线反插导致无硬件回应。', src: 'docs/ENV_REPORT.md' },
+  { step: '02', title: '确认双板千兆直连网络', board: '1N + 4', pre: 'NetworkManager 持久化 eth0 静态 IP：1N=192.168.10.1/24，4=192.168.10.2/24（ipv4.never-default=yes）。', cmd: 'ping -I eth0 -c 5 192.168.10.2', log: '5 packets transmitted, 5 received, 0% loss, rtt avg ~0.68 ms', fail: '错误走 wlan0 Wi-Fi 导致 RTT 飙到 28–120 ms 且丢帧。', src: 'docs/ENV_REPORT.md' },
+  { step: '03', title: '检查系统与硬件库依赖', board: '1N + 4', pre: '1N 装有 MPP/FFmpeg/rkaiq_3A_server；4 号机确认 librga.so.2、librknnrt.so (1.5.0)、librockchip_mpp.so.1。', cmd: 'ldconfig -p | grep -E "rga|rknn|rockchip_mpp"', log: 'librga.so.2, librknnrt.so, librockchip_mpp.so.1 均在缓存路径中', fail: '头文件与 Runtime 版本不匹配；需锁死 third_party/rknn/include。', src: 'CMakeLists.txt' },
+  { step: '04', title: '确认 IMX415 /dev/video0 活体链路', board: '鲁班猫 1N', pre: 'uEnv.txt 已加载 imx415-3840x2160-15fps dtbo；rkaiq_3A_server 正在运行。', cmd: 'i2cdetect -y 1; media-ctl -p -d /dev/media0; dmesg | grep "first params"', log: '0x1a 显示 UU · IMX415→dphy0→rkisp [ENABLED] · first params buf queue', fail: '3A 服务未启动导致 RAW10 偏绿或黑屏；格式不一致触发 -EPIPE。', src: 'docs/IMX415_DRIVER_NOTES.md' },
+  { step: '05', title: '核对 RKNN 模型与 SHA-256', board: '鲁班猫 4', pre: '确保 models/yolov8n_i8.rknn (3,782,484 B) 与 yolov8n_manifest.json 完整就位。', cmd: 'sha256sum models/yolov8n_i8.rknn models/yolov8n_fp16.rknn', log: '与 models/yolov8n_manifest.json 记录的 SHA-256 完全匹配', fail: '误把未截断 1 输出 ONNX 当成 9 输出分头模型传入后处理崩溃。', src: 'scripts/export_yolov8_rknn.py' },
+  { step: '06', title: 'CMake 编译与 11/11 CTest 门禁', board: '1N (rk=OFF) + 4 (rk=ON)', pre: '两板分目录 Release 编译（或开启 EV_ENABLE_ASAN=ON / EV_ENABLE_TSAN=ON 单独目录验漏）。', cmd: 'cmake -S . -B release -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS="-Wall -Wextra -Werror" -DEV_BUILD_CAPTURE=ON -DEV_BUILD_IPC=ON -DEV_BUILD_TESTS=ON -DEV_BUILD_RK3588=ON && cmake --build release --parallel 3 && (cd release && ctest --output-on-failure)', log: '100% tests passed, 0 tests failed out of 11', fail: '同时开 ASan 和 TSan 被 CMakeLists 拦截；未装 OpenCV 开发包触发 find_package 报错。', src: 'CMakeLists.txt' },
+  { step: '07', title: '启动 MediaMTX 分发中心', board: '1N & 4', pre: '二进制安装于 ~/.local/bin/mediamtx-v1.21.3，端口 :8554 无残留占用。', cmd: '~/.local/bin/mediamtx-v1.21.3 scripts/m4_4_mediamtx.yml', log: 'INF [RTSP] listener opened on :8554 (TCP)', fail: '旧进程未清理占住 8554 端口，需先 ss -ltnp 检查清空。', src: 'scripts/m4_4_mediamtx.yml' },
+  { step: '08', title: '启动 RK3566 采集与模拟推流', board: '鲁班猫 1N', pre: '1N MediaMTX 已监听 :8554。', cmd: './release/ev_ipc --device /dev/video0 --width 1920 --height 1080 --fps 15 --bitrate 5000000 --url rtsp://127.0.0.1:8554/cam', log: 'MPP H.264 1920x1080 stride=1920x1080 fps=15 bitrate=5000000; publish_drops=0', fail: '忘记设偶数宽高或未加 rtsp:// 前缀直接抛 invalid_argument。', src: 'src/ipc/ipc_main.cpp' },
+  { step: '09', title: '启动 RK3588S 多路分析网关', board: '鲁班猫 4', pre: '4 号机 Mosquitto (:1883) 与 MediaMTX (:8554) 已就绪，1N /cam 已推流。', cmd: './release/edge_vision --model models/yolov8n_i8.rknn --pool 3 --mqtt 127.0.0.1:1883 --channel 0,rtsp://192.168.10.1:8554/cam,rtsp://127.0.0.1:8554/ev0 --pin-a76 --rt-prio 20', log: 'gateway_stats input_fps=15.0 output_fps=15.0 npu_queue=0 mqtt_connected=1', fail: '非 root 运行未授权 CAP_SYS_NICE 会打印 WARN SCHED_FIFO denied 并自动回退 SCHED_OTHER。', src: 'src/pipeline/stream_main.cpp' },
+  { step: '10', title: '拉流查看可视化检测输出', board: 'Windows PC / 板端', pre: '确保能连通 4 号机 :8554/ev0。', cmd: 'ffplay -rtsp_transport tcp rtsp://192.168.1.135:8554/ev0', log: '1920×1080 15.00 FPS 流畅显示，带类别/置信度/#track_id 框，无底部绿条', fail: '未强制 TCP 改走 UDP 在无线弱网下可能花屏掉包。', src: 'src/output/osd_drawer.cpp' },
+  { step: '11', title: '订阅并校验 MQTT 告警 JSON', board: '鲁班猫 4', pre: 'Mosquitto 已在 127.0.0.1:1883 运行。', cmd: 'mosquitto_sub -h 127.0.0.1 -p 1883 -t edgevision/alerts', log: '{"schema":"ev.alert.v1","event":"track_active","channel_id":0,"track_id":1,"class_name":"person",...}', fail: '若未开 --tracking 或没检测到新目标，默认仅在触发态发送不会无脑刷屏。', src: 'src/output/mqtt_reporter.cpp' },
+  { step: '12', title: '正常停机与 FD / 进程归零校验', board: '1N + 4', pre: '使用 Ctrl+C / SIGTERM 优雅停止（禁直接 kill -9 测退场），或用监督脚本 stop 子命令。', cmd: 'kill -TERM <pid>; ss -H -ltnp | grep -E "8554|1883"', log: 'Received SIGTERM, workers joined; stream_fds before=4 after=4 (0 残留)', fail: '如果先于 input_ 强杀下游会导致残留锁或 FD 未归位；严禁绕过信号直接 kill -9。', src: 'scripts/m5_12h_soak.py' }
+];
+
+function initQuickstartExplorer() {
+  const root = document.getElementById('quickstartExplorer');
+  if (!root) return;
+  let activeMode = 'multi4';
+  let activeStepIdx = 0;
+
+  function render() {
+    const m = quickstartModes[activeMode];
+    const st = quickstartSteps12[activeStepIdx];
+    root.innerHTML = `
+      <div class="doc-chip-grid">
+        <button type="button" class="arch-inspector-btn ${activeMode === 'demo' ? 'active' : ''}" data-qs-mode="demo">单模块 Demo</button>
+        <button type="button" class="arch-inspector-btn ${activeMode === 'single' ? 'active' : ''}" data-qs-mode="single">单路端到端</button>
+        <button type="button" class="arch-inspector-btn ${activeMode === 'multi4' ? 'active' : ''}" data-qs-mode="multi4">四路并发 + Config C</button>
+      </div>
+      <div class="doc-detail-card" style="margin-bottom: 16px;">
+        <h4>${escapeHtml(m.title)}</h4>
+        <p style="margin:0 0 10px; font-size:13px; color:var(--muted);">${escapeHtml(m.summary)}</p>
+        <pre class="code-pre"><code>${escapeHtml(m.cmds)}</code></pre>
+      </div>
+
+      <h4 style="margin:0 0 10px; font-size:15px;">12 步实机运行 Playbook（点击步骤查看详细指令与排障）</h4>
+      <div class="doc-explorer-cols">
+        <div class="doc-selector-list">
+          ${quickstartSteps12
+            .map(
+              (item, idx) => `
+            <button type="button" class="doc-selector-btn ${idx === activeStepIdx ? 'active' : ''}" data-qs-step="${idx}">
+              <div class="doc-selector-title">${escapeHtml(item.step)}. ${escapeHtml(item.title)}</div>
+              <div class="doc-selector-sub">${escapeHtml(item.board)}</div>
+            </button>
+          `
+            )
+            .join('')}
+        </div>
+        <div class="doc-detail-card">
+          <div class="arch-inspector-badges">
+            <span class="arch-chip">步骤 ${escapeHtml(st.step)} / 12</span>
+            <span class="tag tag-done">执行板卡：${escapeHtml(st.board)}</span>
+          </div>
+          <h4>${escapeHtml(st.step)}. ${escapeHtml(st.title)}</h4>
+          <div class="doc-derivation-chain">
+            <div class="doc-deriv-step is-full"><div class="doc-deriv-label">前置条件</div>${escapeHtml(st.pre)}</div>
+            <div class="doc-deriv-step is-full"><div class="doc-deriv-label">已验收命令</div><pre class="code-pre" style="margin:4px 0 0;"><code>${escapeHtml(st.cmd)}</code></pre></div>
+            <div class="doc-deriv-step"><div class="doc-deriv-label">正常日志 / 预期现象</div><code>${escapeHtml(st.log)}</code></div>
+            <div class="doc-deriv-step"><div class="doc-deriv-label">常见失败原因</div>${escapeHtml(st.fail)}</div>
+            <div class="doc-deriv-step is-full"><div class="doc-deriv-label">对应源码 / 配置参考</div><code>${escapeHtml(st.src)}</code></div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    root.querySelectorAll('[data-qs-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        activeMode = btn.dataset.qsMode;
+        render();
+      });
+    });
+    root.querySelectorAll('[data-qs-step]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        activeStepIdx = Number(btn.dataset.qsStep);
+        render();
+      });
+    });
+  }
+  render();
+}
+
+initDesignDecisionExplorer();
+initLifecycleExplorer();
+initObjectMapExplorer();
+initConcurrencyMapExplorer();
+initQuickstartExplorer();
+initDocPortal();

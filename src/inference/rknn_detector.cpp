@@ -70,7 +70,7 @@ void log_tensor(const char* direction, const rknn_tensor_attr& attr, TensorShape
 struct RknnDetector::Impl {
     // 用检测器配置中的置信度和 NMS 阈值初始化解码器。
     explicit Impl(const RknnDetectorConfig& config)
-        : decoder(config.conf_threshold, config.nms_threshold) {}
+        : decoder(config.conf_threshold, config.nms_threshold, config.max_det) {}
 
     // 先解除 Runtime 导入，再释放应用持有的映射和 DMA-BUF fd。
     ~Impl() {
@@ -88,6 +88,7 @@ struct RknnDetector::Impl {
 
     struct OutputBuffer {
         std::vector<std::int8_t> integer;
+        std::vector<std::uint16_t> half;
         std::vector<float> floating;
     };
 
@@ -124,7 +125,8 @@ bool RknnDetector::init() {
         return false;
     }
     auto state = std::make_shared<Impl>(config_);
-    if (!succeeded(rknn_init(&state->context, config_.model_path.data(), 0, 0, nullptr), "rknn_init")) {
+    const std::uint32_t flags = config_.collect_perf_detail ? RKNN_FLAG_COLLECT_PERF_MASK : 0;
+    if (!succeeded(rknn_init(&state->context, config_.model_path.data(), 0, flags, nullptr), "rknn_init")) {
         return false;
     }
     return configure(std::move(state), config_);
@@ -134,6 +136,10 @@ bool RknnDetector::init() {
 bool RknnDetector::init_from(const RknnDetector& primary, int core_mask) {
     if (impl_ || !primary.impl_ || !is_single_core(core_mask)) {
         EV_LOG_ERROR("RKNN duplication requires an initialized primary, a fresh detector and a single-core mask");
+        return false;
+    }
+    if (config_.collect_perf_detail || primary.config_.collect_perf_detail) {
+        EV_LOG_ERROR("RKNN performance detail requires an independently initialized context");
         return false;
     }
     auto config = primary.config_;
@@ -148,6 +154,21 @@ bool RknnDetector::init_from(const RknnDetector& primary, int core_mask) {
     }
     config_ = std::move(config);
     return true;
+}
+
+bool RknnDetector::query_perf_detail(std::string& out) const {
+    out.clear();
+    if (!impl_ || !config_.collect_perf_detail) {
+        return false;
+    }
+    rknn_perf_detail detail{};
+    if (!succeeded(rknn_query(impl_->context, RKNN_QUERY_PERF_DETAIL, &detail, sizeof(detail)),
+                   "RKNN_QUERY_PERF_DETAIL") || !detail.perf_data || detail.data_len == 0) {
+        return false;
+    }
+    const auto length = detail.data_len - (detail.perf_data[detail.data_len - 1] == '\0');
+    out.assign(detail.perf_data, length);
+    return !out.empty();
 }
 
 // 设置运行核，校验模型张量，并按配置绑定输入及预分配输出缓冲。
@@ -271,19 +292,26 @@ bool RknnDetector::configure(std::shared_ptr<Impl> state, const RknnDetectorConf
         auto& output = state->outputs[index];
         output.index = index;
         output.is_prealloc = 1;
-        // INT8 保留原始整数供阈值过滤，浮点输出统一由 Runtime 转为 FP32。
-        output.want_float = !int8;
+        const bool raw_half = config.raw_fp16_output && attr.type == RKNN_TENSOR_FLOAT16;
+        auto type = TensorType::Float32;
+        output.want_float = !int8 && !raw_half;
         if (int8) {
+            type = TensorType::Int8;
             buffer.integer.resize(attr.n_elems);
             output.buf = buffer.integer.data();
             output.size = attr.n_elems;
+        } else if (raw_half) {
+            type = TensorType::Float16;
+            buffer.half.resize(attr.n_elems);
+            output.buf = buffer.half.data();
+            output.size = attr.n_elems * sizeof(std::uint16_t);
         } else {
             buffer.floating.resize(attr.n_elems);
             output.buf = buffer.floating.data();
             output.size = attr.n_elems * sizeof(float);
         }
         view = {output.buf, output.size, static_cast<int>(shape.width), static_cast<int>(shape.height),
-                static_cast<int>(shape.channels), int8 ? TensorType::Int8 : TensorType::Float32,
+                static_cast<int>(shape.channels), type,
                 attr.fmt == RKNN_TENSOR_NHWC ? TensorLayout::Nhwc : TensorLayout::Nchw, attr.zp, attr.scale};
     }
     for (const auto& head : state->heads) {

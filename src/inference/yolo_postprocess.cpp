@@ -141,8 +141,8 @@ float iou(const Detection& a, const Detection& b) {
 
 }  // namespace
 
-YoloPostProcess::YoloPostProcess(float conf_threshold, float nms_threshold)
-    : conf_threshold_(conf_threshold), nms_threshold_(nms_threshold) {}
+YoloPostProcess::YoloPostProcess(float conf_threshold, float nms_threshold, std::size_t max_det)
+    : conf_threshold_(conf_threshold), nms_threshold_(nms_threshold), max_det_(max_det) {}
 
 bool YoloPostProcess::run(const std::array<YoloHead, 3>& heads, const LetterboxInfo& lb,
                           std::vector<Detection>& out, PostprocessCounts* counts) {
@@ -178,7 +178,10 @@ bool YoloPostProcess::run(const std::array<YoloHead, 3>& heads, const LetterboxI
         const float sum_threshold = conf_threshold_ -
             (score_sum.type == TensorType::Int8 ? score_sum.scale : 0.0f) -
             (quantized_scores ? scores.scale : 0.0f);
-        const int sum_cutoff = score_sum.data && score_sum.type == TensorType::Int8
+        // When the conservative cutoff is nonpositive, the sum supplies no
+        // useful bound. Let the class scores decide, including at zero.
+        const bool filter_sum = score_sum.data && sum_threshold > 0.0f;
+        const int sum_cutoff = filter_sum && score_sum.type == TensorType::Int8
                                    ? integer_threshold(score_sum, sum_threshold) : 0;
 
         const auto cells = static_cast<std::size_t>(width) * height;
@@ -188,7 +191,7 @@ bool YoloPostProcess::run(const std::array<YoloHead, 3>& heads, const LetterboxI
             reduce_i8_nchw_scores(scores, cells, best_i8_scores_and_classes_);
         }
         for (std::size_t cell = 0; cell < cells; ++cell) {
-            if (score_sum.data && (score_sum.type == TensorType::Int8
+            if (filter_sum && (score_sum.type == TensorType::Int8
                     ? read_i8(score_sum, cell, 0) < sum_cutoff
                     : read_value(score_sum, cell, 0) < sum_threshold)) {
                 continue;
@@ -257,6 +260,9 @@ bool YoloPostProcess::run(const std::array<YoloHead, 3>& heads, const LetterboxI
         });
         if (!suppressed) {
             out.push_back(box);
+            if (max_det_ != 0 && out.size() == max_det_) {
+                break;
+            }
         }
     }
     if (counts) {

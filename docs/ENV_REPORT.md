@@ -477,3 +477,23 @@ cmake -S . -B release -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS="-Wall -Wextr
 cmake --build release --parallel 3
 (cd release && ctest --output-on-failure)
 ```
+
+## M6 Part B · Toolkit2 模型构建环境
+
+Part B 的 Docker Desktop 构建环境日志记录了 Python `3.10.22`、NumPy `1.23.4`、ONNX `1.13.1`、ONNX Runtime `1.14.1` 和 RKNN Toolkit2 `1.5.0+1fa95b5c`。B-3 使用该环境预先生成的 RKNN 模型，并在板端评测前逐一核对模型 SHA-256。 [Toolkit2 环境日志](../../outputs/edgevision-m6-part-b/toolkit-env.log) · [B-3 模型与评测输入校验](../../outputs/edgevision-m6-part-b/4/stage-b3-input-audit.log)
+
+## M6 Part C · Board 4 devfreq 拓扑
+
+对 `192.168.1.135` 的 `/sys/class/devfreq/` 进行了只读枚举。DMC 映射到 `/sys/devices/platform/dmc/devfreq/dmc`，NPU 在 `fdab0000.npu`，GPU 在 `fb000000.gpu`。三个节点的 `governor`、`min_freq` 和 `max_freq` 均为 `root:root`、`0644`，`available_frequencies` 与 `cur_freq` 均为 `0444`。原 governor 下三个节点都没有 `userspace/set_freq`。`sudo -n -l` 返回 0。实验写入限定为 DMC 和 NPU 的 `governor` / `min_freq` / `max_freq`，GPU 和 Board 1N 的节点仅作读取。 [4 只读探测](../../outputs/edgevision-m6-part-c/4/devfreq-probe.log) · [1N 只读探测](../../outputs/edgevision-m6-part-c/1n/devfreq-probe.log)
+
+| 节点 | 可用频率（MHz） | 探测时 governor | cur / min / max（MHz） |
+| --- | --- | --- | --- |
+| `dmc` | 528，1068，1560，1848 | `dmc_ondemand` | 528 / 528 / 1848 |
+| `fdab0000.npu` | 300，400，500，600，700，800，900，1000 | `rknpu_ondemand` | 1000 / 300 / 1000 |
+| `fb000000.gpu` | 300，400，500，600，700，800，900，1000 | `simple_ondemand` | 300 / 300 / 1000 |
+
+DMC 的最低、上中位和最高 OPP 均可用 `sudo -n tee` 写入 governor 和频率上下界，命令和回读吻合。采用场景 A。两次实验交替固定 NPU 1000 MHz 和 DMC 1848 MHz，实测选点的 governor 均为 `performance`，上下界相等。退出 trap 在 `2026-12-07T15:16:55+08:00` 复核 NPU 的 `rknpu_ondemand`、1000/300/1000 MHz，以及 DMC 的 `dmc_ondemand`、528/528/1848 MHz，与实验前的 governor、当前值、下界和上界逐项一致。 [写入与恢复日志](../../outputs/edgevision-m6-part-c/4/devfreq-restore.log)
+
+Board 4 的演示程序动态链接 `/lib/librknnrt.so`，板端 SHA-256 为 `c525301fd546d50bea2cd3cbb26773d8aec93cdfb80ce71f7e0a9e09a4c8b84c`。三个模型均报告 RKNN Runtime `1.5.0 (e6fe0c678@2023-05-25T08:09:20)`，NPU 驱动 `0.9.8`。 [动态链接与 SHA-256](../../outputs/edgevision-m6-part-c/4/runtime-library.log) · [三个模型的逐层采集运行日志](../../outputs/edgevision-m6-part-c/4/perf_detail/)
+
+最终只读复核两板均 `ssh_exit=0`，临时目录已删除、残留进程为 0、`authorized_keys` 哈希一致。各节点的 governor、上下界和本次 `cur_freq` 读值与初次探测一致。 [4 最终复核](../../outputs/edgevision-m6-part-c/4/final-cleanup.log) · [1N 最终复核](../../outputs/edgevision-m6-part-c/1n/final-cleanup.log)

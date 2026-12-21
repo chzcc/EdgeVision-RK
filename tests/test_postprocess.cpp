@@ -1,3 +1,4 @@
+#include "inference/coco_categories.hpp"
 #include "inference/yolo_postprocess.hpp"
 
 #include <array>
@@ -87,7 +88,12 @@ void test_float16_nhwc_and_rounded_resize() {
     expect(lb.resized_width == 367 && lb.pad_x == 136 && lb.pad_y == 0, "Rounded portrait geometry is incorrect");
     SyntheticHeads<std::uint16_t> model(ev::TensorType::Float16, ev::TensorLayout::Nhwc, 0xcb80, 0);
     model.put(0, 30, 30, 3, 4, 0x4b80, 0x3900);  // -15, +15 and confidence 0.625.
+    SyntheticHeads<float> fp32(ev::TensorType::Float32, ev::TensorLayout::Nhwc, -15.0f, 0.0f);
+    fp32.put(0, 30, 30, 3, 4, 15.0f, 0.625f);
     for (auto& head : model.heads) {
+        head.score_sum = {};
+    }
+    for (auto& head : fp32.heads) {
         head.score_sum = {};
     }
     ev::YoloPostProcess decoder;
@@ -96,6 +102,14 @@ void test_float16_nhwc_and_rounded_resize() {
     expect(out[0].class_id == 3 && near(out[0].score, 0.625f) && near(out[0].x1, 76.0f * 1100 / 367) &&
            near(out[0].x2, 140.0f * 1100 / 367) && near(out[0].y1, 636) && near(out[0].y2, 828),
            "Float16 value or per-axis rounded coordinate is incorrect");
+    std::vector<ev::Detection> reference;
+    expect(decoder.run(fp32.heads, lb, reference) && reference.size() == out.size(),
+           "Float32 reference decode differs in count");
+    const auto& a = out.front();
+    const auto& b = reference.front();
+    expect(a.class_id == b.class_id && a.score == b.score && a.x1 == b.x1 && a.y1 == b.y1 &&
+               a.x2 == b.x2 && a.y2 == b.y2,
+           "Equivalent Float16 and Float32 heads decoded differently");
 }
 
 void test_int8_threshold_and_empty_result() {
@@ -126,6 +140,74 @@ void test_int8_threshold_and_empty_result() {
     expect(decoder.run(model.heads, lb, out) && out.empty(), "Saturated cutoff admitted an impossible INT8 score");
 }
 
+void test_eval_low_confidence_quantized() {
+    const auto geometry = ev::make_rgb_letterbox(641, 427, 640, 640);
+    expect(geometry.resized_width == 640 && geometry.resized_height == 426 &&
+           geometry.pad_x == 0 && geometry.pad_y == 107, "Incorrect odd RGB letterbox geometry");
+    for (auto layout : {ev::TensorLayout::Nchw, ev::TensorLayout::Nhwc}) {
+        SyntheticHeads<std::int8_t> model(ev::TensorType::Int8, layout, -15, -128, -100, 0.0005f);
+        model.put(0, 30, 30, 11, 4, 15, -98);  // Exactly 0.001.
+        model.put(0, 50, 30, 3, 4, 15, -99);
+        model.sums[0][30 * 80 + 30] = -101;
+        ev::YoloPostProcess decoder(0.001f, 0.7f, 300);
+        std::vector<ev::Detection> out;
+        expect(decoder.run(model.heads, geometry, out) && out.size() == 1,
+               "Zero score-sum cutoff dropped an inclusive INT8 candidate");
+        model.heads[0].score_sum.scale = 0.001f;
+        expect(decoder.run(model.heads, geometry, out) && out.size() == 1,
+               "Negative score-sum cutoff dropped an inclusive INT8 candidate");
+        const auto& box = out.front();
+        expect(ev::coco_category_id(box.class_id) == 13 && std::abs(box.score - 0.001f) < 1e-7f,
+               "INT8 threshold or COCO mapping is incorrect");
+        expect(near(box.x1, 212.0f * 641 / 640) && near(box.x2, 276.0f * 641 / 640) &&
+               near(box.y1, 105.0f * 427 / 426) && near(box.y2, 169.0f * 427 / 426),
+               "Inverse letterbox did not use original odd dimensions and rounded axis ratios");
+    }
+}
+
+void test_rgb_letterbox_rga_offset() {
+    const auto landscape = ev::make_rgb_letterbox(640, 637, 640, 640);
+    const auto portrait = ev::make_rgb_letterbox(638, 640, 640, 640);
+    expect(landscape.resized_height == 637 && landscape.pad_y == 0 &&
+           portrait.resized_width == 638 && portrait.pad_x == 0,
+           "RGA RGB letterbox must put a one-pixel leading pad on the trailing edge");
+    expect(ev::make_letterbox(640, 637, 640, 640).pad_y == 1 &&
+           ev::make_rgb_letterbox(640, 635, 640, 640).pad_y == 2,
+           "RGB offset adjustment changed other letterbox geometry");
+    SyntheticHeads<float> model(ev::TensorType::Float32, ev::TensorLayout::Nchw, -15.0f, 0.0f);
+    model.put(0, 30, 30, 0, 4, 15.0f, 0.001f);
+    ev::YoloPostProcess decoder(0.001f, 0.7f, 300);
+    std::vector<ev::Detection> out;
+    expect(decoder.run(model.heads, landscape, out) && out.size() == 1 &&
+           near(out.front().x1, 212) && near(out.front().y1, 212),
+           "RGB inverse letterbox must use the submitted RGA origin");
+}
+
+void test_eval_dense_candidates_and_max_det() {
+    SyntheticHeads<float> model(ev::TensorType::Float32, ev::TensorLayout::Nchw, -15.0f, 0.0f);
+    for (int head = 0; head < 3; ++head) {
+        const int grid = 80 >> head;
+        for (int y = 0; y < grid; ++y) {
+            for (int x = 0; x < grid; ++x) {
+                model.put(head, x, y, 0, 1, 15.0f, 0.001f);
+            }
+        }
+    }
+    model.put(0, 50, 50, 79, 1, 15.0f, 0.8f);
+    const auto geometry = ev::make_letterbox(640, 640, 640, 640);
+    ev::YoloPostProcess decoder(0.001f, 0.7f, 300);
+    ev::PostprocessCounts counts;
+    std::vector<ev::Detection> out;
+    expect(decoder.run(model.heads, geometry, out, &counts) && out.size() == 300,
+           "Dense grid must be capped at 300 detections");
+    expect(counts.after_confidence == 8400 && counts.before_nms == 8400 && counts.after_nms == 300,
+           "Unexpected low-confidence candidate or capped result counts");
+    expect(ev::coco_category_id(out.front().class_id) == 90 && near(out[1].x1, 0) && near(out[2].x1, 4),
+           "Score order, stable tie order or global truncation is incorrect");
+    expect(ev::coco_category_id(0) == 1 && ev::coco_category_id(26) == 31 &&
+           ev::coco_category_id(-1) == 0 && ev::coco_category_id(80) == 0, "Invalid COCO category mapping");
+}
+
 }  // namespace
 
 int main() {
@@ -133,6 +215,9 @@ int main() {
         test_float_decode_geometry_and_nms();
         test_float16_nhwc_and_rounded_resize();
         test_int8_threshold_and_empty_result();
+        test_eval_low_confidence_quantized();
+        test_rgb_letterbox_rga_offset();
+        test_eval_dense_candidates_and_max_det();
     } catch (const std::exception& error) {
         std::cerr << "test_postprocess: " << error.what() << '\n';
         return EXIT_FAILURE;

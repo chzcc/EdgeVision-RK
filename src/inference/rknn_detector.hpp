@@ -17,6 +17,9 @@ struct RknnDetectorConfig {
     float conf_threshold = 0.25f;
     float nms_threshold = 0.45f;
     bool dma_input = false;
+    std::size_t max_det = 0;
+    bool collect_perf_detail = false;
+    bool raw_fp16_output = false;
 };
 
 struct InferTimings {
@@ -43,6 +46,8 @@ public:
     // Call while primary is idle. The duplicate inherits its settings and owns
     // its own I/O buffers. The shared weights stay alive with the duplicate.
     bool init_from(const RknnDetector& primary, int core_mask);
+    // Copy the Runtime-owned report for the preceding inference.
+    bool query_perf_detail(std::string& out) const;
     // The descriptor and its fd are borrowed until this detector is destroyed.
     const FrameBuffer* dma_input() const;
     bool infer_dma_input(const LetterboxInfo& lb, std::vector<Detection>& out,

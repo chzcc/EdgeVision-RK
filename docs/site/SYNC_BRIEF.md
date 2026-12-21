@@ -1,63 +1,52 @@
-# 学习网站同步简报（SYNC_BRIEF）— M5 全部闭环 & EdgeVision-RK 全项目结项（2026-12-04）
+# 学习网站同步简报（SYNC_BRIEF）— M6 量化精度与带宽画像结项（M0–M6 全项目闭环，2026-12-07）
 
 > **交接对象**：Antigravity Site Session（`Hydrogen`，负责 `docs/site/index.html`、`app.js`、`styles.css`）  
 > **发布来源**：Antigravity Main Session（`Neon High`）  
-> **发布日期**：2026-12-04  
-> **权威依据**：[M5_DEBUG_LESSONS.md](../M5_DEBUG_LESSONS.md)（322 行，256/256 证据链接已验证） · [IMX415_DRIVER_NOTES.md](../IMX415_DRIVER_NOTES.md)（150 行，51/51 链接已验证） · [M5_PART_A_REVIEW.md](../reviews/M5_PART_A_REVIEW.md) · [M5_PART_B_REVIEW.md](../reviews/M5_PART_B_REVIEW.md) · [M5_PART_C_REVIEW.md](../reviews/M5_PART_C_REVIEW.md) · [BENCHMARK_TEMPLATE.md](../BENCHMARK_TEMPLATE.md) · [ENV_REPORT.md](../ENV_REPORT.md)
+> **发布日期**：2026-12-07  
+> **权威依据**：[QUANTIZATION_NOTES.md](../QUANTIZATION_NOTES.md)（41/41 链接已验证） · [M6_PART_A_REVIEW.md](../reviews/M6_PART_A_REVIEW.md) · [M6_PART_B_REVIEW.md](../reviews/M6_PART_B_REVIEW.md) · [M6_PART_C_REVIEW.md](../reviews/M6_PART_C_REVIEW.md) · [BENCHMARK_TEMPLATE.md §6](../BENCHMARK_TEMPLATE.md#6-m6-量化精度与带宽画像)（162/162 链接已验证） · [ENV_REPORT.md](../ENV_REPORT.md#m6-part-b--toolkit2-模型构建环境)
 
 ---
 
 ## 1. 全项目里程碑状态变更
 
-- **M5（系统级调优 + 12 小时稳定性压测 + IMX415 驱动闭环）**：状态正式升级为 **`✅ 已通过`**（Part A ✅ · Part B ✅ · Part C ✅）。
-- **全项目总进度**：**M0 ✅ → M1 ✅ → M2 ✅ → M3 ✅ → M4 ✅ → M5 ✅（6/6 全部闭环）**。
+- **M6（INT8 量化精度回收与 NPU 带宽画像）**：状态正式升级为 **`✅ 已通过`**（Part A ✅ · Part B ✅ · Part C ✅；Part D 外接功率计可选未启动）。
+- **全项目总进度**：**M0 ✅ → M1 ✅ → M2 ✅ → M3 ✅ → M4 ✅ → M5 ✅ → M6 ✅（7/7 全部闭环）**。
 
 ---
 
-## 2. M5 三大板块已核验核心素材（供 Hydrogen 更新网站 M5 与总览页）
+## 2. M6 三大板块已核验核心素材（供 Hydrogen 更新网站 M6 专题与总览页）
 
-### 板块 A · 系统级剖析与受控调优（Part A，见 [M5_PART_A_REVIEW.md](../reviews/M5_PART_A_REVIEW.md)）
-1. **硬件 PMU `perf record -g` 真实热点（1,820 样本，0 丢失）**：
-   - **#1 CPU 自耗时热点是 `ev::h264_nal_types`（35.37%，位于 `ev-output` ← `MppEncoder::encode`）**，远高于 `ev::YoloPostProcess::run`（`7.99%`）、`decode_distance`（`2.43%`）和内核 `rknpu_gem_sync_ioctl` → `__pi___inval_dcache_area`（`2.06%`）。极佳的“先 `perf` 再优化、拒绝拍脑袋”工程案例！
-2. **四组 180 s 受控 A/B/C/D 调优矩阵（4 路 60 FPS，双板 Release/ASan/TSan 11/11 全绿）**：
-   - **A（Baseline）**：`59.69 FPS`，最高通道 P99 **`170.5 ms`**，Max `256.902 ms`
-   - **B（`--pin-a76`，热线程 CPU4–7 / I/O CPU0–3）**：`59.59 FPS`，最高通道 P99 **`154.0 ms`**（-16.5 ms），Max `512.757 ms`
-   - **C（`--pin-a76 --rt-prio 20`，7 条热线程 `SCHED_FIFO 20`）**：`59.61 FPS`，最高通道 P99 **`161.5 ms`**，Max **`278.531 ms`**（综合最稳健，选为 12h 拷机配置）
-   - **D（C + NPU `performance`）**：`59.63 FPS`，最高通道 P99 `160.0 ms`，Max `501.611 ms`
-3. **证伪 M4 `[?]` 假设（科学归因典范）**：
-   - 1 路 15 FPS 60 s 受控对照中，`rknpu_ondemand` 与 `performance` 全程均在 **1,000 MHz**，NPU P50/P99 为 **`25.0 / 30.5 ms` vs `25.5 / 30.5 ms`**——直接证伪“NPU `devfreq` 降频导致 M3 26 ms → M4 18 ms”的猜想。
-4. **MPP 解码低延迟试验**：
-   - `MPP_DEC_SET_IMMEDIATE_OUT` 将 ch0/ch1 解码 P50 从 `66 / 63.5 ms` 压到 **`2.5 / 3.5 ms`**（ch0 总板内 P50 `97.5 → 35.5 ms`），因 ch2/ch3 尾延迟表现不一而保留在试验组，未冒进更改主链路默认行为。
+### 板块 A · 板端 COCO 500 张零泄漏评测工具与三基线（Part A，见 [M6_PART_A_REVIEW.md](../reviews/M6_PART_A_REVIEW.md)）
+- **工具与工程闭环**：新增 `RgaProcessor::letterbox_rgb_to_rgb`、`YoloPostProcess::max_det`（默认 0 不影响 M3/M4）与 `ev_eval`，复用线上 RGA3 + RKNN + C++ 后处理；固定 COCO `val2017` 500 张（种子 `20261207`），按 COCO ID + SHA-256 断言与 `coco_subset_20.txt` 零重叠；单图 `209142`（640×425）ONNX FP32 vs 板端 FP16 同目标 **IoU = 0.999772**。
+- **两处实机排障案例**：
+  1. **RGA3 拒绝 1 像素目标偏移**：`640×637` 图居中 `pad_y=1` 触发 RGA 硬件拒绝，双端统一将 1 像素前导偏移置 `0` 后 500/500 图几何严格对齐。
+  2. **OpenCV TBB 线程 arena 泄漏**：鲁班猫 4 ASan/LSan 跑 `ev_eval` 时捕获，`cv::setNumThreads(0)` 修复后实机零泄漏通过。
+- **三条基线（500 图，每格 top-1，`conf=0.001, nms=0.7, max_det=300`）**：
+  - PC ONNX FP32：`mAP@0.5:0.95 = 38.417%`、`AP50 = 52.895%`、`APs = 23.512%`、`APl = 55.252%`
+  - 鲁班猫 4 FP16：`38.061%`、`52.505%`、`21.748%`、`55.496%`
+  - 鲁班猫 4 INT8（20 图 `normal`）：`37.498%`、`51.612%`、`21.734%`、`54.216%`（相对 FP16 掉点 **0.5625 pp**；逐类最大跌幅：`parking meter -11.65 pp`、`oven -5.09 pp`、`bed -4.99 pp`）
 
-### 板块 B · IMX415 Camera 驱动与设备树闭环（Part B，见 [IMX415_DRIVER_NOTES.md](../IMX415_DRIVER_NOTES.md)）
-- 基于鲁班猫 1N（`6.1.99-rk356x #9`，`imx415` 内核 `builtin`）实机 `/proc/device-tree`、`media-ctl`、`v4l2-ctl`、`rkaiq_3A_server` 取证：
-  - 纠正纸面假设：1N 实际采用 **2-lane MIPI CSI-2**，经 `csi2_dphy` **直连 `rkisp` → `mainpath`**（`rkcif` 禁用）；`/dev/video0` 通过 `V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE` 暴露 **单平面连续内存 `NV12`**（`1920×1080`，`stride=1920`，`sizeimage=3,110,400`）；AIQ 加载 `imx415_CMK-OT1522-FG3_CS-P1150-IRC-8M-FAU.json` 经 `/dev/v4l-subdev3` 闭环控制曝光/增益/消隐。
-  - 含完整 6 节分层串讲（硬件/DTS → `imx415.c` 生命周期 → Media/ISP/3A → `V4l2Camera`/VB2/`VIDIOC_EXPBUF` 零拷贝）与 **10 道嵌入式驱动高频面试追问**。
+### 板块 B · 16 组量化扫描、逐层敏感度与帕累托选型（Part B，见 [M6_PART_B_REVIEW.md](../reviews/M6_PART_B_REVIEW.md)）
+- **环境与零泄漏**：Docker Desktop `python:3.10-slim-bookworm` 锁定 `rknn-toolkit2 1.5.0+1fa95b5c`，与板端 `librknnrt 1.5.0` 严格一致；20/100/300 嵌套校准集抽自 `val2017` 剩余 4,500 图，9 组重叠校验全 0。
+- **核心对比发现**（图表素材：`outputs/edgevision-m6-part-b/pareto.png`）：
+  1. **粒度收益最大**：`channel_normal_100`（`37.466%`）比 `layer_normal_100`（`36.452%`）高 **`+1.015 pp`**，延迟几乎不变（`28.84 ms` vs `29.63 ms`）。
+  2. **校准规模收敛方差**：`channel_normal` 随样本 `20 → 100 → 300` 从 `37.157% → 37.466% → 37.488%` 单调收敛，证实 20 图随机方差可达 `~0.34 pp`。
+  3. **算法对比**：`normal`（MinMax）比 `kl_divergence`（`37.00–37.04%`）和 `mmse`（`37.00–37.02%`）高约 `0.45 pp`。
+  4. **诚实选型（混合精度未达 ≥50% 回收目标）**：`accuracy_analysis` Top-10 敏感层全在检测头 `model.22/cv3.*` 与 `ReduceSum`/`Sigmoid`/`Clip`；实测 5 档混合配置（`top2/5/10`、`head_cls3`、`head_outputs`）mAP 落在 `37.295–37.422%`，均未超过纯 INT8（且开启 FP16 输出后 `output_ms` 跳至 `~10 ms`、三核吞吐从 `119` 跌至 `90–92 FPS`）。最终保留 **M2 INT8**（单核 P50 `28.984 ms`、较 FP16 `266.795 ms` 提速 **9.20×**，三核并发 **119.101 FPS**）。
 
-### 板块 C · 12 小时跨夜 4 路拷机实证（Part C，见 [M5_PART_C_REVIEW.md](../reviews/M5_PART_C_REVIEW.md) & [BENCHMARK_TEMPLATE.md §5](../BENCHMARK_TEMPLATE.md#5-稳定性压测记录m5-填写)）
-- **运行时长与退出**：4 号机（Config C）整 **`43,200.0004 s`（12.000 h）**、1N **`43,500.0006 s`（12h05m）**，双板脱离 SSH 自主运行并定时优雅退出（`edge_vision=0`、`ev_ipc=0`、`mosquitto=0`、`mediamtx=0`），全程 0 崩溃、0 重启。
-- **259 万帧极限稳态吞吐**：
-  - 4 号机总输入 **2,592,110 帧** / 发布 **2,592,094 帧**，聚合 **`60.0003 FPS`**（第 1–12 小时稳在 **`60.00104–60.00597 FPS`**），s=60 后零空发布窗口；总丢帧仅 **16 帧（0.000617%）**，解码/发布/保序/推理丢帧均为 `0`；1N `ev_ipc` 连续发布 **652,509 帧（15.000 FPS，0 丢帧）**。
-  - 12 小时分通道板内 P50 / P99 (ms)：`ch0 96.5/161.5`、`ch1 93.5/124.5`、`ch2 95.0/126.5`、`ch3 93.0/126.0`（逐小时无累积漂移）。
-- **12 小时零泄漏实证**：
-  - 4 号机 `edge_vision` RSS：`125,360 → 126,948 KiB`（第 5–12 小时中位数恒定 **`126,948 KiB`**），FD 恒为 **`179`**。
-  - 1N `ev_ipc` RSS：`28,512 → 29,228 KiB`（第 2–12 小时中位数恒定 **`29,228 KiB`**），FD 恒为 **`22`**。
-  - `mosquitto`（`5,964 KiB` / `8` FD）与 `mqtt-json`（`1,804 KiB` / `6` FD）全程零增长。
-- **12 小时热稳定与频率**：
-  - 4 号机 SoC **`37.92–41.62 °C`**（中位 `38.85 °C`，远低于 75 °C 阈值，0 热降频），NPU 恒 `1,000 MHz`。
-  - 1N SoC `63.33–76.88 °C`（中位 `74.44 °C`，18,195 样本 ≥ 75 °C，仍可达 1,800 MHz，内核无降频日志，诚实标注未逐秒采冷却态无法排除短时微降频）。
-- **12 小时 MQTT 零丢失**：**89,955 / 89,955（100.00%）** 合法 `ev.alert.v1` JSON，0 丢弃、0 断连、0 错误、收发差 `0`。
+### 板块 C · DMC/NPU 独立扫频、逐层耗时与 FP16 输出段拆解（Part C，见 [M6_PART_C_REVIEW.md](../reviews/M6_PART_C_REVIEW.md)）
+- **双时钟交叉归因**（图表素材：`outputs/edgevision-m6-part-c/bandwidth-profile.png`）：
+  - **FP16 偏访存受限**：DMC `528 → 1848 MHz` 时 `run_ms` 降 **`−54.36%`**（`246.39 → 112.44 ms`，三核 `9.82 → 24.52 FPS` `+149.68%`），高于 NPU `300 → 1000 MHz` 降幅（`−40.18%`）；逐层采集揭示 FP16 未融合 `Conv + exSwish`（158 行 NPU 算子，**70.73%** 时间为偏访存，最慢行 `exSwish:/model.0/act/Sigmoid_2swish` 1,594 µs）。
+  - **INT8 单核偏算力、三核并发暴露 DDR 争用**：NPU `300 → 1000 MHz` 使 `run_ms` 降 **`−60.51%`**（`50.61 → 19.98 ms`），远高于 DMC 降幅（`−21.86%`）；融合 `ConvExSwish` 仅 98 行（首层 `Conv:/model.0` 30.85 ops/B 偏访存占 `11.72%`，头深层 `cv3.0.1` 681.61 ops/B 偏计算）；三核并发下 DMC 仍将吞吐从 `75.00` 拉升至 `119.96 FPS`（`+59.95%`）。
+- **`want_float=1` vs `want_float=0` 输出段拆解**：
+  - 锁定 DMC 1848 / NPU 1000 MHz，原生 FP16 读出使 `m2_fp16` 的 `output_ms` 从 `12.941 → 8.167 ms`（净省 **`4.774 ms` / `36.9%`**，`output+post` `13.579 → 9.944 ms`），`hybrid_head_outputs` 从 `10.786 → 5.467 ms`（净省 **`5.319 ms` / `49.3%`**，`output+post` `12.440 → 7.376 ms`），两组检测框 100% 吻合（IoU `1.000000`）。
+  - `m2_fp16.txt` 中 `InputOperator` 仍报 `54,898 µs`，顺带闭环解释了 M2 时期 FP16 共享输入 vs 复制输入总耗时接近的现象。
+- **面试知识沉淀**：[QUANTIZATION_NOTES.md](../QUANTIZATION_NOTES.md) 收录 PTQ 原理、M6 完整实验对比、混合精度选层坑点、带宽归因方法及 **10 道附原始证据链接的高频面试追问**。
 
 ---
 
-## 3. M5 完整排障复盘、方案对比与面试素材（详见 [M5_DEBUG_LESSONS.md](../M5_DEBUG_LESSONS.md)）
+## 3. 站点更新要求与红线提示（给 Hydrogen）
 
-- **流程总览与 4 大架构取舍（§1–§2）**：A/B/C/D 调度矩阵为何选 Config C（`--pin-a76 --rt-prio 20` 压低最高通道 P99 至 161.5 ms 同时守住 278.5 ms 尾延迟，避免 B/D 501–512 ms 尖峰）、`MPP_DEC_SET_IMMEDIATE_OUT` 为何保留隔离实验、脱离 SSH 板端定时守护架构 vs 前台长连接、实机活体 DTS/`media-ctl` 纠偏法 vs 通用教程。
-- **一手 Debug 案例（§3–§5）**：`perf` 采集与报告拆分揪出 35.37% `ev::h264_nal_types` 头号热点、共享锁启动前拦截、单路 NPU `devfreq` 对照证伪 M4 猜想、`3→6` FD 探针闭环、`/sbin/modinfo` 路径与内核 `builtin` 查证、12h 排练 `smoke-01` 进程枚举修复、启动校验器累计口径修复、MQTT 校验器零基 `frame_id=0` 修复及 12 小时逐小时吞吐/RSS 平台期/温控边界解读。
-- **面试与练习（§6–§7）**：M5 90 秒项目讲法、12 道高频追问、4 个离线递进练习与教学网站素材索引。
-
----
-
-## 4. 网站呈现与脱敏提醒
-- 请将主页与路线图总览升级为 **M0–M5 全 6 阶段完成**，建议用交互图表展示 M5 的 12 小时逐小时吞吐/延迟/RSS 平台期曲线、A/B/C/D 调优对比柱状图、`perf` 热点占比（35.37% `h264_nal_types`）及 IMX415 驱动分层图。
-- 继续遵守隐私与安全红线：不泄露本机绝对路径、设备访问材料或未脱敏人像原图，如实保留 NPU 耗时 `[?]`、确切内核 commit `[?]`、1N 短时微降频 `[?]` 与 `M2 R5` 校准集的诚实边界说明。
+1. 将总览进度更新为 **M0–M6（7/7 全部 ✅）**，新增 **M6** 卡片/详情模块，包含流程总览、16 组方案对比（粒度/算法/规模/混合精度为什么最终保留 M2 INT8）、DMC vs NPU 双时钟归因、`want_float` 拆解、2 处实机排障坑（RGA3 1 像素偏移 + OpenCV TBB 泄漏）与 10 道面试追问。
+2. 如需在页面展示帕累托图或双扫频曲线，请优先用原生 SVG/Chart.js 基于 `summary-all-configs.csv` / `frequency-sweep.csv` 渲染，或严格引用脱敏图表；严禁引入未经打码的实拍人像/办公环境照，严禁修改 `docs/site/*` 之外的文件。
+3. 保持桌面与移动端排版无溢出、对比度清晰。

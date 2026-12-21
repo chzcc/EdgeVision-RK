@@ -43,7 +43,8 @@ struct PostprocessCounts {
 
 class YoloPostProcess {
 public:
-    explicit YoloPostProcess(float conf_threshold = 0.25f, float nms_threshold = 0.45f);
+    explicit YoloPostProcess(float conf_threshold = 0.25f, float nms_threshold = 0.45f,
+                             std::size_t max_det = 0);
 
     bool run(const std::array<YoloHead, 3>& heads, const LetterboxInfo& lb,
              std::vector<Detection>& out, PostprocessCounts* counts = nullptr);
@@ -51,6 +52,7 @@ public:
 private:
     float conf_threshold_;
     float nms_threshold_;
+    std::size_t max_det_;
     std::vector<Detection> candidates_;
     std::vector<std::uint16_t> best_i8_scores_and_classes_;
 };

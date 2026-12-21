@@ -1,6 +1,6 @@
-# EdgeVision-RK 项目总路线图（M0 → M5）
+# EdgeVision-RK 项目总路线图（M0 → M7）
 
-本路线图将项目拆解为 **6 个可独立运行、可量化验收的里程碑**。每个里程碑既产出可运行代码，也对应嵌入式 Linux + 端侧 AI 求职的核心知识块。
+本路线图将项目拆解为 **8 个可独立运行、可量化验收的里程碑**。每个里程碑既产出可运行代码，也对应嵌入式 Linux + 端侧 AI 求职的核心知识块。
 
 ---
 
@@ -14,6 +14,10 @@
 | **M3** | ✅ 1N 实时推流 + 4 号机三核 NPU 零拷贝与 MPP 闭环 | 2 周 | 关闭 M2 遗留项 + 三核 NPU 池 + 1N MPP/RTSP + 4 号机 30m 端到端闭环 | `rknn_dup_context`、零拷贝、保序、MPP 编解码、RTSP/NV12 OSD |
 | **M4** | ✅ 多路边缘分析网关（多流并发 + 跟踪告警） | 1–2 周 | 1N 1 路真机流 + 3 路模拟流 → 4 号机 4 路并发（60 FPS）+ ByteTrack + MQTT | 多路并发架构、DMABUF 零拷贝、多目标跟踪、跨机通信 |
 | **M5** | ✅ 性能调优、压测与驱动闭环 | 1 周 | `perf`/A76/`SCHED_FIFO`/NPU 调频对照 + 12h 259 万帧拷机报告 + `IMX415_DRIVER_NOTES.md` | `perf`/GDB/绑核/`SCHED_FIFO`、`devfreq`、V4L2 驱动框架源码 |
+| **M6** | ✅ INT8 量化精度回收与 NPU 带宽画像 | 2–3 周 | 板端 COCO 500 张 mAP 评测（INT8 −0.56 pp）+ 16 组量化/混合精度帕累托（`channel` +1.015 pp）+ DMC/NPU 双扫频与 `want_float` 拆解 + `QUANTIZATION_NOTES.md` | PTQ 校准算法、逐层/逐通道量化、混合精度、`RKNN_QUERY_PERF_DETAIL`、DMC `devfreq`、带宽/算力归因 |
+| **M7** | ⏳ V4L2 内核态驱动实践与真机内核追踪闭环 | 1–2 周 | 自研内核模块 `ev_vcam.ko`（`platform_driver` + VB2 + `MPLANE NV12` + `EXPBUF` + `v4l2-compliance`）+ 对接 `V4l2Camera→MPP` 零拷贝 + 1N IMX415 `ftrace` 调用链与 `V4L2_KERNEL_DRIVER_NOTES.md`（任务书见 `docs/tasks/M7_V4L2_KERNEL_DRIVER_AND_TRACE.md`） | Linux 内核模块、V4L2/VB2 状态机与双层锁、`vb2_dma_contig`/DMA-BUF、`v4l2-compliance`、`ftrace`、DTS Overlay |
+| **M8** | ⏳ RK3588 端侧大模型（RKLLM）与 VLM 告警描述 | 2–3 周 | Qwen2.5-1.5B/0.5B 首字延迟与生成吞吐 + DDR/NPU 调频瓶颈归因 + VLM 告警描述服务与 NPU 共享评估（任务书见 `docs/tasks/M8_EDGE_LLM_RKLLM.md`） | RKLLM C API、运行时隔离、预填充/生成瓶颈、内存带宽估算、多进程 NPU 共享 |
+| **M9** | ⏳ RK3588 异构 SoC 性能与内存可观测性诊断工具（`ev_probe`） | 2–3 周 | C++ 常驻采集器（≤ 1% 单核）+ Prometheus/Grafana 仪表盘 + 共享内存飞行记录仪与触发抓取（Perfetto）+ 5 类注入归因验证；建议在 M8 Part C 前完成（任务书见 `docs/tasks/M9_RK3588_OBSERVABILITY_PROBE.md`） | `/proc`/schedstat/PSI、devfreq、DMA-BUF/CMA、`timerfd`+`epoll`、无锁环形缓冲、ftrace、Perfetto、开销 A/B 测量 |
 
 ---
 
@@ -77,3 +81,21 @@
 * **验收标准（DoD）**：
   * 12 小时拷机无崩溃、无持续内存/FD 增长，热状态与延迟曲线记录在案。
   * 填完 `docs/BENCHMARK_TEMPLATE.md` 全部核心数据与 `docs/IMX415_DRIVER_NOTES.md`，可直接提炼为秋招简历条目。
+
+### M6：INT8 量化精度回收与 NPU 带宽画像
+* **目标**：用可复现的板端与 PC 端数据讲清量化精度损失、混合精度取舍与 NPU/DDR 访存瓶颈（任务书见 `docs/tasks/M6_QUANT_ACCURACY_AND_BANDWIDTH.md`）。
+* **核心任务**：
+  1. **Part A（评测基线）**：冻结 COCO `val2017` 500 张零泄漏评测集，复用线上 RGA + RKNN + `YoloPostProcess` 实现板端 `ev_eval`，产出 ONNX FP32 / 板端 FP16 / 现状 INT8 三条基线与 80 类逐类 AP。
+  2. **Part B（精度回收与帕累托）**：锁定 Toolkit2 `1.5.0+1fa95b5c`，执行校准集规模、算法（`normal`/`mmse`/`kl_divergence`）、粒度（`layer`/`channel`）扫描、逐层敏感度分析与 ≥ 3 档 FP16/INT8 混合精度实验，产出精度-延迟帕累托图并复验 M2 实拍帧。
+  3. **Part C（带宽与逐层画像）**：通过 `RKNN_QUERY_PERF_DETAIL`、DMC/NPU 调频扫描与 FP16 `want_float` 对照，完成逐层访存/算力归因与 20.8 ms 输出耗时拆解，沉淀 `docs/QUANTIZATION_NOTES.md`。
+* **验收标准（DoD）**：
+  * 三个子阶段分别通过双板构建/消毒器门禁、零重叠校验与 sysfs 恢复审计，完整实测写入 `docs/BENCHMARK_TEMPLATE.md` 第 6 节与 `docs/QUANTIZATION_NOTES.md`。
+
+### M7：V4L2 内核态驱动实践与真机内核追踪闭环
+* **目标**：为嵌入式 Linux 应用岗补齐“懂内核驱动与上下贯通调试”的差异化技术亮点（任务书见 `docs/tasks/M7_V4L2_KERNEL_DRIVER_AND_TRACE.md`）。
+* **核心任务**：
+  1. **Part A（内核模块与合规验证）**：只读探测双板内核头文件与追踪能力，编写 out-of-tree 标准 V4L2 + VB2 驱动 `ev_vcam.ko`（`platform_driver`、`MPLANE NV12`、`vb2_dma_contig` + `EXPBUF`、`v4l2_ctrl_handler` 控件与错帧注入），通过 `v4l2-compliance` 0 FAIL 与 10 轮热插拔卸载零警告验证。
+  2. **Part B（双向零拷贝联动）**：用现有 `V4l2Camera`（`ev_capture_demo` / `ev_ipc` → MPP 硬编）无缝采集 `ev_vcam.ko`，验证 `V4L2_BUF_FLAG_ERROR` 故障自愈，并对照实测 `MMAP+EXPBUF` 与 `V4L2_MEMORY_DMABUF` 两种零拷贝模型。
+  3. **Part C（真机 `ftrace` 与 DTS Overlay）**：在 1N 真机用 `ftrace` 抓取 IMX415 开流与 VB2 出帧的真实内核调用栈及微秒级耗时，完成离线 `fdtoverlay` 校验（不改 `/boot`），沉淀 `docs/V4L2_KERNEL_DRIVER_NOTES.md`。
+* **验收标准（DoD）**：
+  * `ev_vcam.ko` 过 `v4l2-compliance` 并成功驱动线上零拷贝硬件编码链路；`ftrace` 与卸载/恢复审计 0 残留；不修改 `/boot`，不破坏原 IMX415 与 M1–M6 双板门禁。

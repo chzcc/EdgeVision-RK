@@ -59,12 +59,25 @@ bool RgaProcessor::letterbox_nv12_to_rgb(const FrameBuffer& src, std::uint8_t* d
 
 bool RgaProcessor::letterbox_nv12_to_rgb(const FrameBuffer& src, RgaRgbTarget& target,
                                         LetterboxInfo& info, std::uint8_t pad_value) {
+    return letterbox_to_rgb(src, target, info, PixelFormat::NV12, pad_value);
+}
+
+bool RgaProcessor::letterbox_rgb_to_rgb(const FrameBuffer& src, RgaRgbTarget& target,
+                                       LetterboxInfo& info, std::uint8_t pad_value) {
+    return letterbox_to_rgb(src, target, info, PixelFormat::RGB888, pad_value);
+}
+
+bool RgaProcessor::letterbox_to_rgb(const FrameBuffer& src, RgaRgbTarget& target, LetterboxInfo& info,
+                                    PixelFormat source_format, std::uint8_t pad_value) {
     info = {};
     const auto& dst = target.frame_;
+    const bool nv12 = source_format == PixelFormat::NV12;
     if ((dst.dma_fd < 0 && !dst.virt_addr) || (src.dma_fd < 0 && !src.virt_addr) ||
-        dst.format != PixelFormat::RGB888 || src.format != PixelFormat::NV12 ||
+        dst.format != PixelFormat::RGB888 || src.format != source_format ||
+        (src.dma_fd >= 0 && src.dma_fd == dst.dma_fd) ||
+        (src.virt_addr && src.virt_addr == dst.virt_addr) ||
         src.width <= 0 || src.height <= 0 || dst.width <= 0 || dst.height <= 0) {
-        EV_LOG_ERROR("Invalid NV12/RGB888 buffer or dimensions");
+        EV_LOG_ERROR("Invalid RGA letterbox buffer or dimensions");
         return false;
     }
 
@@ -72,38 +85,43 @@ bool RgaProcessor::letterbox_nv12_to_rgb(const FrameBuffer& src, RgaRgbTarget& t
     const int hstride = src.ver_stride;
     if (wstride < src.width || hstride < src.height || wstride % 16 ||
         dst.hor_stride < dst.width || dst.ver_stride < dst.height || dst.hor_stride % 16 ||
-        src.width % 2 || src.height % 2 || hstride % 2) {
-        EV_LOG_ERROR("Invalid RGA geometry: NV12 visible=", src.width, 'x', src.height,
+        (nv12 && (src.width % 2 || src.height % 2 || hstride % 2))) {
+        EV_LOG_ERROR("Invalid RGA geometry: input visible=", src.width, 'x', src.height,
                      ", storage=", wstride, 'x', hstride, ", RGB888=", dst.width, 'x', dst.height,
                      " stride=", dst.hor_stride, 'x', dst.ver_stride,
                      ". NV12 width, height and storage height must be even; row alignment is 16 pixels.");
         return false;
     }
-    if (src.size / hstride < static_cast<std::size_t>(wstride) ||
+    if (src.size / (nv12 ? 1 : 3) / hstride < static_cast<std::size_t>(wstride) ||
         dst.size / 3 / dst.ver_stride < static_cast<std::size_t>(dst.hor_stride)) {
-        EV_LOG_ERROR("NV12 plane storage or RGB888 bounds are invalid");
+        EV_LOG_ERROR("RGA letterbox buffer bounds are invalid");
         return false;
     }
     const auto y_bytes = static_cast<std::size_t>(wstride) * hstride;
-    if (src.size - y_bytes < y_bytes / 2) {
+    if (nv12 && src.size - y_bytes < y_bytes / 2) {
         EV_LOG_ERROR("NV12 UV plane exceeds buffer size");
         return false;
     }
 
-    const auto lb = make_letterbox(src.width, src.height, dst.width, dst.height);
+    const auto lb = nv12 ? make_letterbox(src.width, src.height, dst.width, dst.height)
+                         : make_rgb_letterbox(src.width, src.height, dst.width, dst.height);
+    const auto input_format = nv12 ? RK_FORMAT_YCbCr_420_SP : RK_FORMAT_RGB_888;
     auto input = src.dma_fd >= 0
-        ? wrapbuffer_fd_t(src.dma_fd, src.width, src.height, wstride, hstride, RK_FORMAT_YCbCr_420_SP)
-        : wrapbuffer_virtualaddr_t(src.virt_addr, src.width, src.height, wstride, hstride, RK_FORMAT_YCbCr_420_SP);
+        ? wrapbuffer_fd_t(src.dma_fd, src.width, src.height, wstride, hstride, input_format)
+        : wrapbuffer_virtualaddr_t(src.virt_addr, src.width, src.height, wstride, hstride, input_format);
     auto output = dst.dma_fd >= 0
         ? wrapbuffer_fd_t(dst.dma_fd, dst.width, dst.height, dst.hor_stride, dst.ver_stride, RK_FORMAT_RGB_888)
         : wrapbuffer_virtualaddr_t(dst.virt_addr, dst.width, dst.height, dst.hor_stride, dst.ver_stride,
                                   RK_FORMAT_RGB_888);
-    output.color_space_mode = IM_YUV_TO_RGB_BT601_FULL;
+    if (nv12) {
+        output.color_space_mode = IM_YUV_TO_RGB_BT601_FULL;
+    }
     const im_rect input_rect{0, 0, src.width, src.height};
     const im_rect output_rect{lb.pad_x, lb.pad_y, lb.resized_width, lb.resized_height};
     const IM_STATUS checked = imcheck(input, output, input_rect, output_rect);
     if (checked != IM_STATUS_NOERROR && checked != IM_STATUS_SUCCESS) {
-        EV_LOG_ERROR("RGA rejected NV12 stride ", wstride, 'x', hstride, " or RGB888 rect ",
+        EV_LOG_ERROR("RGA rejected input rect ", src.width, 'x', src.height, " stride ",
+                     wstride, 'x', hstride, " or RGB888 rect ",
                      lb.pad_x, ',', lb.pad_y, ',', lb.resized_width, 'x', lb.resized_height,
                      ": ", imStrError(checked));
         return false;
@@ -155,7 +173,7 @@ bool RgaProcessor::letterbox_nv12_to_rgb(const FrameBuffer& src, RgaRgbTarget& t
         ++target.padding_fills_;
     }
     im_opt_t options{};
-    if (dst.dma_fd >= 0) {
+    if (!nv12 || dst.dma_fd >= 0) {
         // RKNN can allocate pages above 4 GiB. Use only the RGA3 schedulers
         // for DMA-BUF output to avoid the RGA2 address limit and scaling differences.
         options.core = IM_SCHEDULER_RGA3_CORE0 | IM_SCHEDULER_RGA3_CORE1;
@@ -163,7 +181,7 @@ bool RgaProcessor::letterbox_nv12_to_rgb(const FrameBuffer& src, RgaRgbTarget& t
     const IM_STATUS status = improcess(input, output, {}, input_rect, output_rect, {},
                                        -1, nullptr, &options, IM_SYNC);
     if (status != IM_STATUS_SUCCESS) {
-        EV_LOG_ERROR("RGA letterbox failed: ", imStrError(status));
+        EV_LOG_ERROR("RGA letterbox failed for ", src.width, 'x', src.height, ": ", imStrError(status));
         return false;
     }
     target.padding_valid_ = true;

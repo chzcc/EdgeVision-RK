@@ -38,4 +38,17 @@ inline LetterboxInfo make_letterbox(int src_w, int src_h, int dst_w, int dst_h) 
     return info;
 }
 
+inline LetterboxInfo make_rgb_letterbox(int src_w, int src_h, int dst_w, int dst_h) {
+    auto info = make_letterbox(src_w, src_h, dst_w, dst_h);
+    // RGA permits zero or offsets of at least two pixels. Put a one-pixel
+    // leading pad on the trailing edge and use the actual origin for decoding.
+    if (info.pad_x == 1) {
+        info.pad_x = 0;
+    }
+    if (info.pad_y == 1) {
+        info.pad_y = 0;
+    }
+    return info;
+}
+
 }  // namespace ev

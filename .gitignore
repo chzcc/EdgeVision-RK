@@ -1,4 +1,14 @@
 *.rknn
-/models/
+models/*.onnx
+models/.cache/
 /build*/
 __pycache__/
+*.ko
+*.o
+*.mod
+*.mod.c
+*.dtbo
+*.cmd
+.tmp_versions/
+Module.symvers
+modules.order
