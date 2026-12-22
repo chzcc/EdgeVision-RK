@@ -16,6 +16,11 @@ constexpr int class_rank_mask = (1 << class_bits) - 1;
 constexpr std::array<int, 3> strides{8, 16, 32};
 
 float fp16_to_float(std::uint16_t bits) {
+#if defined(__aarch64__) && defined(__ARM_FEATURE_FP16_VECTOR_ARITHMETIC)
+    __fp16 h;
+    std::memcpy(&h, &bits, sizeof(h));
+    return static_cast<float>(h);
+#else
     const int exponent = (bits >> 10) & 31;
     const int mantissa = bits & 1023;
     float value;
@@ -28,6 +33,7 @@ float fp16_to_float(std::uint16_t bits) {
         value = std::ldexp(static_cast<float>(1024 + mantissa), exponent - 25);
     }
     return (bits & 0x8000) ? -value : value;
+#endif
 }
 
 bool valid_tensor(const TensorView& tensor, int width, int height, int channels) {

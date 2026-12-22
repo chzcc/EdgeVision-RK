@@ -4,6 +4,7 @@
 #include "common/dma_heap.hpp"
 #include "common/logger.hpp"
 #include "inference/yolo_postprocess.hpp"
+#include "kernels/neon_postprocess.hpp"
 
 #include <rknn_api.h>
 
@@ -70,10 +71,17 @@ void log_tensor(const char* direction, const rknn_tensor_attr& attr, TensorShape
 struct RknnDetector::Impl {
     // 用检测器配置中的置信度和 NMS 阈值初始化解码器。
     explicit Impl(const RknnDetectorConfig& config)
-        : decoder(config.conf_threshold, config.nms_threshold, config.max_det) {}
+        : decoder(config.conf_threshold, config.nms_threshold, config.max_det),
+          native_decoder(config.conf_threshold, config.nms_threshold, config.max_det,
+                         config.postprocess_backend) {}
 
     // 先解除 Runtime 导入，再释放应用持有的映射和 DMA-BUF fd。
     ~Impl() {
+        for (auto* mem : output_mems) {
+            if (mem) {
+                rknn_destroy_mem(context, mem);
+            }
+        }
         if (input_mem) {
             rknn_destroy_mem(context, input_mem);
         }
@@ -97,10 +105,14 @@ struct RknnDetector::Impl {
     rknn_tensor_mem* input_mem = nullptr;
     FrameBuffer input_frame;
     bool perf_unavailable_logged = false;
+    bool zero_copy_output = false;
     YoloPostProcess decoder;
+    NativeYoloPostProcess native_decoder;
     std::array<YoloHead, 3> heads{};
+    std::array<NativeYoloHead, 3> native_heads{};
     std::vector<OutputBuffer> buffers;
     std::vector<rknn_output> outputs;
+    std::vector<rknn_tensor_mem*> output_mems;
 };
 
 // 保存模型路径、选核和推理阈值等初始化配置。
@@ -258,66 +270,152 @@ bool RknnDetector::configure(std::shared_ptr<Impl> state, const RknnDetectorConf
         EV_LOG_INFO("RKNN input: rknn_inputs_set RGB888 UINT8 NHWC");
     }
 
-    state->buffers.resize(io.n_output);
-    state->outputs.resize(io.n_output);
-    for (std::uint32_t index = 0; index < io.n_output; ++index) {
-        attr = {};
-        attr.index = index;
-        if (!succeeded(rknn_query(ctx, RKNN_QUERY_OUTPUT_ATTR, &attr, sizeof(attr)), "RKNN_QUERY_OUTPUT_ATTR")) {
-            return false;
-        }
-        const auto shape = shape_of(attr);
-        log_tensor("output", attr, shape);
-        if (shape.width != shape.height || (shape.width != 80 && shape.width != 40 && shape.width != 20) ||
-            (shape.channels != 64 && shape.channels != 80 && shape.channels != 1) ||
-            attr.n_elems != shape.width * shape.height * shape.channels) {
-            EV_LOG_ERROR("Unexpected YOLOv8n output shape at index ", index);
-            return false;
-        }
-        // 按网格大小和通道数识别三个检测头及各自的输出，避免依赖张量索引顺序。
-        auto& head = state->heads[shape.width == 80 ? 0 : shape.width == 40 ? 1 : 2];
-        auto& view = shape.channels == 64 ? head.boxes : shape.channels == 80 ? head.scores : head.score_sum;
-        if (view.data) {
-            EV_LOG_ERROR("Duplicate YOLOv8n head tensor at index ", index);
-            return false;
-        }
+    state->zero_copy_output = config.zero_copy_output;
+    if (config.zero_copy_output) {
+        state->output_mems.resize(io.n_output, nullptr);
+        for (std::uint32_t index = 0; index < io.n_output; ++index) {
+            rknn_tensor_attr logical{};
+            logical.index = index;
+            if (!succeeded(rknn_query(ctx, RKNN_QUERY_OUTPUT_ATTR, &logical, sizeof(logical)),
+                           "RKNN_QUERY_OUTPUT_ATTR")) {
+                return false;
+            }
+            const auto shape = shape_of(logical);
+            if (shape.width != shape.height || (shape.width != 80 && shape.width != 40 && shape.width != 20) ||
+                (shape.channels != 64 && shape.channels != 80 && shape.channels != 1)) {
+                EV_LOG_ERROR("Unexpected YOLOv8n output shape at index ", index);
+                return false;
+            }
 
-        const bool int8 = attr.type == RKNN_TENSOR_INT8 && attr.qnt_type == RKNN_TENSOR_QNT_AFFINE_ASYMMETRIC;
-        if ((!int8 && attr.type != RKNN_TENSOR_FLOAT16 && attr.type != RKNN_TENSOR_FLOAT32) ||
-            (int8 && (!std::isfinite(attr.scale) || attr.scale <= 0 || attr.zp < -128 || attr.zp > 127))) {
-            EV_LOG_ERROR("Unsupported RKNN output type or quantization at index ", index);
-            return false;
+            rknn_tensor_attr native{};
+            native.index = index;
+            if (!succeeded(rknn_query(ctx, RKNN_QUERY_NATIVE_OUTPUT_ATTR, &native, sizeof(native)),
+                           "RKNN_QUERY_NATIVE_OUTPUT_ATTR")) {
+                return false;
+            }
+            const bool int8 = native.type == RKNN_TENSOR_INT8 &&
+                              native.qnt_type == RKNN_TENSOR_QNT_AFFINE_ASYMMETRIC;
+            if ((!int8 && native.type != RKNN_TENSOR_FLOAT16 && native.type != RKNN_TENSOR_FLOAT32) ||
+                (int8 && (!std::isfinite(native.scale) || native.scale <= 0 ||
+                          native.zp < -128 || native.zp > 127))) {
+                EV_LOG_ERROR("Unsupported native output type/quant at index ", index);
+                return false;
+            }
+            const std::uint32_t alloc_bytes = native.size_with_stride > 0 ? native.size_with_stride : native.size;
+            rknn_tensor_mem* mem = rknn_create_mem(ctx, alloc_bytes);
+            if (!mem || !mem->virt_addr) {
+                EV_LOG_ERROR("rknn_create_mem failed for output ", index, " bytes=", alloc_bytes);
+                return false;
+            }
+            state->output_mems[index] = mem;
+            if (!succeeded(rknn_set_io_mem(ctx, mem, &native), "rknn_set_io_mem(output)")) {
+                return false;
+            }
+
+            NativeTensorView nv{};
+            nv.data = mem->virt_addr;
+            nv.bytes = mem->size;
+            nv.valid_channels = static_cast<int>(shape.channels);
+            nv.type = int8 ? TensorType::Int8
+                           : (native.type == RKNN_TENSOR_FLOAT16 ? TensorType::Float16 : TensorType::Float32);
+            nv.zero_point = native.zp;
+            nv.scale = native.scale;
+            if (native.fmt == RKNN_TENSOR_NC1HWC2 && native.n_dims == 5) {
+                nv.layout = TensorLayout::Nc1hwc2;
+                nv.c1 = static_cast<int>(native.dims[1]);
+                nv.h = static_cast<int>(native.dims[2]);
+                nv.w = static_cast<int>(native.dims[3]);
+                nv.c2 = static_cast<int>(native.dims[4]);
+                nv.w_stride = native.w_stride >= native.dims[3] ? static_cast<int>(native.w_stride) : nv.w;
+            } else {
+                nv.layout = native.fmt == RKNN_TENSOR_NHWC ? TensorLayout::Nhwc : TensorLayout::Nchw;
+                nv.c1 = static_cast<int>(shape.channels);
+                nv.h = static_cast<int>(shape.height);
+                nv.w = static_cast<int>(shape.width);
+                nv.c2 = 1;
+                nv.w_stride = nv.w;
+            }
+            EV_LOG_INFO("native_out[", index, "] ", native.name, " ", get_format_string(native.fmt),
+                        " ", get_type_string(native.type), " c1=", nv.c1, " h=", nv.h, " w=", nv.w,
+                        " c2=", nv.c2, " w_stride=", nv.w_stride, " bytes=", nv.bytes,
+                        " zp=", nv.zero_point, " scale=", nv.scale);
+
+            auto& head = state->native_heads[shape.width == 80 ? 0 : shape.width == 40 ? 1 : 2];
+            auto& view = shape.channels == 64 ? head.boxes : shape.channels == 80 ? head.scores : head.score_sum;
+            if (view.data) {
+                EV_LOG_ERROR("Duplicate YOLOv8n native head tensor at index ", index);
+                return false;
+            }
+            view = nv;
         }
-        auto& buffer = state->buffers[index];
-        auto& output = state->outputs[index];
-        output.index = index;
-        output.is_prealloc = 1;
-        const bool raw_half = config.raw_fp16_output && attr.type == RKNN_TENSOR_FLOAT16;
-        auto type = TensorType::Float32;
-        output.want_float = !int8 && !raw_half;
-        if (int8) {
-            type = TensorType::Int8;
-            buffer.integer.resize(attr.n_elems);
-            output.buf = buffer.integer.data();
-            output.size = attr.n_elems;
-        } else if (raw_half) {
-            type = TensorType::Float16;
-            buffer.half.resize(attr.n_elems);
-            output.buf = buffer.half.data();
-            output.size = attr.n_elems * sizeof(std::uint16_t);
-        } else {
-            buffer.floating.resize(attr.n_elems);
-            output.buf = buffer.floating.data();
-            output.size = attr.n_elems * sizeof(float);
+        for (const auto& head : state->native_heads) {
+            if (!head.boxes.data || !head.scores.data || (io.n_output == 9 && !head.score_sum.data)) {
+                EV_LOG_ERROR("Incomplete YOLOv8n native output heads");
+                return false;
+            }
         }
-        view = {output.buf, output.size, static_cast<int>(shape.width), static_cast<int>(shape.height),
-                static_cast<int>(shape.channels), type,
-                attr.fmt == RKNN_TENSOR_NHWC ? TensorLayout::Nhwc : TensorLayout::Nchw, attr.zp, attr.scale};
-    }
-    for (const auto& head : state->heads) {
-        if (!head.boxes.data || !head.scores.data || (io.n_output == 9 && !head.score_sum.data)) {
-            EV_LOG_ERROR("Incomplete YOLOv8n output heads");
-            return false;
+    } else {
+        state->buffers.resize(io.n_output);
+        state->outputs.resize(io.n_output);
+        for (std::uint32_t index = 0; index < io.n_output; ++index) {
+            attr = {};
+            attr.index = index;
+            if (!succeeded(rknn_query(ctx, RKNN_QUERY_OUTPUT_ATTR, &attr, sizeof(attr)), "RKNN_QUERY_OUTPUT_ATTR")) {
+                return false;
+            }
+            const auto shape = shape_of(attr);
+            log_tensor("output", attr, shape);
+            if (shape.width != shape.height || (shape.width != 80 && shape.width != 40 && shape.width != 20) ||
+                (shape.channels != 64 && shape.channels != 80 && shape.channels != 1) ||
+                attr.n_elems != shape.width * shape.height * shape.channels) {
+                EV_LOG_ERROR("Unexpected YOLOv8n output shape at index ", index);
+                return false;
+            }
+            // 按网格大小和通道数识别三个检测头及各自的输出，避免依赖张量索引顺序。
+            auto& head = state->heads[shape.width == 80 ? 0 : shape.width == 40 ? 1 : 2];
+            auto& view = shape.channels == 64 ? head.boxes : shape.channels == 80 ? head.scores : head.score_sum;
+            if (view.data) {
+                EV_LOG_ERROR("Duplicate YOLOv8n head tensor at index ", index);
+                return false;
+            }
+
+            const bool int8 = attr.type == RKNN_TENSOR_INT8 && attr.qnt_type == RKNN_TENSOR_QNT_AFFINE_ASYMMETRIC;
+            if ((!int8 && attr.type != RKNN_TENSOR_FLOAT16 && attr.type != RKNN_TENSOR_FLOAT32) ||
+                (int8 && (!std::isfinite(attr.scale) || attr.scale <= 0 || attr.zp < -128 || attr.zp > 127))) {
+                EV_LOG_ERROR("Unsupported RKNN output type or quantization at index ", index);
+                return false;
+            }
+            auto& buffer = state->buffers[index];
+            auto& output = state->outputs[index];
+            output.index = index;
+            output.is_prealloc = 1;
+            const bool raw_half = config.raw_fp16_output && attr.type == RKNN_TENSOR_FLOAT16;
+            auto type = TensorType::Float32;
+            output.want_float = !int8 && !raw_half;
+            if (int8) {
+                type = TensorType::Int8;
+                buffer.integer.resize(attr.n_elems);
+                output.buf = buffer.integer.data();
+                output.size = attr.n_elems;
+            } else if (raw_half) {
+                type = TensorType::Float16;
+                buffer.half.resize(attr.n_elems);
+                output.buf = buffer.half.data();
+                output.size = attr.n_elems * sizeof(std::uint16_t);
+            } else {
+                buffer.floating.resize(attr.n_elems);
+                output.buf = buffer.floating.data();
+                output.size = attr.n_elems * sizeof(float);
+            }
+            view = {output.buf, output.size, static_cast<int>(shape.width), static_cast<int>(shape.height),
+                    static_cast<int>(shape.channels), type,
+                    attr.fmt == RKNN_TENSOR_NHWC ? TensorLayout::Nhwc : TensorLayout::Nchw, attr.zp, attr.scale};
+        }
+        for (const auto& head : state->heads) {
+            if (!head.boxes.data || !head.scores.data || (io.n_output == 9 && !head.score_sum.data)) {
+                EV_LOG_ERROR("Incomplete YOLOv8n output heads");
+                return false;
+            }
         }
     }
 
@@ -372,6 +470,42 @@ bool RknnDetector::infer_frame(const std::uint8_t* rgb_input, std::size_t input_
         return false;
     }
     const auto ran = Clock::now();
+    if (state.zero_copy_output) {
+#if defined(RKNN_FLAG_DISABLE_FLUSH_OUTPUT_MEM_CACHE)
+        for (auto* mem : state.output_mems) {
+            if (!succeeded(rknn_mem_sync(state.context, mem, RKNN_MEMORY_SYNC_FROM_DEVICE),
+                           "rknn_mem_sync(from_device)")) {
+                return false;
+            }
+        }
+#endif
+        const auto outputs_ready = Clock::now();
+        if (timings) {
+            timings->input_ms = dma ? 0.0 : Milliseconds(submitted - begin).count();
+            timings->run_ms = Milliseconds(ran - submitted).count();
+            timings->output_ms = Milliseconds(outputs_ready - ran).count();
+            timings->infer_ms = timings->input_ms + timings->run_ms + timings->output_ms;
+            rknn_perf_run perf{};
+            const int status = rknn_query(state.context, RKNN_QUERY_PERF_RUN, &perf, sizeof(perf));
+            if (status == RKNN_SUCC && perf.run_duration > 0) {
+                timings->sdk_run_available = true;
+                timings->sdk_run_ms = perf.run_duration / 1000.0;
+            } else if (!state.perf_unavailable_logged) {
+                EV_LOG_WARN("RKNN_QUERY_PERF_RUN unavailable: status=", status, " duration_us=", perf.run_duration);
+                state.perf_unavailable_logged = true;
+            }
+        }
+        const auto post_begin = Clock::now();
+        if (!state.native_decoder.run(state.native_heads, lb, out, timings ? &timings->postprocess : nullptr)) {
+            EV_LOG_ERROR("Failed to decode native NC1HWC2 YOLOv8n heads");
+            return false;
+        }
+        if (timings) {
+            timings->postprocess_ms = Milliseconds(Clock::now() - post_begin).count();
+        }
+        return true;
+    }
+
     if (!succeeded(rknn_outputs_get(state.context, count, state.outputs.data(), nullptr), "rknn_outputs_get")) {
         return false;
     }

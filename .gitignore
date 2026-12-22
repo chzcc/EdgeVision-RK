@@ -12,3 +12,4 @@ __pycache__/
 .tmp_versions/
 Module.symvers
 modules.order
+.DS_Store

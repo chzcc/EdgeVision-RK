@@ -20,6 +20,8 @@ struct RknnDetectorConfig {
     std::size_t max_det = 0;
     bool collect_perf_detail = false;
     bool raw_fp16_output = false;
+    bool zero_copy_output = false;  // Bind native NC1HWC2 outputs via rknn_set_io_mem.
+    PostprocessBackend postprocess_backend = PostprocessBackend::Auto;
 };
 
 struct InferTimings {

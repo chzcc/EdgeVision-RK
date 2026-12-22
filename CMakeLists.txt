@@ -7,6 +7,8 @@ option(EV_BUILD_TESTS "Build unit tests" ON)
 option(EV_BUILD_CAPTURE "Build V4L2 capture module (Linux)" ON)
 option(EV_BUILD_RK3588 "Build RK3588 RGA + RKNN modules" OFF)
 option(EV_BUILD_IPC "Build the Rockchip MPP H.264 and RTSP camera" OFF)
+option(EV_ENABLE_NEON "Enable ARMv8.2 NEON FP16/DotProd optimizations on aarch64" ON)
+set(EV_RKNN_ROOT "" CACHE PATH "Optional isolated RKNN runtime root (lib/librknnrt.so and include/rknn_api.h)")
 
 set(THREADS_PREFER_PTHREAD_FLAG ON)
 find_package(Threads REQUIRED)
@@ -44,6 +46,20 @@ add_library(ev_postprocess STATIC src/inference/yolo_postprocess.cpp)
 target_include_directories(ev_postprocess PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_link_libraries(ev_postprocess PUBLIC ev_build_options)
 
+add_library(ev_kernels STATIC
+    src/kernels/neon_postprocess.cpp
+    src/kernels/mask_gemm.cpp
+    src/kernels/opencl_mask_gemm.cpp
+)
+target_include_directories(ev_kernels PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
+target_link_libraries(ev_kernels PUBLIC ev_build_options ${CMAKE_DL_LIBS})
+if(EV_ENABLE_NEON AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$")
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        target_compile_options(ev_kernels PUBLIC -march=armv8.2-a+fp16+dotprod)
+        target_compile_options(ev_postprocess PUBLIC -march=armv8.2-a+fp16+dotprod)
+    endif()
+endif()
+
 add_library(ev_npu_pool STATIC src/inference/npu_pool.cpp src/inference/reorder_buffer.cpp)
 target_link_libraries(ev_npu_pool PUBLIC ev_common)
 
@@ -51,7 +67,7 @@ add_library(ev_tracking STATIC src/tracking/byte_tracker.cpp)
 target_include_directories(ev_tracking PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_link_libraries(ev_tracking PUBLIC ev_build_options)
 
-set(ev_targets ev_common edge_vision ev_postprocess ev_npu_pool ev_tracking)
+set(ev_targets ev_common edge_vision ev_postprocess ev_kernels ev_npu_pool ev_tracking)
 if(UNIX)
     add_library(ev_mqtt STATIC src/output/mqtt_client.cpp src/output/mqtt_reporter.cpp)
     target_include_directories(ev_mqtt PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
@@ -79,9 +95,14 @@ if(EV_BUILD_RK3588)
     endif()
     find_path(RGA_INCLUDE_DIR NAMES im2d.h PATH_SUFFIXES rga)
     find_library(RGA_LIBRARY NAMES rga)
-    find_library(RKNN_LIBRARY NAMES rknnrt)
-    set(RKNN_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/rknn/include"
-        CACHE PATH "Directory with the runtime-matched rknn_api.h")
+    if(EV_RKNN_ROOT)
+        set(RKNN_INCLUDE_DIR "${EV_RKNN_ROOT}/include" CACHE PATH "Directory with rknn_api.h" FORCE)
+        set(RKNN_LIBRARY "${EV_RKNN_ROOT}/lib/librknnrt.so" CACHE FILEPATH "Path to librknnrt.so" FORCE)
+    else()
+        find_library(RKNN_LIBRARY NAMES rknnrt)
+        set(RKNN_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/rknn/include"
+            CACHE PATH "Directory with the runtime-matched rknn_api.h")
+    endif()
     if(NOT RGA_INCLUDE_DIR OR NOT RGA_LIBRARY OR NOT RKNN_LIBRARY OR
        NOT EXISTS "${RKNN_INCLUDE_DIR}/rknn_api.h")
         message(FATAL_ERROR "EV_BUILD_RK3588 requires librga (with im2d headers) and librknnrt (with rknn_api.h)")
@@ -92,9 +113,13 @@ if(EV_BUILD_RK3588)
     target_include_directories(ev_preprocess SYSTEM PRIVATE "${RGA_INCLUDE_DIR}")
     target_link_libraries(ev_preprocess PUBLIC ev_common PRIVATE "${RGA_LIBRARY}")
 
-    add_library(ev_inference STATIC src/inference/rknn_detector.cpp src/inference/npu_pool_rknn.cpp)
+    add_library(ev_inference STATIC
+        src/inference/rknn_detector.cpp
+        src/inference/rknn_segmenter.cpp
+        src/inference/npu_pool_rknn.cpp
+    )
     target_include_directories(ev_inference SYSTEM PRIVATE "${RKNN_INCLUDE_DIR}")
-    target_link_libraries(ev_inference PUBLIC ev_postprocess ev_npu_pool PRIVATE ev_preprocess "${RKNN_LIBRARY}")
+    target_link_libraries(ev_inference PUBLIC ev_postprocess ev_kernels ev_npu_pool PRIVATE ev_preprocess "${RKNN_LIBRARY}")
 
     add_executable(ev_infer_demo src/inference/infer_demo.cpp)
     target_include_directories(ev_infer_demo SYSTEM PRIVATE ${OpenCV_INCLUDE_DIRS})
@@ -102,7 +127,16 @@ if(EV_BUILD_RK3588)
     add_executable(ev_eval src/inference/eval_main.cpp)
     target_include_directories(ev_eval SYSTEM PRIVATE ${OpenCV_INCLUDE_DIRS})
     target_link_libraries(ev_eval PRIVATE ev_preprocess ev_inference ${OpenCV_LIBS})
-    list(APPEND ev_targets ev_preprocess ev_inference ev_infer_demo ev_eval)
+    add_executable(ev_seg_bench src/inference/seg_bench_main.cpp)
+    target_include_directories(ev_seg_bench SYSTEM PRIVATE ${OpenCV_INCLUDE_DIRS} "${RKNN_INCLUDE_DIR}")
+    target_link_libraries(ev_seg_bench PRIVATE ev_preprocess ev_inference ${OpenCV_LIBS})
+    if(EV_RKNN_ROOT)
+        set_target_properties(ev_infer_demo ev_eval ev_seg_bench edge_vision PROPERTIES
+            BUILD_RPATH "${EV_RKNN_ROOT}/lib"
+            INSTALL_RPATH "${EV_RKNN_ROOT}/lib"
+        )
+    endif()
+    list(APPEND ev_targets ev_preprocess ev_inference ev_infer_demo ev_eval ev_seg_bench)
 endif()
 
 if(EV_BUILD_IPC)
@@ -143,6 +177,15 @@ if(EV_BUILD_RK3588 AND EV_BUILD_IPC)
     target_sources(edge_vision PRIVATE src/pipeline/stream_main.cpp src/pipeline/stream_options.cpp)
     target_link_libraries(edge_vision PRIVATE ev_decoder ev_rtsp_source ev_inference ev_preprocess
         ev_osd ev_encoder ev_rtsp_publisher ev_tracking ev_mqtt)
+    add_executable(ev_replay_bench src/pipeline/replay_bench_main.cpp)
+    target_link_libraries(ev_replay_bench PRIVATE ev_decoder ev_inference ev_preprocess)
+    if(EV_RKNN_ROOT)
+        set_target_properties(ev_replay_bench PROPERTIES
+            BUILD_RPATH "${EV_RKNN_ROOT}/lib"
+            INSTALL_RPATH "${EV_RKNN_ROOT}/lib"
+        )
+    endif()
+    list(APPEND ev_targets ev_replay_bench)
 else()
     target_sources(edge_vision PRIVATE src/main.cpp)
 endif()
@@ -164,6 +207,13 @@ if(EV_BUILD_TESTS)
     add_executable(test_postprocess tests/test_postprocess.cpp)
     target_link_libraries(test_postprocess PRIVATE ev_postprocess)
     add_test(NAME postprocess COMMAND test_postprocess)
+    add_executable(test_neon_postprocess tests/test_neon_postprocess.cpp)
+    target_link_libraries(test_neon_postprocess PRIVATE ev_postprocess ev_kernels)
+    add_test(NAME neon_postprocess COMMAND test_neon_postprocess)
+    add_executable(test_mask_kernels tests/test_mask_kernels.cpp)
+    target_link_libraries(test_mask_kernels PRIVATE ev_kernels)
+    add_test(NAME mask_kernels COMMAND test_mask_kernels)
+    list(APPEND ev_targets test_neon_postprocess test_mask_kernels)
     add_executable(test_reorder tests/test_reorder.cpp)
     target_link_libraries(test_reorder PRIVATE ev_npu_pool)
     add_test(NAME reorder COMMAND test_reorder)

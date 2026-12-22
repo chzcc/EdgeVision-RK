@@ -1,0 +1,39 @@
+{
+  "isolation_note": "librknnrt.so v2.3.2 (d31fc19c85b8...) isolated under /home/cat/edgeinfer-ws/runtimes/rknn2; system /lib/librknnrt.so v1.5.0 untouched (c525301fd546...)",
+  "yolov8n": {
+    "name": "yolov8n",
+    "toolkit_version": "2.3.2",
+    "target_platform": "rk3588",
+    "onnx_sha256": "0c8716701f471067932b797eeb67c8e5db47c693c2557c881d7679ec12e21bc5",
+    "outputs": {
+      "yolov8n_fp16.rknn": {
+        "sha256": "1711a3b38b741d99721e23295ecb260276cba87251641344ddd3cf2bbd15817b",
+        "bytes": 7607177
+      },
+      "yolov8n_i8.rknn": {
+        "sha256": "56e77c73480c12cbec89a77c49b4983bcd7b9a40e73e5a32f32871189cd04655",
+        "bytes": 4327819
+      }
+    },
+    "calibration_count": 20,
+    "calibration_source": "/home/cat/edgeinfer-ws/assets/coco_calib/calib_list.txt"
+  },
+  "yolov8n_seg": {
+    "name": "yolov8n_seg",
+    "toolkit_version": "2.3.2",
+    "target_platform": "rk3588",
+    "onnx_sha256": "1818ae7f4899c559f66e66f1d987a2cd516c3ceed2db8718dc77d647edb29d73",
+    "outputs": {
+      "yolov8n_seg_fp16.rknn": {
+        "sha256": "82503f482d5c228766f45632b8bc0e16d1e5ee6bd44eca5f84e68af40b8218de",
+        "bytes": 8304691
+      },
+      "yolov8n_seg_i8.rknn": {
+        "sha256": "f55b801ff5c7525bd0873cd9fbc612d28d328859ba062804fe1b909df6fcfd48",
+        "bytes": 4742121
+      }
+    },
+    "calibration_count": 20,
+    "calibration_source": "/home/cat/edgeinfer-ws/assets/coco_calib/calib_list.txt"
+  }
+}
