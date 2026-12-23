@@ -76,6 +76,7 @@ struct RknnSegmenter::Impl {
         : decoder(cfg.conf_threshold, cfg.nms_threshold, cfg.max_det, cfg.postprocess_backend) {}
 
     ~Impl() {
+        OpenClMaskGemm::instance().clear_dmabuf_cache();
         for (auto* mem : output_mems) {
             if (mem) rknn_destroy_mem(context, mem);
         }
@@ -91,6 +92,7 @@ struct RknnSegmenter::Impl {
     rknn_tensor_mem* input_mem = nullptr;
     FrameBuffer input_frame;
     std::vector<rknn_tensor_mem*> output_mems;
+    rknn_tensor_mem* proto_mem = nullptr;
     std::array<NativeYoloHead, 3> heads{};
     NativeTensorView proto{};
     NativeYoloPostProcess decoder;
@@ -197,6 +199,7 @@ bool RknnSegmenter::init() {
         const NativeTensorView nv = to_native_view(native, s, mem);
         if (s.w == 160 && s.h == 160 && s.c == 32) {
             state->proto = nv;
+            state->proto_mem = mem;
         } else if (s.w == s.h && (s.w == 80 || s.w == 40 || s.w == 20)) {
             auto& head = state->heads[s.w == 80 ? 0 : s.w == 40 ? 1 : 2];
             if (s.c == 64) head.boxes = nv;
@@ -235,6 +238,34 @@ int RknnSegmenter::proto_c() const { return impl_ ? impl_->proto.valid_channels 
 int RknnSegmenter::proto_h() const { return impl_ ? impl_->proto.h : 0; }
 int RknnSegmenter::proto_w() const { return impl_ ? impl_->proto.w : 0; }
 const std::vector<float>& RknnSegmenter::last_proto_f32() const { return impl_->proto_f32; }
+
+bool RknnSegmenter::unpack_proto_now() {
+    if (!impl_) return false;
+    const auto& pr = impl_->proto;
+    return unpack_proto_to_f32(pr.data, pr.valid_channels, pr.h, pr.w, pr.c2, pr.w_stride,
+                               pr.layout == TensorLayout::Nc1hwc2,
+                               pr.type == TensorType::Int8,
+                               pr.type == TensorType::Float16,
+                               pr.zero_point, pr.scale, impl_->proto_f32.data());
+}
+
+ProtoDmabufDesc RknnSegmenter::proto_dmabuf_desc() const {
+    ProtoDmabufDesc d{};
+    if (!impl_ || !impl_->proto_mem) return d;
+    d.fd = impl_->proto_mem->fd;
+    d.bytes = impl_->proto_mem->size;
+    d.c = impl_->proto.valid_channels;
+    d.h = impl_->proto.h;
+    d.w = impl_->proto.w;
+    d.c2 = impl_->proto.c2;
+    d.w_stride = impl_->proto.w_stride;
+    d.is_nc1hwc2 = (impl_->proto.layout == TensorLayout::Nc1hwc2);
+    d.is_int8 = (impl_->proto.type == TensorType::Int8);
+    d.is_fp16 = (impl_->proto.type == TensorType::Float16);
+    d.zp = impl_->proto.zero_point;
+    d.scale = impl_->proto.scale;
+    return d;
+}
 
 bool RknnSegmenter::infer_dma_input(const LetterboxInfo& lb,
                                     std::vector<SegDetection>& detections,
@@ -276,6 +307,8 @@ bool RknnSegmenter::infer_dma_input(const LetterboxInfo& lb,
     if (timings) timings->postprocess_ms = Ms(t3 - t2).count();
 
     if (skip_masks || detections.empty()) {
+        // Still keep proto_f32 updated when called from standalone mask microbenchmarks?
+        // No, keep infer_dma_input fast in production; callers can invoke unpack_proto_now().
         return true;
     }
 

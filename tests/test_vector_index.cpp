@@ -287,6 +287,64 @@ void test_concurrent_queries() {
     }
 }
 
+void test_multithreaded_pools_and_tsan() {
+    constexpr std::size_t kDim = 512;
+    constexpr std::size_t kCount = 1024;
+    const auto ds = build_clustered_dataset(kCount, kDim, 16, 0x77665544u);
+
+    ev::VectorIndex idx(kDim);
+    idx.reserve(kCount);
+    for (std::size_t i = 0; i < kCount; ++i) {
+        expect(idx.add(2000 + i, ds.vectors[i].data()), "add failed");
+    }
+
+    const std::array<ev::SearchBackend, 4> backends{
+        ev::SearchBackend::ScalarFp32,
+        ev::SearchBackend::NeonFp32,
+        ev::SearchBackend::NeonFp16,
+        ev::SearchBackend::NeonDotProdI8,
+    };
+
+    for (std::size_t nth : {std::size_t{1}, std::size_t{2}, std::size_t{4}}) {
+        ev::VectorSearchPool pool(nth);
+        pool.prepare(kDim, 10);
+        std::vector<ev::SearchHit> out;
+        out.reserve(10);
+        const std::size_t cap0 = out.capacity();
+        for (auto bk : backends) {
+            for (std::size_t q = 0; q < 8; ++q) {
+                std::vector<ev::SearchHit> ref;
+                expect(idx.top_k(ds.queries[q].data(), 10, bk, ref), "ref top_k failed");
+                expect(pool.top_k(idx, ds.queries[q].data(), 10, bk, out), "mt top_k failed");
+                expect(out.size() == ref.size(), "mt size mismatch");
+                expect(out.capacity() == cap0, "hot-path output capacity unexpectedly grew");
+                for (std::size_t i = 0; i < ref.size(); ++i) {
+                    expect(out[i].id == ref[i].id && std::abs(out[i].score - ref[i].score) < 1e-6f,
+                           "mt top_k mismatch vs single-thread");
+                }
+            }
+        }
+    }
+
+    // Concurrent independent VectorSearchPools querying the same const VectorIndex under TSan.
+    std::vector<std::thread> callers;
+    for (int c = 0; c < 4; ++c) {
+        callers.emplace_back([&, c]() {
+            ev::VectorSearchPool pool(2);
+            pool.prepare(kDim, 5);
+            std::vector<ev::SearchHit> out;
+            out.reserve(5);
+            for (int iter = 0; iter < 12; ++iter) {
+                const auto bk = backends[(c + iter) % 4];
+                const auto& q = ds.queries[(c + iter) % ds.queries.size()];
+                expect(pool.top_k(idx, q.data(), 5, bk, out), "concurrent mt top_k failed");
+                expect(out.size() == 5, "concurrent mt result size mismatch");
+            }
+        });
+    }
+    for (auto& th : callers) th.join();
+}
+
 }  // namespace
 
 int main() {
@@ -299,6 +357,7 @@ int main() {
         test_retrieval_parity_and_memory(256, 512, 0x20260001u);
         test_retrieval_parity_and_memory(2048, 512, 0x20260002u);
         test_concurrent_queries();
+        test_multithreaded_pools_and_tsan();
         std::cout << "test_vector_index: ALL PASSED\n";
         return 0;
     } catch (const std::exception& ex) {

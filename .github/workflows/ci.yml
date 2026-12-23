@@ -1,0 +1,98 @@
+name: EdgeVision-RK CI
+
+on:
+  push:
+    branches: [main, "feat/**"]
+  pull_request:
+
+jobs:
+  host-x86_64:
+    name: Host x86_64 (Release -Werror, ASan/LSan, TSan)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake ninja-build g++
+
+      - name: Log skipped RK3588 hardware-dependent targets/tests
+        run: |
+          echo "Skipped hardware-dependent CMake options: EV_BUILD_RK3588=OFF EV_BUILD_IPC=OFF EV_BUILD_RKLLM=OFF"
+          echo "Skipped on-board binaries: ev_infer_demo, ev_eval, ev_seg_bench, ev_clip_bench, ev_replay_bench, ev_ipc, ev_ipc_bench, ev_llm_bench, ev_qos_bench"
+          echo "Skipped on-board tests: RKNN/RGA/MPP/RKLLM/OpenCL GPU hardware integration tests"
+
+      - name: Release build & ctest (-Wall -Wextra -Werror)
+        run: |
+          cmake -S . -B build-release -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_CXX_FLAGS="-Werror" \
+            -DEV_BUILD_RK3588=OFF \
+            -DEV_BUILD_IPC=OFF \
+            -DEV_BUILD_RKLLM=OFF \
+            -DEV_BUILD_TESTS=ON
+          cmake --build build-release --parallel
+          ctest --test-dir build-release --output-on-failure
+
+      - name: ASan/LSan build & ctest
+        env:
+          ASAN_OPTIONS: "detect_leaks=1:halt_on_error=1"
+          LSAN_OPTIONS: "exitcode=23"
+        run: |
+          cmake -S . -B build-asan -G Ninja \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DCMAKE_CXX_FLAGS="-Werror" \
+            -DEV_ENABLE_ASAN=ON \
+            -DEV_BUILD_RK3588=OFF \
+            -DEV_BUILD_IPC=OFF \
+            -DEV_BUILD_RKLLM=OFF \
+            -DEV_BUILD_TESTS=ON
+          cmake --build build-asan --parallel
+          ctest --test-dir build-asan --output-on-failure
+
+      - name: TSan build & ctest
+        env:
+          TSAN_OPTIONS: "halt_on_error=1:exitcode=66"
+        run: |
+          cmake -S . -B build-tsan -G Ninja \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DCMAKE_CXX_FLAGS="-Werror" \
+            -DEV_ENABLE_TSAN=ON \
+            -DEV_BUILD_RK3588=OFF \
+            -DEV_BUILD_IPC=OFF \
+            -DEV_BUILD_RKLLM=OFF \
+            -DEV_BUILD_TESTS=ON
+          cmake --build build-tsan --parallel
+          ctest --test-dir build-tsan --output-on-failure -R "queue|vector_index|reorder|npu_pool|gateway|dmabuf_ipc|probe_ring|event_engine|frame_lease_pool|event_dispatcher"
+
+  cross-aarch64:
+    name: Cross-compile aarch64 (Release -Werror)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install aarch64 cross-compiler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake ninja-build g++-aarch64-linux-gnu
+
+      - name: Log skipped RK3588 hardware-dependent targets/tests
+        run: |
+          echo "Cross-compile only (no on-board runner)."
+          echo "Disabled options: EV_BUILD_RK3588=OFF EV_BUILD_IPC=OFF EV_BUILD_RKLLM=OFF EV_ENABLE_NEON=ON"
+
+      - name: Configure & build aarch64 Release (-Werror)
+        run: |
+          cmake -S . -B build-aarch64 -G Ninja \
+            -DCMAKE_SYSTEM_NAME=Linux \
+            -DCMAKE_SYSTEM_PROCESSOR=aarch64 \
+            -DCMAKE_CXX_COMPILER=aarch64-linux-gnu-g++ \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_CXX_FLAGS="-Werror" \
+            -DEV_ENABLE_NEON=ON \
+            -DEV_BUILD_RK3588=OFF \
+            -DEV_BUILD_IPC=OFF \
+            -DEV_BUILD_RKLLM=OFF \
+            -DEV_BUILD_TESTS=ON
+          cmake --build build-aarch64 --parallel

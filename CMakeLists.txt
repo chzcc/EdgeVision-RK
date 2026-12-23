@@ -83,7 +83,16 @@ if(UNIX)
     target_link_libraries(ev_probe_lib PUBLIC ev_common rt)
     add_executable(ev_probe src/probe/ev_probe_main.cpp)
     target_link_libraries(ev_probe PRIVATE ev_probe_lib)
-    list(APPEND ev_targets ev_mqtt ev_dmabuf_ipc ev_probe_lib ev_probe)
+    add_library(ev_gateway_core STATIC
+        src/gateway/event_engine.cpp
+        src/gateway/frame_lease_pool.cpp
+        src/gateway/event_dispatcher.cpp
+        src/gateway/gateway_config.cpp
+        src/gateway/clip_bpe_tokenizer.cpp
+    )
+    target_include_directories(ev_gateway_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
+    target_link_libraries(ev_gateway_core PUBLIC ev_common ev_tracking ev_dmabuf_ipc ev_probe_lib)
+    list(APPEND ev_targets ev_mqtt ev_dmabuf_ipc ev_probe_lib ev_probe ev_gateway_core)
 endif()
 if(EV_BUILD_TESTS OR (EV_BUILD_IPC AND EV_BUILD_RK3588))
     add_library(ev_osd STATIC src/output/osd_drawer.cpp)
@@ -226,8 +235,8 @@ if(EV_BUILD_RK3588 AND EV_BUILD_IPC)
     add_executable(ev_replay_bench src/pipeline/replay_bench_main.cpp)
     target_link_libraries(ev_replay_bench PRIVATE ev_decoder ev_inference ev_preprocess)
     add_executable(ev_ipc_bench src/ipc/dmabuf_ipc_bench_main.cpp)
-    target_include_directories(ev_ipc_bench SYSTEM PRIVATE ${OpenCV_INCLUDE_DIRS})
-    target_link_libraries(ev_ipc_bench PRIVATE ev_decoder ev_dmabuf_ipc ${OpenCV_LIBS})
+    target_include_directories(ev_ipc_bench SYSTEM PRIVATE ${OpenCV_INCLUDE_DIRS} "${MPP_INCLUDE_DIR}")
+    target_link_libraries(ev_ipc_bench PRIVATE ev_decoder ev_dmabuf_ipc "${MPP_LIBRARY}" ${OpenCV_LIBS} rt)
     if(EV_RKNN_ROOT)
         set_target_properties(ev_replay_bench PROPERTIES
             BUILD_RPATH "${EV_RKNN_ROOT}/lib"
@@ -235,6 +244,18 @@ if(EV_BUILD_RK3588 AND EV_BUILD_IPC)
         )
     endif()
     if(EV_BUILD_RKLLM AND TARGET ev_rkllm)
+        target_compile_definitions(edge_vision PRIVATE EV_HAS_MULTIMODAL_GATEWAY=1)
+        target_sources(edge_vision PRIVATE
+            src/gateway/event_store.cpp
+            src/gateway/multimodal_worker.cpp
+            src/gateway/gateway_runner.cpp
+        )
+        target_include_directories(edge_vision SYSTEM PRIVATE ${OpenCV_INCLUDE_DIRS} "${RKLLM_INCLUDE_DIR}")
+        target_link_libraries(edge_vision PRIVATE ev_gateway_core ev_rkllm ev_probe_lib ${OpenCV_LIBS} rt)
+        set_target_properties(edge_vision PROPERTIES
+            BUILD_RPATH "${EV_RKNN_ROOT}/lib;${EV_RKLLM_ROOT}/lib"
+            INSTALL_RPATH "${EV_RKNN_ROOT}/lib;${EV_RKLLM_ROOT}/lib"
+        )
         add_executable(ev_qos_bench src/pipeline/qos_bench_main.cpp)
         target_include_directories(ev_qos_bench SYSTEM PRIVATE "${RKLLM_INCLUDE_DIR}")
         target_link_libraries(ev_qos_bench PRIVATE ev_decoder ev_inference ev_preprocess ev_rkllm ev_probe_lib)
@@ -316,6 +337,24 @@ if(EV_BUILD_TESTS)
         add_test(NAME probe_ring COMMAND test_probe_ring)
         set_tests_properties(probe_ring PROPERTIES TIMEOUT 30)
         list(APPEND ev_targets test_probe_ring)
+    endif()
+    if(TARGET ev_gateway_core)
+        add_executable(test_event_engine tests/test_event_engine.cpp)
+        target_link_libraries(test_event_engine PRIVATE ev_gateway_core)
+        add_test(NAME event_engine COMMAND test_event_engine)
+        set_tests_properties(event_engine PROPERTIES TIMEOUT 30)
+
+        add_executable(test_frame_lease_pool tests/test_frame_lease_pool.cpp)
+        target_link_libraries(test_frame_lease_pool PRIVATE ev_gateway_core Threads::Threads)
+        add_test(NAME frame_lease_pool COMMAND test_frame_lease_pool)
+        set_tests_properties(frame_lease_pool PROPERTIES TIMEOUT 30)
+
+        add_executable(test_event_dispatcher tests/test_event_dispatcher.cpp)
+        target_link_libraries(test_event_dispatcher PRIVATE ev_gateway_core Threads::Threads)
+        add_test(NAME event_dispatcher COMMAND test_event_dispatcher)
+        set_tests_properties(event_dispatcher PROPERTIES TIMEOUT 30)
+
+        list(APPEND ev_targets test_event_engine test_frame_lease_pool test_event_dispatcher)
     endif()
     list(APPEND ev_targets test_common test_queue test_postprocess test_reorder test_npu_pool test_h264 test_osd
         test_tracker test_gateway)

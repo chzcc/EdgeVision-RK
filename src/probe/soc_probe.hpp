@@ -11,9 +11,10 @@ namespace ev {
 struct SoCSample {
     std::uint64_t ts_ns = 0;
     int cpu_pct = 0;        // Total CPU % (0..100)
-    int npu_core0_pct = 0;
-    int npu_core1_pct = 0;
-    int npu_core2_pct = 0;
+    bool npu_load_valid = false;
+    int npu_core0_pct = -1;
+    int npu_core1_pct = -1;
+    int npu_core2_pct = -1;
     int dmc_load_pct = 0;
     int dmc_freq_mhz = 0;
     int npu_freq_mhz = 0;
@@ -32,8 +33,10 @@ struct SoCProbeStats {
 // and zero heap allocation inside the sampling loop.
 class SoCProbe {
 public:
-    SoCProbe();
+    explicit SoCProbe(std::string rknpu_load_path = "/sys/kernel/debug/rknpu/load");
     ~SoCProbe();
+
+    bool rknpu_load_available() const noexcept { return fd_rknpu_load_ >= 0; }
 
     SoCProbe(const SoCProbe&) = delete;
     SoCProbe& operator=(const SoCProbe&) = delete;
@@ -52,6 +55,7 @@ private:
     void close_sources() noexcept;
     static ssize_t pread_all0(int fd, char* buf, std::size_t cap) noexcept;
 
+    std::string rknpu_load_path_;
     int fd_stat_ = -1;
     int fd_rknpu_load_ = -1;
     int fd_dmc_load_ = -1;

@@ -1,0 +1,102 @@
+# EdgeVision-RK M12 Event-Driven Multimodal Gateway Configuration
+# Target: LubanCat 4 (RK3588S, single-board)
+
+input:
+  source: /home/cat/edgeinfer-ws/assets/video/m12_events_1080p.h264
+  is_file: true
+  fps: 60
+  loop: false
+  max_frames: 0
+
+output:
+  rtsp_url: rtsp://127.0.0.1:8554/ev
+  bitrate: 6000000
+  width: 1920
+  height: 1080
+
+detector:
+  model: /home/cat/edgeinfer-ws/assets/models/yolov8n_6out_i8.rknn
+  pool_workers: 2
+  zero_copy_output: true
+  conf_threshold: 0.25
+  nms_threshold: 0.45
+  pin_a76: true
+  rt_priority: 50
+
+tracker:
+  track_high_thresh: 0.45
+  track_low_thresh: 0.10
+  new_track_thresh: 0.50
+  match_thresh: 0.80
+  low_match_thresh: 0.50
+  track_buffer: 45
+  min_hits: 2
+
+rules:
+  - id: zone_intrusion_a
+    type: intrusion
+    classes: [0, 2, 5, 7, 16, 17, 18, 21, 22, 23]
+    polygon: [[180, 320], [760, 320], [760, 960], [180, 960]]
+    debounce_s: 2.0
+
+  - id: zone_loiter_b
+    type: loitering
+    classes: [0, 2, 5, 7, 16, 17, 18, 21, 22, 23]
+    polygon: [[1120, 320], [1740, 320], [1740, 960], [1120, 960]]
+    dwell_s: 2.5
+    debounce_s: 4.0
+
+  - id: gate_line_c
+    type: line_crossing
+    classes: [0, 2, 5, 7, 16, 17, 18, 21, 22, 23]
+    line_a: [960, 180]
+    line_b: [960, 1020]
+    direction: both
+    debounce_s: 2.0
+
+dispatch:
+  socket_path: /tmp/ev_gateway.sock
+  lease_pool_size: 16
+
+multimodal:
+  enabled: true
+  clip_image_model: /home/cat/edgeinfer-ws/assets/models/clip_images_hyb_norm.rknn
+  clip_text_model: /home/cat/edgeinfer-ws/assets/models/clip_text_fp16.rknn
+  clip_vocab: /home/cat/edgeinfer-ws/assets/clip_tok/vocab.json
+  clip_merges: /home/cat/edgeinfer-ws/assets/clip_tok/merges.txt
+  llm_model: /home/cat/edgeinfer-ws/assets/models/Qwen2.5-0.5B-Instruct-rk3588-w8a8-opt-1-hybrid-ratio-0.0.rkllm
+  llm_max_new_tokens: 40
+  llm_max_context_len: 512
+  llm_cpu_mask: 0x0f
+  llm_cpus: 4
+  llm_ewma_thresh_us: 20000
+  llm_max_pace_ms: 20
+  store_dir: /home/cat/edgeinfer-ws/outputs/m12_store
+  http_bind: 127.0.0.1
+  http_port: 8080
+  vector_threads: 2
+  tags:
+    - a person walking outdoors
+    - a car on the road
+    - a bus on the street
+    - a truck driving
+    - a brown bear
+    - a zebra standing
+    - a giraffe outdoors
+    - a dog running
+    - a horse in a field
+    - a bicycle or motorcycle
+    - an airplane or boat
+    - a stop sign on a street
+
+mqtt:
+  enabled: true
+  host: 127.0.0.1
+  port: 1883
+  topic: edgevision/gateway/alerts
+
+telemetry:
+  shm_name: /ev_gateway_trace
+  enable_trace_marker: false
+  probe_interval_ms: 20
+  trace_dump_path: /home/cat/edgeinfer-ws/outputs/c6_gateway_trace.jsonl

@@ -14,6 +14,7 @@
 #include <pthread.h>
 #include <sched.h>
 #include <sys/mman.h>
+#include <sys/syscall.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -39,6 +40,7 @@ using Ms = std::chrono::duration<double, std::milli>;
 
 struct SharedQoS {
     std::atomic<bool> stop{false};
+    std::atomic<bool> llm_in_prefill{false};
     std::atomic<std::uint64_t> rt_ewma_us{0};
     std::atomic<std::uint64_t> llm_ready{0};
     std::atomic<std::uint64_t> llm_reqs{0};
@@ -48,6 +50,10 @@ struct SharedQoS {
     std::atomic<std::uint64_t> llm_pace_us{0};
     std::atomic<int> llm_rc{0};
 };
+
+std::uint32_t current_os_tid() noexcept {
+    return static_cast<std::uint32_t>(::syscall(SYS_gettid));
+}
 
 double pct(std::vector<double> vals, double p) {
     if (vals.empty()) return 0.0;
@@ -115,6 +121,13 @@ std::vector<ev::H264Packet> load_h264_packets(const std::string& path) {
     return packets;
 }
 
+double read_soc_temp_c() {
+    std::ifstream ifs("/sys/class/thermal/thermal_zone0/temp");
+    double mc = 0.0;
+    if (ifs >> mc) return mc / 1000.0;
+    return 0.0;
+}
+
 std::string make_llm_prompt() {
     return "On an embedded RK3588 camera system, YOLOv8 detection reported a person crossing "
            "a restricted perimeter while LPDDR4X memory load is elevated. Summarize the risk "
@@ -124,9 +137,13 @@ std::string make_llm_prompt() {
 void run_llm_child(SharedQoS* qos, const std::string& shm_name, const std::string& llm_model,
                    int max_new_tokens, std::uint32_t llm_cpu_mask, int llm_cpus,
                    int llm_domain, int fixed_pace_ms, bool adaptive_pace,
-                   int adaptive_thresh_us, int adaptive_max_pace_ms) {
+                   int adaptive_thresh_us, int adaptive_max_pace_ms,
+                   bool use_trace_marker) {
     ev::FlightRecorder recorder;
     recorder.attach(shm_name);
+    if (use_trace_marker) {
+        recorder.enable_trace_marker();
+    }
 
     ev::RkllmConfig cfg;
     cfg.model_path = llm_model;
@@ -165,10 +182,16 @@ void run_llm_child(SharedQoS* qos, const std::string& shm_name, const std::strin
             };
         }
 
-        if (!runner.run_prompt(prompt, m, true, true, hook)) {
+        qos->llm_in_prefill.store(true, std::memory_order_release);
+        auto decode_hook = [qos](bool starting) {
+            qos->llm_in_prefill.store(!starting, std::memory_order_release);
+        };
+        if (!runner.run_prompt(prompt, m, true, true, hook, decode_hook)) {
+            qos->llm_in_prefill.store(false, std::memory_order_release);
             qos->llm_rc.store(2, std::memory_order_release);
             break;
         }
+        qos->llm_in_prefill.store(false, std::memory_order_release);
         qos->llm_reqs.fetch_add(1, std::memory_order_relaxed);
         qos->llm_gen_tokens.fetch_add(static_cast<std::uint64_t>(m.generate_tokens),
                                       std::memory_order_relaxed);
@@ -201,6 +224,7 @@ void run_llm_child(SharedQoS* qos, const std::string& shm_name, const std::strin
 
 int main(int argc, char** argv) {
     std::string mode = "policy_a";
+    std::string tag;
     std::string h264_path = "/home/cat/edgeinfer-ws/assets/video/coco_real_1080p.h264";
     std::string det_model = "/home/cat/edgeinfer-ws/assets/models/yolov8n_6out_i8.rknn";
     std::string llm_model = "/home/cat/edgeinfer-ws/assets/models/Qwen2.5-1.5B-Instruct-rk3588-w8a8-opt-1-hybrid-ratio-0.0.rkllm";
@@ -216,10 +240,12 @@ int main(int argc, char** argv) {
     std::uint32_t llm_cpu_mask = 0xf0;
     int llm_domain = 0;
     int probe_interval_ms = 20;
+    bool use_trace_marker = false;
 
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
         if (a == "--mode" && i + 1 < argc) mode = argv[++i];
+        else if (a == "--tag" && i + 1 < argc) tag = argv[++i];
         else if (a == "--h264" && i + 1 < argc) h264_path = argv[++i];
         else if (a == "--det-model" && i + 1 < argc) det_model = argv[++i];
         else if (a == "--llm-model" && i + 1 < argc) llm_model = argv[++i];
@@ -234,20 +260,28 @@ int main(int argc, char** argv) {
             llm_cpu_mask = static_cast<std::uint32_t>(std::stoul(argv[++i], nullptr, 0));
         } else if (a == "--llm-domain" && i + 1 < argc) llm_domain = std::stoi(argv[++i]);
         else if (a == "--probe-interval-ms" && i + 1 < argc) probe_interval_ms = std::stoi(argv[++i]);
+        else if (a == "--trace-marker") use_trace_marker = true;
         else if (a == "--dump" && i + 1 < argc) dump_jsonl = argv[++i];
         else if (a == "--csv" && i + 1 < argc) csv_path = argv[++i];
     }
 
+    if (tag.empty()) tag = mode;
     const bool run_rt = (mode != "solo_llm");
-    const bool run_llm = (mode != "solo_rt");
-    const bool is_partitioned = (mode == "policy_b" || mode == "policy_c_fixed" || mode == "policy_c_adaptive");
-    const bool adaptive_pace = (mode == "policy_c_adaptive");
+    const bool run_llm = (mode != "solo_rt" && mode != "solo_rt_2core");
+    const bool is_partitioned = (mode == "solo_rt_2core" || mode == "policy_b" ||
+                                 mode == "policy_c_fixed" || mode == "policy_c_adaptive" ||
+                                 mode == "policy_d_exclusive" || mode == "policy_d_adaptive");
+    const bool adaptive_pace = (mode == "policy_c_adaptive" || mode == "policy_d_adaptive");
 
     const std::string shm_name = "/ev_qos_flight_" + std::to_string(::getpid());
     ev::FlightRecorder recorder;
     if (!recorder.create(shm_name, 65536)) {
         std::cerr << "Failed to create FlightRecorder shm\n";
         return 1;
+    }
+    if (use_trace_marker) {
+        const bool ok_tm = recorder.enable_trace_marker();
+        std::cerr << "TRACE_MARKER enabled=" << (ok_tm ? 1 : 0) << "\n";
     }
 
     auto* qos = static_cast<SharedQoS*>(
@@ -270,7 +304,8 @@ int main(int argc, char** argv) {
             run_llm_child(qos, shm_name, llm_model, max_new_tokens,
                           llm_cpu_mask, llm_cpus, llm_domain,
                           fixed_pace_ms, adaptive_pace,
-                          adaptive_thresh_us, adaptive_max_pace_ms);
+                          adaptive_thresh_us, adaptive_max_pace_ms,
+                          use_trace_marker);
             _exit(qos->llm_rc.load());
         }
         // Wait until LLM model is loaded into memory before starting steady-state measurement window.
@@ -298,8 +333,11 @@ int main(int argc, char** argv) {
     std::uint64_t completed_frames = 0;
     std::uint64_t miss_16ms = 0;
     std::uint64_t miss_25ms = 0;
+    std::uint64_t miss_25ms_prefill = 0;
+    std::uint64_t miss_25ms_decode = 0;
     std::uint64_t dropped_frames = 0;
 
+    const double temp_start_c = read_soc_temp_c();
     const auto win_start = Clock::now();
     const auto win_end = win_start + std::chrono::seconds(duration_s);
 
@@ -347,23 +385,29 @@ int main(int argc, char** argv) {
 
                 const std::uint64_t now_ns = ev::FlightRecorder::monotonic_ns();
                 const std::uint64_t start_ns = (now_ns > total_us * 1000ull) ? (now_ns - total_us * 1000ull) : 0ull;
-                const std::uint32_t tid = static_cast<std::uint32_t>(r.core_mask);
+                const std::uint32_t tid = use_trace_marker ? current_os_tid() : static_cast<std::uint32_t>(r.core_mask);
+                const std::uint32_t pid = static_cast<std::uint32_t>(::getpid());
                 recorder.record_span(start_ns, static_cast<std::uint32_t>(total_us),
-                                     ev::TraceTrack::Perception, 1, tid,
+                                     ev::TraceTrack::Perception, pid, tid,
                                      "E2E_Frame", static_cast<std::int64_t>(r.frame_id));
                 recorder.record_span(
                     start_ns + static_cast<std::uint64_t>(r.preprocess_ms * 1000000.0),
                     static_cast<std::uint32_t>(std::max(0.0, r.timings.run_ms * 1000.0)),
-                    ev::TraceTrack::Perception, 1, tid,
+                    ev::TraceTrack::Perception, pid, tid,
                     "NPU_Run", static_cast<std::int64_t>(r.frame_id));
 
+                const bool in_prefill = qos->llm_in_prefill.load(std::memory_order_relaxed);
                 {
                     std::lock_guard<std::mutex> lk(mu);
                     e2e_ms.push_back(total);
                     run_ms.push_back(r.timings.run_ms);
                     post_ms.push_back(r.timings.postprocess_ms);
                     if (total > 16.667) ++miss_16ms;
-                    if (total > 25.0) ++miss_25ms;
+                    if (total > 25.0) {
+                        ++miss_25ms;
+                        if (in_prefill) ++miss_25ms_prefill;
+                        else ++miss_25ms_decode;
+                    }
                     ++completed_frames;
                     --inflight;
                 }
@@ -463,6 +507,7 @@ int main(int argc, char** argv) {
     }
 
     const double elapsed_s = std::chrono::duration<double>(Clock::now() - win_start).count();
+    const double temp_end_c = read_soc_temp_c();
     qos->stop.store(true, std::memory_order_release);
     probe_stop.store(true, std::memory_order_relaxed);
     probe_thr.join();
@@ -491,7 +536,7 @@ int main(int argc, char** argv) {
     const double llm_avg_prefill_ms = reqs > 0 ? (p_ms / static_cast<double>(reqs)) : 0.0;
 
     std::cout << std::fixed << std::setprecision(3)
-              << "QOS_RESULT mode=" << mode
+              << "QOS_RESULT mode=" << tag
               << " elapsed_s=" << elapsed_s
               << " rt_frames=" << completed_frames
               << " rt_dropped=" << dropped_frames
@@ -505,11 +550,15 @@ int main(int argc, char** argv) {
               << " post_p50=" << post_p50
               << " miss16_pct=" << miss16_pct
               << " miss25_pct=" << miss25_pct
+              << " miss25_prefill=" << miss_25ms_prefill
+              << " miss25_decode=" << miss_25ms_decode
               << " llm_reqs=" << reqs
               << " llm_gen_tok=" << gtok
               << " llm_tok_s=" << llm_tok_s
               << " llm_prefill_ms=" << llm_avg_prefill_ms
               << " llm_pace_ms=" << pace_ms
+              << " temp_start_c=" << temp_start_c
+              << " temp_end_c=" << temp_end_c
               << " probe_samples=" << probe_stats.samples
               << " probe_cpu_pct=" << probe_stats.self_cpu_pct_single_core << "\n";
 
@@ -519,14 +568,16 @@ int main(int argc, char** argv) {
         if (!exists && csv) {
             csv << "mode,elapsed_s,rt_frames,rt_dropped,rt_fps,e2e_p50_ms,e2e_p95_ms,e2e_p99_ms,"
                    "e2e_max_ms,run_p50_ms,run_p99_ms,post_p50_ms,miss16_pct,miss25_pct,"
-                   "llm_reqs,llm_gen_tok,llm_tok_s,llm_prefill_ms,llm_pace_ms,probe_cpu_pct\n";
+                   "llm_reqs,llm_gen_tok,llm_tok_s,llm_prefill_ms,llm_pace_ms,"
+                   "temp_start_c,temp_end_c,probe_cpu_pct\n";
         }
         csv << std::fixed << std::setprecision(3)
-            << mode << "," << elapsed_s << "," << completed_frames << "," << dropped_frames << ","
+            << tag << "," << elapsed_s << "," << completed_frames << "," << dropped_frames << ","
             << rt_fps << "," << e2e_p50 << "," << e2e_p95 << "," << e2e_p99 << "," << e2e_max << ","
             << run_p50 << "," << run_p99 << "," << post_p50 << "," << miss16_pct << "," << miss25_pct << ","
             << reqs << "," << gtok << "," << llm_tok_s << "," << llm_avg_prefill_ms << ","
-            << pace_ms << "," << probe_stats.self_cpu_pct_single_core << "\n";
+            << pace_ms << "," << temp_start_c << "," << temp_end_c << ","
+            << probe_stats.self_cpu_pct_single_core << "\n";
     }
 
     if (!dump_jsonl.empty()) {

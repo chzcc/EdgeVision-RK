@@ -1,3 +1,4 @@
+#include "common/dma_buf_sync.hpp"
 #include "common/dma_heap.hpp"
 #include "common/logger.hpp"
 #include "inference/npu_pool.hpp"
@@ -464,13 +465,44 @@ int run_seg(const Args& args) {
               << " mask_neon_p50=" << summarize(mask_ms).p50
               << " opencl_avail=" << ev::opencl_mask_available()
               << " opencl_dev=\"" << ev::OpenClMaskGemm::instance().device_name() << "\""
-              << " opencl_fp16=" << ev::OpenClMaskGemm::instance().supports_fp16() << "\n";
+              << " opencl_fp16=" << ev::OpenClMaskGemm::instance().supports_fp16()
+              << " opencl_dmabuf=" << ev::OpenClMaskGemm::instance().supports_dmabuf_import() << "\n";
+    std::cout << "OPENCL_EXT " << ev::OpenClMaskGemm::instance().extensions() << "\n";
 
+    // Always unpack the real NPU proto tensor before running controlled mask microbenchmarks
+    // (in case the test image yielded 0 detections above conf threshold).
+    seg.unpack_proto_now();
     // Controlled mask-synthesis microbenchmark across N = {1, 5, 15, 30} using real NPU proto.
     const int pc = seg.proto_c(), ph = seg.proto_h(), pw = seg.proto_w();
     const std::size_t hw = static_cast<std::size_t>(ph) * pw;
     const auto& proto = seg.last_proto_f32();
+    const auto proto_dmabuf = seg.proto_dmabuf_desc();
+    std::cout << "PROTO_DMABUF fd=" << proto_dmabuf.fd << " bytes=" << proto_dmabuf.bytes
+              << " c=" << proto_dmabuf.c << " h=" << proto_dmabuf.h << " w=" << proto_dmabuf.w
+              << " c2=" << proto_dmabuf.c2 << " w_stride=" << proto_dmabuf.w_stride
+              << " nc1hwc2=" << proto_dmabuf.is_nc1hwc2 << " i8=" << proto_dmabuf.is_int8
+              << " fp16=" << proto_dmabuf.is_fp16 << " zp=" << proto_dmabuf.zp
+              << " scale=" << proto_dmabuf.scale << "\n";
     const std::array<int, 4> counts{1, 5, 15, 30};
+
+    // Allocate reusable output DMA-BUF for OpenCL zero-copy mask synthesis (max N=30).
+    int out_dmabuf_fd = -1;
+    void* out_dmabuf_ptr = nullptr;
+    const std::size_t out_dmabuf_bytes = 30u * hw * sizeof(float);
+    if (ev::OpenClMaskGemm::instance().supports_dmabuf_import() && proto_dmabuf.fd >= 0) {
+        for (const char* heap : {"/dev/dma_heap/system", "/dev/dma_heap/system-uncached"}) {
+            const int fd = ev::allocate_dma_heap(heap, out_dmabuf_bytes);
+            if (fd < 0) continue;
+            void* ptr = mmap(nullptr, out_dmabuf_bytes, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+            if (ptr == MAP_FAILED) {
+                close(fd);
+                continue;
+            }
+            out_dmabuf_fd = fd;
+            out_dmabuf_ptr = ptr;
+            break;
+        }
+    }
 
     std::ofstream csv;
     if (!args.csv_out.empty()) {
@@ -534,9 +566,56 @@ int run_seg(const Args& args) {
         bench_mask("scalar", ev::MaskBackend::Scalar, false);
         bench_mask("neon", ev::MaskBackend::Neon, false);
         bench_mask("opencl", ev::MaskBackend::OpenCL, false);
+        if (out_dmabuf_fd >= 0 && ev::OpenClMaskGemm::instance().supports_dmabuf_import()) {
+            ev::MaskTimings mt;
+            bool ok_zc = true;
+            for (int r = 0; r < 5 && ok_zc; ++r) {
+                ok_zc = ev::OpenClMaskGemm::instance().run_full_dmabuf(
+                    coeffs.data(), n, proto_dmabuf, out_dmabuf_fd, out_dmabuf_bytes, &mt);
+            }
+            if (ok_zc) {
+                std::vector<double> tot, cmp, dsp;
+                for (int r = 0; r < 50; ++r) {
+                    if (!ev::OpenClMaskGemm::instance().run_full_dmabuf(
+                            coeffs.data(), n, proto_dmabuf, out_dmabuf_fd, out_dmabuf_bytes, &mt)) {
+                        ok_zc = false;
+                        break;
+                    }
+                    tot.push_back(mt.total_ms);
+                    cmp.push_back(mt.compute_ms);
+                    dsp.push_back(mt.dispatch_or_map_ms);
+                }
+                if (ok_zc) {
+                    // Sync DMA-BUF for CPU readback verification (outside kernel timing).
+                    ev::sync_dma_buf(out_dmabuf_fd, DMA_BUF_SYNC_START | DMA_BUF_SYNC_READ);
+                    const auto* out_f32 = static_cast<const float*>(out_dmabuf_ptr);
+                    const double cos_v = mask_cosine(ref_masks.data(), out_f32, ref_masks.size());
+                    const double iou_v = mask_iou(ref_masks.data(), out_f32, ref_masks.size());
+                    ev::sync_dma_buf(out_dmabuf_fd, DMA_BUF_SYNC_END | DMA_BUF_SYNC_READ);
+                    const auto st = summarize(tot), sc = summarize(cmp), sd = summarize(dsp);
+                    std::cout << std::fixed << std::setprecision(4)
+                              << "MASK n=" << n << " backend=opencl_dmabuf mode=full"
+                              << " total_p50=" << st.p50 << " compute_p50=" << sc.p50
+                              << " dispatch_p50=" << sd.p50
+                              << " dev_timed=" << mt.device_timed
+                              << " cos=" << cos_v << " iou=" << iou_v << "\n";
+                    if (csv.is_open()) {
+                        csv << n << ",opencl_dmabuf,full,"
+                            << st.p50 << "," << sc.p50 << "," << sd.p50 << ","
+                            << cos_v << "," << iou_v << "\n";
+                    }
+                }
+            }
+            if (!ok_zc) {
+                std::cout << "MASK n=" << n << " backend=opencl_dmabuf mode=full status=FAILED\n";
+            }
+        }
         bench_mask("scalar", ev::MaskBackend::Scalar, true);
         bench_mask("neon", ev::MaskBackend::Neon, true);
     }
+    ev::OpenClMaskGemm::instance().clear_dmabuf_cache();
+    if (out_dmabuf_ptr) munmap(out_dmabuf_ptr, out_dmabuf_bytes);
+    if (out_dmabuf_fd >= 0) close(out_dmabuf_fd);
     return 0;
 }
 

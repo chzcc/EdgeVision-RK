@@ -197,6 +197,24 @@ void test_full_mask_gemm() {
     }
 }
 
+void test_backend_selector() {
+    const auto roi_small = ev::select_mask_backend(5, true, true);
+    expect(roi_small.backend == ev::MaskBackend::Neon && roi_small.use_roi && !roi_small.use_dmabuf,
+           "Small ROI batch (N<=5) should select Neon ROI");
+    const auto roi_large_zc = ev::select_mask_backend(6, true, true);
+    expect(roi_large_zc.backend == ev::MaskBackend::OpenCL && roi_large_zc.use_dmabuf,
+           "Larger batch (N>=6) with DMA-BUF should select OpenCL DMA-BUF");
+    const auto full_small_zc = ev::select_mask_backend(1, false, true);
+    expect(full_small_zc.backend == ev::MaskBackend::OpenCL && full_small_zc.use_dmabuf,
+           "Full-mask batch with DMA-BUF should select OpenCL DMA-BUF for all N>=1");
+    const auto full_large_nozc = ev::select_mask_backend(30, false, false);
+    expect(full_large_nozc.backend == ev::MaskBackend::Neon && !full_large_nozc.use_dmabuf,
+           "Full-mask batch without DMA-BUF should fall back to Neon");
+    const auto roi_large_nozc = ev::select_mask_backend(30, true, false);
+    expect(roi_large_nozc.backend == ev::MaskBackend::Neon && roi_large_nozc.use_roi && !roi_large_nozc.use_dmabuf,
+           "ROI batch without DMA-BUF should fall back to Neon ROI");
+}
+
 void test_roi_mask_gemm() {
     std::mt19937 rng(0x99887766u);
     const auto proto = make_random_floats(rng, static_cast<std::size_t>(kProtoC) * kProtoHW, -0.6f, 0.6f);
@@ -320,6 +338,7 @@ int main() {
         test_full_mask_gemm();
         test_roi_mask_gemm();
         test_unpack_proto();
+        test_backend_selector();
     } catch (const std::exception& err) {
         std::cerr << "test_mask_kernels FAILED: " << err.what() << '\n';
         return EXIT_FAILURE;

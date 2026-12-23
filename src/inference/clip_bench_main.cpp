@@ -17,6 +17,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <filesystem>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
@@ -65,25 +66,37 @@ cv::Mat preprocess_clip_224(const std::string& path) {
     return resized;
 }
 
-int run_index_bench(const std::string& csv_out) {
+std::vector<std::size_t> parse_csv_sizes(const std::string& s) {
+    std::vector<std::size_t> out;
+    std::stringstream ss(s);
+    std::string tok;
+    while (std::getline(ss, tok, ',')) {
+        if (!tok.empty()) out.push_back(static_cast<std::size_t>(std::stoull(tok)));
+    }
+    return out;
+}
+
+int run_index_bench(const std::string& csv_out, const std::vector<std::size_t>& sizes,
+                    const std::vector<std::size_t>& thread_counts, bool pin_a76) {
     constexpr std::size_t kDim = 512;
     constexpr std::size_t kK = 5;
     constexpr int kQueries = 50;
-    const std::array<std::size_t, 3> sizes{1000, 10000, 50000};
     const std::array<std::pair<const char*, ev::SearchBackend>, 4> backends{{
         {"scalar_fp32", ev::SearchBackend::ScalarFp32},
         {"neon_fp32", ev::SearchBackend::NeonFp32},
         {"neon_fp16", ev::SearchBackend::NeonFp16},
         {"neon_dotprod_i8", ev::SearchBackend::NeonDotProdI8},
     }};
+    const std::vector<int> a76_cpus{4, 5, 6, 7};
 
     std::cout << "INDEX_CAPS native_fp16=" << ev::has_native_fp16()
-              << " native_dotprod=" << ev::has_native_dotprod() << "\n";
+              << " native_dotprod=" << ev::has_native_dotprod()
+              << " pin_a76=" << (pin_a76 ? 1 : 0) << "\n";
 
     std::ofstream csv;
     if (!csv_out.empty()) {
         csv.open(csv_out);
-        csv << "num_vecs,dim,backend,mem_mb,p50_us,p99_us,eff_bw_gbs,top1_parity,top5_recall\n";
+        csv << "num_vecs,dim,threads,backend,mem_mb,p50_us,p99_us,eff_bw_gbs,top1_parity,top5_recall\n";
     }
 
     std::mt19937 rng(20261222);
@@ -104,51 +117,71 @@ int run_index_bench(const std::string& csv_out) {
         }
 
         std::vector<std::vector<ev::SearchHit>> ref_hits(kQueries);
-        for (int q = 0; q < kQueries; ++q) {
-            idx.top_k(queries[q].data(), kK, ev::SearchBackend::ScalarFp32, ref_hits[q]);
+        const bool run_scalar_ref = (n <= 50000);
+        if (run_scalar_ref) {
+            for (int q = 0; q < kQueries; ++q) {
+                idx.top_k(queries[q].data(), kK, ev::SearchBackend::ScalarFp32, ref_hits[q]);
+            }
         }
 
-        for (const auto& [name, bk] : backends) {
+        for (std::size_t th : thread_counts) {
+            std::vector<int> pins;
+            if (pin_a76) {
+                for (std::size_t i = 0; i < std::min(th, a76_cpus.size()); ++i) {
+                    pins.push_back(a76_cpus[i]);
+                }
+            }
+            ev::VectorSearchPool pool(th, pins);
+            pool.prepare(kDim, kK);
             std::vector<ev::SearchHit> hits;
-            // Warmup
-            for (int w = 0; w < 5; ++w) {
-                idx.top_k(queries[w % kQueries].data(), kK, bk, hits);
-            }
-            std::vector<double> times_us;
-            times_us.reserve(kQueries);
-            int top1_ok = 0;
-            int top5_hit = 0;
-            for (int q = 0; q < kQueries; ++q) {
-                const auto t0 = Clock::now();
-                idx.top_k(queries[q].data(), kK, bk, hits);
-                times_us.push_back(Us(Clock::now() - t0).count());
-                if (!hits.empty() && !ref_hits[q].empty() && hits[0].id == ref_hits[q][0].id) {
-                    ++top1_ok;
+            hits.reserve(kK);
+
+            for (const auto& [name, bk] : backends) {
+                // Skip slow single-thread scalar_fp32 at M=200k to keep sweep bounded.
+                if (bk == ev::SearchBackend::ScalarFp32 && n > 50000 && th == 1) continue;
+                for (int w = 0; w < 5; ++w) {
+                    pool.top_k(idx, queries[w % kQueries].data(), kK, bk, hits);
                 }
-                std::unordered_set<std::size_t> ref_set;
-                for (const auto& h : ref_hits[q]) ref_set.insert(h.id);
-                for (const auto& h : hits) {
-                    if (ref_set.count(h.id)) ++top5_hit;
+                std::vector<double> times_us;
+                times_us.reserve(kQueries);
+                int top1_ok = 0;
+                int top5_hit = 0;
+                for (int q = 0; q < kQueries; ++q) {
+                    const auto t0 = Clock::now();
+                    pool.top_k(idx, queries[q].data(), kK, bk, hits);
+                    times_us.push_back(Us(Clock::now() - t0).count());
+                    if (!run_scalar_ref && bk == ev::SearchBackend::NeonFp32 && th == thread_counts.front()) {
+                        ref_hits[q] = hits;
+                    }
+                    if (!hits.empty() && !ref_hits[q].empty() && hits[0].id == ref_hits[q][0].id) {
+                        ++top1_ok;
+                    }
+                    std::unordered_set<std::size_t> ref_set;
+                    for (const auto& h : ref_hits[q]) ref_set.insert(h.id);
+                    for (const auto& h : hits) {
+                        if (ref_set.count(h.id)) ++top5_hit;
+                    }
                 }
-            }
-            const double p50 = pct(times_us, 0.50);
-            const double p99 = pct(times_us, 0.99);
-            const double mem_bytes = static_cast<double>(idx.memory_bytes(bk));
-            const double mem_mb = mem_bytes / (1024.0 * 1024.0);
-            const double bw_gbs = p50 > 0.0 ? (mem_bytes / (p50 * 1e-6)) / 1e9 : 0.0;
-            const double top1_pct = 100.0 * top1_ok / kQueries;
-            const double top5_pct = 100.0 * top5_hit / (kQueries * kK);
-            std::cout << std::fixed << std::setprecision(2)
-                      << "INDEX n=" << n << " dim=" << kDim
-                      << " backend=" << name
-                      << " mem_mb=" << mem_mb
-                      << " p50_us=" << p50 << " p99_us=" << p99
-                      << " eff_bw_gbs=" << bw_gbs
-                      << " top1=" << top1_pct << "%"
-                      << " top5=" << top5_pct << "%\n";
-            if (csv.is_open()) {
-                csv << n << "," << kDim << "," << name << "," << mem_mb << ","
-                    << p50 << "," << p99 << "," << bw_gbs << "," << top1_pct << "," << top5_pct << "\n";
+                const double p50 = pct(times_us, 0.50);
+                const double p99 = pct(times_us, 0.99);
+                const double mem_bytes = static_cast<double>(idx.memory_bytes(bk));
+                const double mem_mb = mem_bytes / (1024.0 * 1024.0);
+                const double bw_gbs = p50 > 0.0 ? (mem_bytes / (p50 * 1e-6)) / 1e9 : 0.0;
+                const double top1_pct = 100.0 * top1_ok / kQueries;
+                const double top5_pct = 100.0 * top5_hit / (kQueries * kK);
+                std::cout << std::fixed << std::setprecision(2)
+                          << "INDEX n=" << n << " dim=" << kDim
+                          << " threads=" << th
+                          << " backend=" << name
+                          << " mem_mb=" << mem_mb
+                          << " p50_us=" << p50 << " p99_us=" << p99
+                          << " eff_bw_gbs=" << bw_gbs
+                          << " top1=" << top1_pct << "%"
+                          << " top5=" << top5_pct << "%\n";
+                if (csv.is_open()) {
+                    csv << n << "," << kDim << "," << th << "," << name << "," << mem_mb << ","
+                        << p50 << "," << p99 << "," << bw_gbs << "," << top1_pct << "," << top5_pct << "\n";
+                }
             }
         }
     }
@@ -190,7 +223,8 @@ std::vector<QueryEntry> load_queries(const std::string& path) {
 
 int run_vit_ab(const std::string& eval_dir, const std::string& img_list,
                const std::string& text_model, const std::string& queries_file,
-               const std::vector<std::pair<std::string, std::string>>& variants) {
+               const std::vector<std::pair<std::string, std::string>>& variants,
+               const std::string& ranks_dir) {
     std::vector<std::string> names;
     {
         std::ifstream in(img_list);
@@ -263,33 +297,52 @@ int run_vit_ab(const std::string& eval_dir, const std::string& img_list,
         }
         const double mean_cos = sum_cos / static_cast<double>(img_embs.size());
 
-        // Evaluate text-to-image retrieval via VectorIndex (NeonFp32 and NeonDotProdI8!)
-        int r1_fp32 = 0, r5_fp32 = 0, r1_i8 = 0, r5_i8 = 0;
+        // Evaluate text-to-image retrieval via VectorIndex (NeonFp32 and NeonDotProdI8) up to R@10.
+        int r1_fp32 = 0, r5_fp32 = 0, r10_fp32 = 0;
+        int r1_i8 = 0, r5_i8 = 0, r10_i8 = 0;
         if (!text_embs.empty()) {
+            std::ofstream rank_csv;
+            if (!ranks_dir.empty()) {
+                std::filesystem::create_directories(ranks_dir);
+                rank_csv.open(ranks_dir + "/ranks_" + label + ".csv");
+                if (rank_csv) rank_csv << "query_idx,gt_image,rank_fp32,rank_i8dot\n";
+            }
             ev::VectorIndex vidx(enc.embedding_dim());
+            vidx.reserve(img_embs.size());
             for (std::size_t i = 0; i < img_embs.size(); ++i) {
                 vidx.add(i, img_embs[i].data());
             }
+            const std::size_t search_k = img_embs.size();
             for (std::size_t qi = 0; qi < queries.size(); ++qi) {
                 std::vector<ev::SearchHit> h32, h8;
-                vidx.top_k(text_embs[qi].data(), 5, ev::SearchBackend::NeonFp32, h32);
-                vidx.top_k(text_embs[qi].data(), 5, ev::SearchBackend::NeonDotProdI8, h8);
-                auto hit_at = [&](const std::vector<ev::SearchHit>& hs, std::size_t topn) {
-                    for (std::size_t k = 0; k < std::min(topn, hs.size()); ++k) {
-                        if (valid_names[hs[k].id] == queries[qi].gt_image) return true;
+                vidx.top_k(text_embs[qi].data(), search_k, ev::SearchBackend::NeonFp32, h32);
+                vidx.top_k(text_embs[qi].data(), search_k, ev::SearchBackend::NeonDotProdI8, h8);
+                auto find_rank = [&](const std::vector<ev::SearchHit>& hs) -> int {
+                    for (std::size_t k = 0; k < hs.size(); ++k) {
+                        if (valid_names[hs[k].id] == queries[qi].gt_image) {
+                            return static_cast<int>(k + 1);
+                        }
                     }
-                    return false;
+                    return -1;
                 };
-                if (hit_at(h32, 1)) ++r1_fp32;
-                if (hit_at(h32, 5)) ++r5_fp32;
-                if (hit_at(h8, 1)) ++r1_i8;
-                if (hit_at(h8, 5)) ++r5_i8;
+                const int rk32 = find_rank(h32);
+                const int rk8 = find_rank(h8);
+                if (rk32 > 0 && rk32 <= 1) ++r1_fp32;
+                if (rk32 > 0 && rk32 <= 5) ++r5_fp32;
+                if (rk32 > 0 && rk32 <= 10) ++r10_fp32;
+                if (rk8 > 0 && rk8 <= 1) ++r1_i8;
+                if (rk8 > 0 && rk8 <= 5) ++r5_i8;
+                if (rk8 > 0 && rk8 <= 10) ++r10_i8;
+                if (rank_csv) {
+                    rank_csv << qi << "," << queries[qi].gt_image << "," << rk32 << "," << rk8 << "\n";
+                }
             }
         }
         const double qn = std::max<std::size_t>(1, queries.size());
         std::cout << std::fixed << std::setprecision(4)
                   << "VIT variant=" << label
                   << " imgs=" << imgs.size()
+                  << " queries=" << queries.size()
                   << " run_p50_ms=" << pct(run_ms, 0.50)
                   << " run_p99_ms=" << pct(run_ms, 0.99)
                   << " tot_p50_ms=" << pct(tot_ms, 0.50)
@@ -297,8 +350,10 @@ int run_vit_ab(const std::string& eval_dir, const std::string& img_list,
                   << " cos_min=" << min_cos
                   << " R@1_fp32=" << (100.0 * r1_fp32 / qn) << "%"
                   << " R@5_fp32=" << (100.0 * r5_fp32 / qn) << "%"
+                  << " R@10_fp32=" << (100.0 * r10_fp32 / qn) << "%"
                   << " R@1_i8dot=" << (100.0 * r1_i8 / qn) << "%"
-                  << " R@5_i8dot=" << (100.0 * r5_i8 / qn) << "%\n";
+                  << " R@5_i8dot=" << (100.0 * r5_i8 / qn) << "%"
+                  << " R@10_i8dot=" << (100.0 * r10_i8 / qn) << "%\n";
     }
     return 0;
 }
@@ -308,7 +363,10 @@ int run_vit_ab(const std::string& eval_dir, const std::string& img_list,
 int main(int argc, char** argv) {
     try {
         cv::setNumThreads(0);
-        std::string mode = "index_bench", csv, eval_dir, img_list, text_model, queries_file;
+        std::string mode = "index_bench", csv, eval_dir, img_list, text_model, queries_file, ranks_dir;
+        std::string sizes_arg = "1000,10000,50000";
+        std::string threads_arg = "1";
+        bool pin_a76 = false;
         std::vector<std::pair<std::string, std::string>> variants;
         for (int i = 1; i < argc; ++i) {
             std::string k = argv[i];
@@ -318,10 +376,14 @@ int main(int argc, char** argv) {
             };
             if (k == "--mode") mode = next();
             else if (k == "--csv") csv = next();
+            else if (k == "--sizes") sizes_arg = next();
+            else if (k == "--threads") threads_arg = next();
+            else if (k == "--pin-a76") pin_a76 = true;
             else if (k == "--eval-dir") eval_dir = next();
             else if (k == "--list") img_list = next();
             else if (k == "--text-model") text_model = next();
             else if (k == "--queries") queries_file = next();
+            else if (k == "--ranks-out") ranks_dir = next();
             else if (k == "--variant") {
                 const std::string spec = next();
                 const auto pos = spec.find(':');
@@ -329,8 +391,10 @@ int main(int argc, char** argv) {
                 variants.emplace_back(spec.substr(0, pos), spec.substr(pos + 1));
             }
         }
-        if (mode == "index_bench") return run_index_bench(csv);
-        if (mode == "vit_ab") return run_vit_ab(eval_dir, img_list, text_model, queries_file, variants);
+        if (mode == "index_bench") {
+            return run_index_bench(csv, parse_csv_sizes(sizes_arg), parse_csv_sizes(threads_arg), pin_a76);
+        }
+        if (mode == "vit_ab") return run_vit_ab(eval_dir, img_list, text_model, queries_file, variants, ranks_dir);
         std::cerr << "Unknown mode: " << mode << "\n";
         return 1;
     } catch (const std::exception& e) {

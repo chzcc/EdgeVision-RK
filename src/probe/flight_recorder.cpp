@@ -6,9 +6,12 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <cerrno>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <iostream>
 #include <new>
 
 namespace ev {
@@ -45,6 +48,15 @@ std::string json_escape_name(const char name[16]) {
         out.push_back(c);
     }
     return out;
+}
+
+bool is_key_marker_span(const char* name) noexcept {
+    if (!name) return false;
+    return std::strcmp(name, "E2E_Frame") == 0 ||
+           std::strcmp(name, "NPU_Run") == 0 ||
+           std::strcmp(name, "LLM_Decode_Step") == 0 ||
+           std::strcmp(name, "LLM_Pace_Sleep") == 0 ||
+           std::strcmp(name, "LLM_Prefill") == 0;
 }
 
 }  // namespace
@@ -148,6 +160,10 @@ bool FlightRecorder::attach(const std::string& shm_name) {
 }
 
 void FlightRecorder::close(bool unlink_shm) {
+    if (trace_marker_fd_ >= 0) {
+        ::close(trace_marker_fd_);
+        trace_marker_fd_ = -1;
+    }
     if (header_ != nullptr && mapped_bytes_ > 0) {
         ::munmap(header_, mapped_bytes_);
     }
@@ -192,6 +208,37 @@ void FlightRecorder::record(const TraceEvent& ev) noexcept {
     slot.seq.store(commit_seq, std::memory_order_release);
 }
 
+bool FlightRecorder::enable_trace_marker(const std::string& path) {
+    if (trace_marker_fd_ >= 0) {
+        ::close(trace_marker_fd_);
+        trace_marker_fd_ = -1;
+    }
+    const int fd = ::open(path.c_str(), O_WRONLY | O_CLOEXEC | O_APPEND);
+    if (fd < 0) {
+        std::cerr << "WARN: FlightRecorder trace_marker unavailable (" << path
+                  << "): " << std::strerror(errno) << "; continuing without kernel marker\n";
+        return false;
+    }
+    trace_marker_fd_ = fd;
+    return true;
+}
+
+void FlightRecorder::maybe_emit_trace_marker(const char* name, std::uint64_t start_ns,
+                                             std::uint32_t dur_us, std::uint32_t pid,
+                                             std::uint32_t tid, std::int64_t val_i64) noexcept {
+    if (trace_marker_fd_ < 0 || !is_key_marker_span(name)) return;
+    char buf[160];
+    const int len = std::snprintf(
+        buf, sizeof(buf), "EV_SPAN name=%s start_ns=%llu dur_us=%u pid=%u tid=%u val=%lld\n",
+        name, static_cast<unsigned long long>(start_ns), dur_us, pid, tid,
+        static_cast<long long>(val_i64));
+    if (len > 0) {
+        const std::size_t n = std::min<std::size_t>(static_cast<std::size_t>(len), sizeof(buf) - 1);
+        const ssize_t wr = ::write(trace_marker_fd_, buf, n);
+        (void)wr;
+    }
+}
+
 void FlightRecorder::record_span(std::uint64_t start_ns, std::uint32_t dur_us,
                                  TraceTrack track, std::uint32_t pid, std::uint32_t tid,
                                  const char* name, std::int64_t val_i64) noexcept {
@@ -205,6 +252,7 @@ void FlightRecorder::record_span(std::uint64_t start_ns, std::uint32_t dur_us,
     ev.val_i64 = val_i64;
     copy_name(ev.name, name);
     record(ev);
+    maybe_emit_trace_marker(name, start_ns, dur_us, pid, tid, val_i64);
 }
 
 void FlightRecorder::record_counter(std::uint64_t ts_ns, TraceTrack track,
@@ -285,6 +333,15 @@ bool FlightRecorder::dump_jsonl(const std::string& path, std::uint64_t start_ns,
             << ",\"name\":\"" << json_escape_name(e.name) << "\"}\n";
     }
     return ofs.good();
+}
+
+bool is_key_marker_span(const char* name) noexcept {
+    if (!name) return false;
+    return std::strcmp(name, "E2E_Frame") == 0 ||
+           std::strcmp(name, "NPU_Run") == 0 ||
+           std::strcmp(name, "LLM_Decode_Step") == 0 ||
+           std::strcmp(name, "LLM_Pace_Sleep") == 0 ||
+           std::strcmp(name, "LLM_Prefill") == 0;
 }
 
 }  // namespace ev

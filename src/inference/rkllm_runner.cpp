@@ -49,6 +49,7 @@ struct CallbackState {
     RKLLMPerfStat perf{};
     bool got_perf = false;
     const RkllmRunner::TokenPacingHook* pacing_hook = nullptr;
+    const RkllmRunner::DecodeWindowHook* decode_hook = nullptr;
 };
 
 int rkllm_result_cb(RKLLMResult* result, void* userdata, LLMCallState state) {
@@ -67,6 +68,9 @@ int rkllm_result_cb(RKLLMResult* result, void* userdata, LLMCallState state) {
         if (!st->got_first_token) {
             st->got_first_token = true;
             st->first_token_ms = Ms(now - st->run_start).count();
+            if (st->decode_hook && *st->decode_hook) {
+                (*st->decode_hook)(true);
+            }
             step_us = static_cast<std::uint32_t>(std::max(0.0, st->first_token_ms * 1000.0));
             if (st->record_steps) {
                 st->step_events.push_back(
@@ -100,6 +104,9 @@ int rkllm_result_cb(RKLLMResult* result, void* userdata, LLMCallState state) {
         }
         (void)now_ns;
     } else if (state == RKLLM_RUN_FINISH && result) {
+        if (st->got_first_token && st->decode_hook && *st->decode_hook) {
+            (*st->decode_hook)(false);
+        }
         st->perf = result->perf;
         st->got_perf = true;
     }
@@ -178,7 +185,8 @@ bool RkllmRunner::clear_kv_cache() noexcept {
 
 bool RkllmRunner::run_prompt(const std::string& prompt, RkllmRunMetrics& out_metrics,
                              bool clear_kv, bool record_steps,
-                             const TokenPacingHook& pacing_hook) {
+                             const TokenPacingHook& pacing_hook,
+                             const DecodeWindowHook& decode_hook) {
     if (!handle_) return false;
 
     CallbackState st{};
@@ -187,6 +195,7 @@ bool RkllmRunner::run_prompt(const std::string& prompt, RkllmRunMetrics& out_met
     st.last_tok_ns = monotonic_ns();
     st.record_steps = record_steps;
     st.pacing_hook = pacing_hook ? &pacing_hook : nullptr;
+    st.decode_hook = decode_hook ? &decode_hook : nullptr;
 
     RKLLMInput in{};
     in.role = "user";

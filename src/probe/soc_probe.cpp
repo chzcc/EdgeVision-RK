@@ -9,6 +9,7 @@
 #include <cerrno>
 #include <cstdlib>
 #include <cstring>
+#include <iostream>
 
 namespace ev {
 
@@ -54,7 +55,8 @@ int parse_int_after(const char* buf, const char* key) noexcept {
 
 }  // namespace
 
-SoCProbe::SoCProbe() {
+SoCProbe::SoCProbe(std::string rknpu_load_path)
+    : rknpu_load_path_(std::move(rknpu_load_path)) {
     open_sources();
 }
 
@@ -65,7 +67,12 @@ SoCProbe::~SoCProbe() {
 bool SoCProbe::open_sources() {
     close_sources();
     fd_stat_ = open_ro("/proc/stat");
-    fd_rknpu_load_ = open_ro("/sys/kernel/debug/rknpu/load");
+    fd_rknpu_load_ = open_ro(rknpu_load_path_.c_str());
+    if (fd_rknpu_load_ < 0) {
+        std::cerr << "WARN: SoCProbe cannot read " << rknpu_load_path_
+                  << " (" << std::strerror(errno)
+                  << "); degrading gracefully with NPU core load counters disabled\n";
+    }
     fd_dmc_load_ = open_ro("/sys/class/devfreq/dmc/load");
     fd_npu_freq_ = open_ro("/sys/class/devfreq/fdab0000.npu/cur_freq");
     fd_temp_ = open_ro("/sys/class/thermal/thermal_zone0/temp");
@@ -129,10 +136,17 @@ bool SoCProbe::sample_once(SoCSample& out, bool include_slow) {
     out.cpu_pct = last_cpu_pct_;
 
     // 2. Fast NPU load (~8.7 us/read): "NPU load:  Core0:  0%, Core1:  0%, Core2:  0%,"
-    if (pread_all0(fd_rknpu_load_, buf, sizeof(buf)) > 0) {
+    // Degrades cleanly with npu_load_valid=false / -1 when debugfs requires root.
+    if (fd_rknpu_load_ >= 0 && pread_all0(fd_rknpu_load_, buf, sizeof(buf)) > 0) {
+        out.npu_load_valid = true;
         out.npu_core0_pct = parse_int_after(buf, "Core0:");
         out.npu_core1_pct = parse_int_after(buf, "Core1:");
         out.npu_core2_pct = parse_int_after(buf, "Core2:");
+    } else {
+        out.npu_load_valid = false;
+        out.npu_core0_pct = -1;
+        out.npu_core1_pct = -1;
+        out.npu_core2_pct = -1;
     }
 
     // 3. Fast DMC load (~7.2 us/read): "12@1848000000Hz"
@@ -215,12 +229,14 @@ SoCProbeStats SoCProbe::run(int interval_ms, int duration_ms, FlightRecorder* re
             sample_once(sample, do_slow);
             ++stats.samples;
             if (recorder && recorder->is_open()) {
-                recorder->record_counter(sample.ts_ns, TraceTrack::SoCCounters, counter_pid,
-                                         "NPU_C0_Pct", sample.npu_core0_pct);
-                recorder->record_counter(sample.ts_ns, TraceTrack::SoCCounters, counter_pid,
-                                         "NPU_C1_Pct", sample.npu_core1_pct);
-                recorder->record_counter(sample.ts_ns, TraceTrack::SoCCounters, counter_pid,
-                                         "NPU_C2_Pct", sample.npu_core2_pct);
+                if (sample.npu_load_valid) {
+                    recorder->record_counter(sample.ts_ns, TraceTrack::SoCCounters, counter_pid,
+                                             "NPU_C0_Pct", sample.npu_core0_pct);
+                    recorder->record_counter(sample.ts_ns, TraceTrack::SoCCounters, counter_pid,
+                                             "NPU_C1_Pct", sample.npu_core1_pct);
+                    recorder->record_counter(sample.ts_ns, TraceTrack::SoCCounters, counter_pid,
+                                             "NPU_C2_Pct", sample.npu_core2_pct);
+                }
                 recorder->record_counter(sample.ts_ns, TraceTrack::SoCCounters, counter_pid,
                                          "DMC_Load_Pct", sample.dmc_load_pct);
                 recorder->record_counter(sample.ts_ns, TraceTrack::SoCCounters, counter_pid,

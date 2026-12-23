@@ -88,13 +88,23 @@ public:
     bool dump_jsonl(const std::string& path, std::uint64_t start_ns = 0,
                     std::uint64_t end_ns = UINT64_MAX) const;
 
+    // Optionally mirrors key spans (E2E_Frame, NPU_Run, LLM_Decode_Step, LLM_Pace_Sleep, LLM_Prefill)
+    // to Linux ftrace trace_marker so user-space spans align with sched_switch/sched_wakeup.
+    // Returns false and degrades gracefully when path is unwritable.
+    bool enable_trace_marker(const std::string& path = "/sys/kernel/tracing/trace_marker");
+    bool trace_marker_enabled() const noexcept { return trace_marker_fd_ >= 0; }
+
     static std::uint64_t monotonic_ns() noexcept;
 
 private:
+    void maybe_emit_trace_marker(const char* name, std::uint64_t start_ns, std::uint32_t dur_us,
+                                 std::uint32_t pid, std::uint32_t tid, std::int64_t val_i64) noexcept;
+
     FlightRingHeader* header_ = nullptr;
     FlightSlot* slots_ = nullptr;
     std::size_t mapped_bytes_ = 0;
     std::string shm_name_;
+    int trace_marker_fd_ = -1;
     bool is_shm_ = false;
     bool owner_ = false;
 };

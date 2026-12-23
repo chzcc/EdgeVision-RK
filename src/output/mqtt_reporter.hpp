@@ -38,6 +38,8 @@ public:
     // generated only when ByteTracker expires a previously confirmed track.
     void report(int channel_id, std::uint64_t frame_id, std::int64_t timestamp_us,
                 const std::vector<TrackedObject>& active, const std::vector<TrackedObject>& removed);
+    // Enqueues a pre-formatted JSON payload without blocking on socket I/O.
+    void publish_raw(std::string payload);
     MqttReporterStats stats() const;
     void stop();
 

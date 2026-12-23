@@ -2,8 +2,16 @@
 
 #include <algorithm>
 #include <cmath>
+#include <condition_variable>
 #include <cstring>
+#include <mutex>
 #include <stdexcept>
+#include <thread>
+
+#if defined(__linux__)
+#include <pthread.h>
+#include <sched.h>
+#endif
 
 #if defined(__aarch64__)
 #include <arm_neon.h>
@@ -253,18 +261,27 @@ inline bool hit_better(const SearchHit& a, const SearchHit& b) noexcept {
 }
 
 template <typename ScoreFn>
-void collect_top_k(const std::vector<std::size_t>& ids, std::size_t k,
-                   std::vector<SearchHit>& out, ScoreFn&& score_fn) {
-    const std::size_t n = ids.size();
+void collect_top_k_range(const std::vector<std::size_t>& ids,
+                         std::size_t begin, std::size_t end, std::size_t k,
+                         std::vector<SearchHit>& out, ScoreFn&& score_fn) {
+    out.clear();
+    if (begin >= end || k == 0) {
+        return;
+    }
+    const std::size_t n = end - begin;
     const std::size_t keep = std::min(k, n);
-    out.reserve(keep);
+    if (out.capacity() < keep) {
+        out.reserve(keep);
+    }
 
-    for (std::size_t idx = 0; idx < keep; ++idx) {
+    for (std::size_t i = 0; i < keep; ++i) {
+        const std::size_t idx = begin + i;
         out.push_back(SearchHit{ids[idx], score_fn(idx)});
     }
     std::make_heap(out.begin(), out.end(), hit_better);
 
-    for (std::size_t idx = keep; idx < n; ++idx) {
+    for (std::size_t i = keep; i < n; ++i) {
+        const std::size_t idx = begin + i;
         const SearchHit candidate{ids[idx], score_fn(idx)};
         if (hit_better(candidate, out.front())) {
             std::pop_heap(out.begin(), out.end(), hit_better);
@@ -273,6 +290,18 @@ void collect_top_k(const std::vector<std::size_t>& ids, std::size_t k,
         }
     }
     std::sort_heap(out.begin(), out.end(), hit_better);
+}
+
+void pin_worker_cpu(int cpu_id) noexcept {
+#if defined(__linux__)
+    if (cpu_id < 0 || cpu_id >= CPU_SETSIZE) return;
+    cpu_set_t set;
+    CPU_ZERO(&set);
+    CPU_SET(cpu_id, &set);
+    pthread_setaffinity_np(pthread_self(), sizeof(set), &set);
+#else
+    (void)cpu_id;
+#endif
 }
 
 }  // namespace
@@ -353,6 +382,44 @@ std::size_t VectorIndex::memory_bytes(SearchBackend backend) const noexcept {
     return 0;
 }
 
+void VectorIndex::scan_shard(const float* q_fp32, const std::uint16_t* q_fp16,
+                             const std::int8_t* q_i8, float q_scale,
+                             std::size_t begin, std::size_t end, std::size_t k,
+                             SearchBackend backend, std::vector<SearchHit>& shard_out) const {
+    const std::size_t clamped_end = std::min(end, ids_.size());
+    if (begin >= clamped_end || k == 0) {
+        shard_out.clear();
+        return;
+    }
+    switch (backend) {
+        case SearchBackend::ScalarFp32:
+            collect_top_k_range(ids_, begin, clamped_end, k, shard_out, [&](std::size_t idx) {
+                return dot_scalar_fp32(q_fp32, &fp32_data_[idx * dim_], dim_);
+            });
+            return;
+        case SearchBackend::NeonFp32:
+            collect_top_k_range(ids_, begin, clamped_end, k, shard_out, [&](std::size_t idx) {
+                return dot_neon_fp32(q_fp32, &fp32_data_[idx * dim_], dim_);
+            });
+            return;
+        case SearchBackend::NeonFp16:
+            collect_top_k_range(ids_, begin, clamped_end, k, shard_out, [&](std::size_t idx) {
+                return dot_neon_fp16(q_fp16, &fp16_data_[idx * dim_], dim_);
+            });
+            return;
+        case SearchBackend::NeonDotProdI8:
+            collect_top_k_range(ids_, begin, clamped_end, k, shard_out, [&](std::size_t idx) {
+                const float db_scale = i8_scales_[idx];
+                if (q_scale == 0.0f || db_scale == 0.0f) {
+                    return 0.0f;
+                }
+                const std::int32_t acc = dot_neon_i8(q_i8, &i8_data_[idx * dim_], dim_);
+                return static_cast<float>(acc) * q_scale * db_scale;
+            });
+            return;
+    }
+}
+
 bool VectorIndex::top_k(const float* query, std::size_t k, SearchBackend backend,
                         std::vector<SearchHit>& out) const {
     out.clear();
@@ -370,41 +437,214 @@ bool VectorIndex::top_k(const float* query, std::size_t k, SearchBackend backend
     }
 
     switch (backend) {
-        case SearchBackend::ScalarFp32: {
-            collect_top_k(ids_, k, out, [&](std::size_t idx) {
-                return dot_scalar_fp32(q_fp32.data(), &fp32_data_[idx * dim_], dim_);
-            });
+        case SearchBackend::ScalarFp32:
+        case SearchBackend::NeonFp32:
+            scan_shard(q_fp32.data(), nullptr, nullptr, 0.0f, 0, ids_.size(), k, backend, out);
             return true;
-        }
-        case SearchBackend::NeonFp32: {
-            collect_top_k(ids_, k, out, [&](std::size_t idx) {
-                return dot_neon_fp32(q_fp32.data(), &fp32_data_[idx * dim_], dim_);
-            });
-            return true;
-        }
         case SearchBackend::NeonFp16: {
             std::vector<std::uint16_t> q_fp16(dim_);
             quantize_fp16(q_fp32.data(), dim_, q_fp16.data());
-            collect_top_k(ids_, k, out, [&](std::size_t idx) {
-                return dot_neon_fp16(q_fp16.data(), &fp16_data_[idx * dim_], dim_);
-            });
+            scan_shard(q_fp32.data(), q_fp16.data(), nullptr, 0.0f, 0, ids_.size(), k, backend, out);
             return true;
         }
         case SearchBackend::NeonDotProdI8: {
             std::vector<std::int8_t> q_i8(dim_);
             const float q_scale = quantize_sym_i8(q_fp32.data(), dim_, q_i8.data());
-            collect_top_k(ids_, k, out, [&](std::size_t idx) {
-                const float db_scale = i8_scales_[idx];
-                if (q_scale == 0.0f || db_scale == 0.0f) {
-                    return 0.0f;
-                }
-                const std::int32_t acc = dot_neon_i8(q_i8.data(), &i8_data_[idx * dim_], dim_);
-                return static_cast<float>(acc) * q_scale * db_scale;
-            });
+            scan_shard(q_fp32.data(), nullptr, q_i8.data(), q_scale, 0, ids_.size(), k, backend, out);
             return true;
         }
     }
     return false;
+}
+
+struct VectorSearchPool::Impl {
+    std::size_t n_threads = 1;
+    std::vector<int> cpus;
+    std::vector<std::thread> workers;
+
+    std::vector<float> q_fp32;
+    std::vector<std::uint16_t> q_fp16;
+    std::vector<std::int8_t> q_i8;
+    float q_scale = 0.0f;
+    std::vector<std::vector<SearchHit>> shard_hits;
+
+    std::mutex mu;
+    std::condition_variable cv_start;
+    std::condition_variable cv_done;
+    bool stop = false;
+    std::uint64_t epoch = 0;
+    std::size_t remaining = 0;
+
+    // Immutable per-epoch job descriptor written under mu before bumping epoch.
+    const VectorIndex* cur_index = nullptr;
+    std::size_t cur_k = 0;
+    SearchBackend cur_backend = SearchBackend::ScalarFp32;
+    std::size_t cur_n = 0;
+    std::size_t cur_active_threads = 1;
+
+    Impl(std::size_t t, std::vector<int> pin_cpus)
+        : n_threads(std::max<std::size_t>(1, t)), cpus(std::move(pin_cpus)) {
+        shard_hits.resize(n_threads);
+        if (!cpus.empty()) {
+            pin_worker_cpu(cpus[0]);
+        }
+        if (n_threads > 1) {
+            workers.reserve(n_threads - 1);
+            for (std::size_t w = 1; w < n_threads; ++w) {
+                workers.emplace_back([this, w]() { worker_loop(w); });
+            }
+        }
+    }
+
+    ~Impl() {
+        {
+            std::lock_guard<std::mutex> lk(mu);
+            stop = true;
+            ++epoch;
+        }
+        cv_start.notify_all();
+        for (auto& th : workers) {
+            if (th.joinable()) th.join();
+        }
+    }
+
+    void worker_loop(std::size_t worker_id) {
+        if (worker_id < cpus.size()) {
+            pin_worker_cpu(cpus[worker_id]);
+        }
+        std::uint64_t seen_epoch = 0;
+        for (;;) {
+            const VectorIndex* idx = nullptr;
+            std::size_t k = 0;
+            std::size_t n = 0;
+            std::size_t active = 1;
+            SearchBackend bk = SearchBackend::ScalarFp32;
+            {
+                std::unique_lock<std::mutex> lk(mu);
+                cv_start.wait(lk, [&]() { return epoch != seen_epoch; });
+                seen_epoch = epoch;
+                if (stop) return;
+                idx = cur_index;
+                k = cur_k;
+                n = cur_n;
+                active = cur_active_threads;
+                bk = cur_backend;
+            }
+
+            if (worker_id < active && idx != nullptr) {
+                const std::size_t begin = (n * worker_id) / active;
+                const std::size_t end = (n * (worker_id + 1)) / active;
+                idx->scan_shard(q_fp32.data(), q_fp16.data(), q_i8.data(), q_scale,
+                                begin, end, k, bk, shard_hits[worker_id]);
+            } else {
+                shard_hits[worker_id].clear();
+            }
+
+            {
+                std::lock_guard<std::mutex> lk(mu);
+                if (remaining > 0 && --remaining == 0) {
+                    cv_done.notify_one();
+                }
+            }
+        }
+    }
+};
+
+VectorSearchPool::VectorSearchPool(std::size_t num_threads, std::vector<int> pin_cpus)
+    : impl_(new Impl(num_threads, std::move(pin_cpus))) {}
+
+VectorSearchPool::~VectorSearchPool() {
+    delete impl_;
+}
+
+std::size_t VectorSearchPool::num_threads() const noexcept {
+    return impl_->n_threads;
+}
+
+void VectorSearchPool::prepare(std::size_t dim, std::size_t max_k) {
+    if (impl_->q_fp32.size() < dim) impl_->q_fp32.resize(dim);
+    if (impl_->q_fp16.size() < dim) impl_->q_fp16.resize(dim);
+    if (impl_->q_i8.size() < dim) impl_->q_i8.resize(dim);
+    for (auto& s : impl_->shard_hits) {
+        if (s.capacity() < max_k) s.reserve(max_k);
+    }
+}
+
+bool VectorSearchPool::top_k(const VectorIndex& index, const float* query, std::size_t k,
+                             SearchBackend backend, std::vector<SearchHit>& out) {
+    out.clear();
+    const std::size_t d = index.dim();
+    if (!query || d == 0 || (d % 16) != 0) {
+        return false;
+    }
+    prepare(d, k);
+    if (!normalize_l2(query, d, impl_->q_fp32.data())) {
+        return false;
+    }
+    const std::size_t n = index.size();
+    if (k == 0 || n == 0) {
+        return true;
+    }
+    if (backend == SearchBackend::NeonFp16) {
+        quantize_fp16(impl_->q_fp32.data(), d, impl_->q_fp16.data());
+    } else if (backend == SearchBackend::NeonDotProdI8) {
+        impl_->q_scale = quantize_sym_i8(impl_->q_fp32.data(), d, impl_->q_i8.data());
+    }
+
+    const std::size_t active = std::min(impl_->n_threads, n);
+    if (active <= 1) {
+        index.scan_shard(impl_->q_fp32.data(), impl_->q_fp16.data(), impl_->q_i8.data(),
+                         impl_->q_scale, 0, n, k, backend, out);
+        return true;
+    }
+
+    {
+        std::lock_guard<std::mutex> lk(impl_->mu);
+        impl_->cur_index = &index;
+        impl_->cur_k = k;
+        impl_->cur_backend = backend;
+        impl_->cur_n = n;
+        impl_->cur_active_threads = active;
+        impl_->remaining = impl_->workers.size();
+        ++impl_->epoch;
+    }
+    impl_->cv_start.notify_all();
+
+    // Calling thread executes shard 0.
+    const std::size_t end0 = n / active;
+    index.scan_shard(impl_->q_fp32.data(), impl_->q_fp16.data(), impl_->q_i8.data(),
+                     impl_->q_scale, 0, end0, k, backend, impl_->shard_hits[0]);
+
+    {
+        std::unique_lock<std::mutex> lk(impl_->mu);
+        impl_->cv_done.wait(lk, [&]() { return impl_->remaining == 0; });
+    }
+
+    // Merge pre-allocated shard results into out (zero heap alloc when out is reserved).
+    const std::size_t keep = std::min(k, n);
+    if (out.capacity() < keep) {
+        out.reserve(keep);
+    }
+    for (std::size_t t = 0; t < active; ++t) {
+        for (const auto& cand : impl_->shard_hits[t]) {
+            if (out.size() < keep) {
+                out.push_back(cand);
+                if (out.size() == keep) {
+                    std::make_heap(out.begin(), out.end(), hit_better);
+                }
+            } else if (hit_better(cand, out.front())) {
+                std::pop_heap(out.begin(), out.end(), hit_better);
+                out.back() = cand;
+                std::push_heap(out.begin(), out.end(), hit_better);
+            }
+        }
+    }
+    if (out.size() == keep) {
+        std::sort_heap(out.begin(), out.end(), hit_better);
+    } else {
+        std::sort(out.begin(), out.end(), hit_better);
+    }
+    return true;
 }
 
 }  // namespace ev

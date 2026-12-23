@@ -53,6 +53,9 @@ struct RkllmRunMetrics {
 // Move-only RAII wrapper around RKLLM runtime handle (librkllmrt.so v1.2.1).
 class RkllmRunner {
 public:
+    // Optional callback invoked when the first token arrives (transition from prefill to decode)
+    // and when generation finishes, enabling hardware DMC sampling strictly over decode.
+    using DecodeWindowHook = std::function<void(bool starting)>;
     // Optional callback invoked after each generated token; returns microseconds to sleep for QoS pacing.
     using TokenPacingHook = std::function<std::uint32_t(int token_idx, std::uint32_t step_us)>;
 
@@ -72,7 +75,8 @@ public:
     // Runs one prompt synchronously and clears KV cache afterward when clear_kv is true.
     bool run_prompt(const std::string& prompt, RkllmRunMetrics& out_metrics,
                     bool clear_kv = true, bool record_steps = false,
-                    const TokenPacingHook& pacing_hook = {});
+                    const TokenPacingHook& pacing_hook = {},
+                    const DecodeWindowHook& decode_hook = {});
 
     bool abort() noexcept;
     bool clear_kv_cache() noexcept;

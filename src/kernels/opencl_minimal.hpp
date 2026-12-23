@@ -35,6 +35,19 @@ using cl_command_queue_properties = cl_bitfield;
 using cl_device_info = cl_uint;
 using cl_program_build_info = cl_uint;
 using cl_profiling_info = cl_uint;
+using cl_import_properties_arm = std::intptr_t;
+
+// cl_arm_import_memory / cl_arm_import_memory_dma_buf constants.
+inline constexpr cl_import_properties_arm CL_IMPORT_TYPE_ARM = 0x40B2;
+inline constexpr cl_import_properties_arm CL_IMPORT_TYPE_DMA_BUF_ARM = 0x40B4;
+inline constexpr cl_import_properties_arm CL_IMPORT_DMA_BUF_DATA_CONSISTENCY_WITH_HOST_ARM = 0x41E3;
+
+using clImportMemoryARM_fn = cl_mem (*)(cl_context context,
+                                        cl_mem_flags flags,
+                                        const cl_import_properties_arm* properties,
+                                        void* memory,
+                                        std::size_t size,
+                                        cl_int* errcode_ret);
 
 // Error and boolean constants.
 inline constexpr cl_int CL_SUCCESS = 0;
@@ -209,6 +222,9 @@ struct OpenClApi {
 
     cl_int (*clReleaseEvent)(cl_event event) = nullptr;
 
+    void* (*clGetExtensionFunctionAddressForPlatform)(cl_platform_id platform,
+                                                      const char* func_name) = nullptr;
+
     /// Returns true if `libOpenCL.so.1` and all required entry points loaded successfully.
     bool available() const noexcept {
         return handle != nullptr &&
@@ -297,6 +313,10 @@ inline const OpenClApi& load_opencl_api() {
             dlclose(handle);
             return OpenClApi{};
         }
+
+        // Optional extension resolver (for cl_arm_import_memory_dma_buf).
+        detail::load_symbol(handle, "clGetExtensionFunctionAddressForPlatform",
+                            loaded.clGetExtensionFunctionAddressForPlatform);
 
         loaded.handle = handle;
         return loaded;

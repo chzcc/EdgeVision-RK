@@ -43,6 +43,22 @@ struct Options {
     fs::path out;
 };
 
+const char* backend_name(ev::PostprocessBackend b) {
+    switch (b) {
+        case ev::PostprocessBackend::Scalar: return "scalar";
+        case ev::PostprocessBackend::Neon: return "neon";
+        case ev::PostprocessBackend::Auto: return "auto";
+    }
+    return "auto";
+}
+
+ev::PostprocessBackend parse_backend(const std::string& v) {
+    if (v == "auto") return ev::PostprocessBackend::Auto;
+    if (v == "scalar") return ev::PostprocessBackend::Scalar;
+    if (v == "neon") return ev::PostprocessBackend::Neon;
+    throw std::invalid_argument("Invalid --backend (expected auto|scalar|neon): " + v);
+}
+
 template <typename Integer>
 Integer parse_integer(std::string_view value) {
     Integer parsed{};
@@ -65,12 +81,16 @@ float parse_threshold(const std::string& value) {
 
 Options parse_options(int argc, char** argv) {
     Options options;
-    for (int i = 1; i < argc; i += 2) {
+    for (int i = 1; i < argc; ++i) {
         const std::string_view flag(argv[i]);
-        if (i + 1 == argc) {
+        if (flag == "--zero-copy-output") {
+            options.detector.zero_copy_output = true;
+            continue;
+        }
+        if (i + 1 >= argc) {
             throw std::invalid_argument("Missing value for " + std::string(flag));
         }
-        const std::string value(argv[i + 1]);
+        const std::string value(argv[++i]);
         if (flag == "--model") {
             options.detector.model_path = value;
         } else if (flag == "--list") {
@@ -83,6 +103,8 @@ Options parse_options(int argc, char** argv) {
             options.detector.nms_threshold = parse_threshold(value);
         } else if (flag == "--max-det") {
             options.detector.max_det = parse_integer<std::size_t>(value);
+        } else if (flag == "--backend") {
+            options.detector.postprocess_backend = parse_backend(value);
         } else if (flag == "--core") {
             const auto core = parse_integer<unsigned>(value);
             if (core > 2) {
@@ -318,6 +340,8 @@ int evaluate(const Options& options) {
         out << "{\"model_sha256\":\"" << model_hash << "\",\"list_sha256\":\"" << list_hash
             << "\",\"conf\":" << options.detector.conf_threshold << ",\"nms\":" << options.detector.nms_threshold
             << ",\"max_det\":" << options.detector.max_det << ",\"core_mask\":" << options.detector.core_mask
+            << ",\"zero_copy_output\":" << (options.detector.zero_copy_output ? "true" : "false")
+            << ",\"backend\":\"" << backend_name(options.detector.postprocess_backend) << "\""
             << ",\"images\":[";
         const char* separator = "";
         for (const auto& time : times) {
@@ -336,7 +360,7 @@ int evaluate(const Options& options) {
 }
 
 void usage(std::ostream& out) {
-    out << "ev_eval --model <rknn> --list <txt> --out <json> --conf 0.001 --nms 0.7 --max-det 300 [--core 0|1|2]\n";
+    out << "ev_eval --model <rknn> --list <txt> --out <json> --conf 0.001 --nms 0.7 --max-det 300 [--core 0|1|2] [--zero-copy-output] [--backend auto|scalar|neon]\n";
 }
 
 }  // namespace

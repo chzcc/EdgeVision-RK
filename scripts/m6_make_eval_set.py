@@ -85,7 +85,8 @@ def freeze(cache: Path, output: Path, extra_calibration: list[Path]) -> None:
             write_json(cache / "instances_val2017_subset500.json", subset)
             listing = cache / "m6_eval_500.txt"
             temporary = listing.with_suffix(".txt.tmp")
-            temporary.write_text("".join(f'{entry["path"]}\n' for entry in selected), encoding="utf-8", newline="\n")
+            with temporary.open("w", encoding="utf-8", newline="\n") as f:
+                f.write("".join(f'{entry["path"]}\n' for entry in selected))
             temporary.replace(listing)
             write_json(manifest_path, manifest)
             print(f"PASS source_images={len(images)} eval_images={len(selected)}", file=log)

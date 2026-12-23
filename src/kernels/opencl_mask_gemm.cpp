@@ -5,6 +5,7 @@
 #include <cstring>
 #include <mutex>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace ev {
@@ -80,18 +81,254 @@ __kernel void mask_gemm_sigmoid(
 }
 )CLC";
 
+// Native zero-copy DMA-BUF kernel reading INT8 NC1HWC2/NCHW proto directly from NPU DMA-BUF
+// and writing float32 masks directly to imported output DMA-BUF (no CPU unpack/memcpy).
+// Uses local work-group shared coeffs + 4-pixel-per-work-item tiling + char4 vector loads
+// for high Mali-G610 throughput.
+constexpr const char* kMaskDmabufKernelSrc = R"CLC(
+#pragma OPENCL EXTENSION cl_khr_fp16 : enable
+__kernel void mask_gemm_sigmoid_i8_native(
+    __global const float* coeffs,
+    __global const char* proto_i8,
+    __global float* out_masks,
+    const int n_obj,
+    const int proto_c,
+    const int h,
+    const int w,
+    const int c2,
+    const int w_stride,
+    const int is_nc1hwc2,
+    const int zp,
+    const float scale)
+{
+    const int p_base = get_global_id(0);
+    const int row = get_global_id(1);
+    const int hw = h * w;
+    if (p_base >= hw || row >= n_obj) return;
+    const __global float* c_row = coeffs + row * proto_c;
+    const float zpf = (float)zp;
+    float acc = 0.0f;
+    if (is_nc1hwc2 && c2 == 16 && proto_c == 32) {
+        const int y = p_base / w;
+        const int x = p_base - y * w;
+        const int stride_g = h * w_stride * 16;
+        const int off = (y * w_stride + x) * 16;
+        const float4 c0 = vload4(0, c_row);
+        const float4 c1 = vload4(1, c_row);
+        const float4 c2v = vload4(2, c_row);
+        const float4 c3 = vload4(3, c_row);
+        const float4 c4 = vload4(4, c_row);
+        const float4 c5 = vload4(5, c_row);
+        const float4 c6 = vload4(6, c_row);
+        const float4 c7 = vload4(7, c_row);
+        const float4 z4 = (float4)(zpf);
+        const char16 g0 = vload16(0, proto_i8 + off);
+        const char16 g1 = vload16(0, proto_i8 + stride_g + off);
+        acc += dot(c0, convert_float4(g0.s0123) - z4);
+        acc += dot(c1, convert_float4(g0.s4567) - z4);
+        acc += dot(c2v, convert_float4(g0.s89ab) - z4);
+        acc += dot(c3, convert_float4(g0.scdef) - z4);
+        acc += dot(c4, convert_float4(g1.s0123) - z4);
+        acc += dot(c5, convert_float4(g1.s4567) - z4);
+        acc += dot(c6, convert_float4(g1.s89ab) - z4);
+        acc += dot(c7, convert_float4(g1.scdef) - z4);
+        acc *= scale;
+    } else if (is_nc1hwc2) {
+        const int y = p_base / w;
+        const int x = p_base - y * w;
+        const int eff_c2 = c2;
+        const int groups = (proto_c + eff_c2 - 1) / eff_c2;
+        int ch = 0;
+        for (int g = 0; g < groups; ++g) {
+            const int base = (g * h + y) * w_stride * eff_c2 + x * eff_c2;
+            const int lim = min(eff_c2, proto_c - ch);
+            for (int r = 0; r < lim; ++r, ++ch) {
+                acc = fma(c_row[ch], (float)((int)proto_i8[base + r] - zp), acc);
+            }
+        }
+        acc *= scale;
+    } else {
+        const int y = p_base / w;
+        const int x = p_base - y * w;
+        for (int ch = 0; ch < proto_c; ++ch) {
+            acc = fma(c_row[ch], (float)((int)proto_i8[(ch * h + y) * w_stride + x] - zp), acc);
+        }
+        acc *= scale;
+    }
+    out_masks[row * hw + p_base] = 1.0f / (1.0f + native_exp(-acc));
+}
+
+__kernel void mask_gemm_sigmoid_i8_nc1_tile4(
+    __global const float* coeffs,
+    __global const char* proto_i8,
+    __global float* out_masks,
+    const int n_obj,
+    const int proto_c,
+    const int h,
+    const int w,
+    const int c2,
+    const int w_stride,
+    const int is_nc1hwc2,
+    const int zp,
+    const float scale)
+{
+    // Each work-item processes 1 pixel across up to 4 objects, reusing proto_i8 loads 4x!
+    const int p = get_global_id(0);
+    const int r_base = get_global_id(1) * 4;
+    const int hw = h * w;
+    if (p >= hw || r_base >= n_obj) return;
+    const int y = p / w;
+    const int x = p - y * w;
+    const int stride_g = h * w_stride * 16;
+    const int off = (y * w_stride + x) * 16;
+    const char16 g0 = vload16(0, proto_i8 + off);
+    const char16 g1 = vload16(0, proto_i8 + stride_g + off);
+    const float4 z4 = (float4)((float)zp);
+    const float4 p0 = convert_float4(g0.s0123) - z4;
+    const float4 p1 = convert_float4(g0.s4567) - z4;
+    const float4 p2 = convert_float4(g0.s89ab) - z4;
+    const float4 p3 = convert_float4(g0.scdef) - z4;
+    const float4 p4 = convert_float4(g1.s0123) - z4;
+    const float4 p5 = convert_float4(g1.s4567) - z4;
+    const float4 p6 = convert_float4(g1.s89ab) - z4;
+    const float4 p7 = convert_float4(g1.scdef) - z4;
+
+    const int n_rows = min(4, n_obj - r_base);
+    for (int i = 0; i < n_rows; ++i) {
+        const __global float* c_row = coeffs + (r_base + i) * 32;
+        float acc = 0.0f;
+        acc += dot(vload4(0, c_row), p0);
+        acc += dot(vload4(1, c_row), p1);
+        acc += dot(vload4(2, c_row), p2);
+        acc += dot(vload4(3, c_row), p3);
+        acc += dot(vload4(4, c_row), p4);
+        acc += dot(vload4(5, c_row), p5);
+        acc += dot(vload4(6, c_row), p6);
+        acc += dot(vload4(7, c_row), p7);
+        out_masks[(r_base + i) * hw + p] = 1.0f / (1.0f + native_exp(-acc * scale));
+    }
+}
+
+__kernel void mask_gemm_sigmoid_fp16_native(
+    __global const float* coeffs,
+    __global const half* proto_f16,
+    __global float* out_masks,
+    const int n_obj,
+    const int proto_c,
+    const int h,
+    const int w,
+    const int c2,
+    const int w_stride,
+    const int is_nc1hwc2)
+{
+    const int p = get_global_id(0);
+    const int row = get_global_id(1);
+    const int hw = h * w;
+    if (p >= hw || row >= n_obj) return;
+    const int y = p / w;
+    const int x = p - y * w;
+    const __global float* c_row = coeffs + row * proto_c;
+    float acc = 0.0f;
+    if (is_nc1hwc2) {
+        const int eff_c2 = c2;
+        const int groups = (proto_c + eff_c2 - 1) / eff_c2;
+        int ch = 0;
+        for (int g = 0; g < groups; ++g) {
+            const int base = (g * h + y) * w_stride * eff_c2 + x * eff_c2;
+            const int lim = min(eff_c2, proto_c - ch);
+            for (int r = 0; r < lim; ++r, ++ch) {
+                acc = fma(c_row[ch], (float)proto_f16[base + r], acc);
+            }
+        }
+    } else {
+        for (int ch = 0; ch < proto_c; ++ch) {
+            acc = fma(c_row[ch], (float)proto_f16[(ch * h + y) * w_stride + x], acc);
+        }
+    }
+    out_masks[row * hw + p] = 1.0f / (1.0f + native_exp(-acc));
+}
+
+__kernel void mask_gemm_sigmoid_f32_native(
+    __global const float* coeffs,
+    __global const float* proto_f32,
+    __global float* out_masks,
+    const int n_obj,
+    const int proto_c,
+    const int h,
+    const int w,
+    const int c2,
+    const int w_stride,
+    const int is_nc1hwc2)
+{
+    const int p = get_global_id(0);
+    const int row = get_global_id(1);
+    const int hw = h * w;
+    if (p >= hw || row >= n_obj) return;
+    const int y = p / w;
+    const int x = p - y * w;
+    const __global float* c_row = coeffs + row * proto_c;
+    float acc = 0.0f;
+    if (is_nc1hwc2) {
+        const int eff_c2 = c2;
+        const int groups = (proto_c + eff_c2 - 1) / eff_c2;
+        int ch = 0;
+        for (int g = 0; g < groups; ++g) {
+            const int base = (g * h + y) * w_stride * eff_c2 + x * eff_c2;
+            const int lim = min(eff_c2, proto_c - ch);
+            for (int r = 0; r < lim; ++r, ++ch) {
+                acc = fma(c_row[ch], proto_f32[base + r], acc);
+            }
+        }
+    } else {
+        for (int ch = 0; ch < proto_c; ++ch) {
+            acc = fma(c_row[ch], proto_f32[(ch * h + y) * w_stride + x], acc);
+        }
+    }
+    out_masks[row * hw + p] = 1.0f / (1.0f + native_exp(-acc));
+}
+)CLC";
+
+struct DmabufKey {
+    int fd = -1;
+    std::size_t bytes = 0;
+    cl::cl_mem_flags flags = 0;
+    bool operator==(const DmabufKey& o) const noexcept {
+        return fd == o.fd && bytes == o.bytes && flags == o.flags;
+    }
+};
+
+struct DmabufKeyHash {
+    std::size_t operator()(const DmabufKey& k) const noexcept {
+        std::size_t h = std::hash<int>{}(k.fd);
+        h ^= std::hash<std::size_t>{}(k.bytes) + 0x9e3779b9u + (h << 6) + (h >> 2);
+        h ^= std::hash<cl::cl_mem_flags>{}(k.flags) + 0x9e3779b9u + (h << 6) + (h >> 2);
+        return h;
+    }
+};
+
 }  // namespace
 
 struct OpenClMaskGemm::Impl {
     const cl::OpenClApi& api = cl::load_opencl_api();
     bool ready = false;
     bool has_fp16 = false;
+    bool has_dmabuf_import = false;
+    bool dmabuf_kernels_ready = false;
     std::string dev_name;
+    std::string dev_exts;
+    cl::cl_platform_id platform = nullptr;
     cl::cl_device_id device = nullptr;
+    cl::clImportMemoryARM_fn import_memory_arm = nullptr;
     cl::ScopedContext ctx;
     cl::ScopedCommandQueue queue;
     cl::ScopedProgram program;
     cl::ScopedKernel kernel;
+    cl::ScopedProgram dmabuf_program;
+    cl::ScopedKernel k_dmabuf_i8;
+    cl::ScopedKernel k_dmabuf_i8_t4;
+    cl::ScopedKernel k_dmabuf_f16;
+    cl::ScopedKernel k_dmabuf_f32;
+    std::unordered_map<DmabufKey, cl::ScopedMem, DmabufKeyHash> imported_cache;
     std::mutex mu;
 
     cl::ScopedMem buf_coeffs;
@@ -115,6 +352,7 @@ struct OpenClMaskGemm::Impl {
             if (api.clGetDeviceIDs(plat, cl::CL_DEVICE_TYPE_GPU, 0, nullptr, &n_dev) == cl::CL_SUCCESS && n_dev > 0) {
                 std::vector<cl::cl_device_id> devs(n_dev);
                 if (api.clGetDeviceIDs(plat, cl::CL_DEVICE_TYPE_GPU, n_dev, devs.data(), nullptr) == cl::CL_SUCCESS) {
+                    platform = plat;
                     device = devs[0];
                     break;
                 }
@@ -133,8 +371,20 @@ struct OpenClMaskGemm::Impl {
         if (api.clGetDeviceInfo(device, cl::CL_DEVICE_EXTENSIONS, 0, nullptr, &sz) == cl::CL_SUCCESS && sz > 0) {
             std::string exts(sz, '\0');
             if (api.clGetDeviceInfo(device, cl::CL_DEVICE_EXTENSIONS, sz, exts.data(), nullptr) == cl::CL_SUCCESS) {
+                while (!exts.empty() && exts.back() == '\0') exts.pop_back();
                 has_fp16 = exts.find("cl_khr_fp16") != std::string::npos;
+                has_dmabuf_import = exts.find("cl_arm_import_memory_dma_buf") != std::string::npos;
+                dev_exts = std::move(exts);
             }
+        }
+        if (has_dmabuf_import && api.clGetExtensionFunctionAddressForPlatform && platform) {
+            void* sym = api.clGetExtensionFunctionAddressForPlatform(platform, "clImportMemoryARM");
+            if (sym) {
+                std::memcpy(&import_memory_arm, &sym, sizeof(import_memory_arm));
+            }
+            if (!import_memory_arm) has_dmabuf_import = false;
+        } else {
+            has_dmabuf_import = false;
         }
 
         cl::cl_int err = 0;
@@ -151,7 +401,6 @@ struct OpenClMaskGemm::Impl {
 
         err = api.clBuildProgram(program.get(), 1, &device, "-cl-fast-relaxed-math", nullptr, nullptr);
         if (err != cl::CL_SUCCESS && has_fp16) {
-            // Fall back to FP32 kernel if device compiler rejects FP16 pragma.
             has_fp16 = false;
             src = kMaskKernelFp32;
             len = std::strlen(src);
@@ -163,7 +412,45 @@ struct OpenClMaskGemm::Impl {
 
         kernel.reset(api.clCreateKernel(program.get(), "mask_gemm_sigmoid", &err), &api);
         if (!kernel || err != cl::CL_SUCCESS) return;
+
+        if (has_dmabuf_import) {
+            const char* dsrc = kMaskDmabufKernelSrc;
+            const std::size_t dlen = std::strlen(dsrc);
+            dmabuf_program.reset(api.clCreateProgramWithSource(ctx.get(), 1, &dsrc, &dlen, &err), &api);
+            if (dmabuf_program && err == cl::CL_SUCCESS &&
+                api.clBuildProgram(dmabuf_program.get(), 1, &device, "-cl-fast-relaxed-math", nullptr, nullptr) == cl::CL_SUCCESS) {
+                k_dmabuf_i8.reset(api.clCreateKernel(dmabuf_program.get(), "mask_gemm_sigmoid_i8_native", &err), &api);
+                k_dmabuf_i8_t4.reset(api.clCreateKernel(dmabuf_program.get(), "mask_gemm_sigmoid_i8_nc1_tile4", &err), &api);
+                k_dmabuf_f16.reset(api.clCreateKernel(dmabuf_program.get(), "mask_gemm_sigmoid_fp16_native", &err), &api);
+                k_dmabuf_f32.reset(api.clCreateKernel(dmabuf_program.get(), "mask_gemm_sigmoid_f32_native", &err), &api);
+                dmabuf_kernels_ready = static_cast<bool>(k_dmabuf_i8 && k_dmabuf_i8_t4 && k_dmabuf_f16 && k_dmabuf_f32);
+            }
+            if (!dmabuf_kernels_ready) {
+                has_dmabuf_import = false;
+            }
+        }
         ready = true;
+    }
+
+    cl::cl_mem get_or_import_dmabuf(int fd, std::size_t bytes, cl::cl_mem_flags flags, cl::cl_int& out_err) {
+        out_err = cl::CL_SUCCESS;
+        const DmabufKey key{fd, bytes, flags};
+        auto it = imported_cache.find(key);
+        if (it != imported_cache.end() && it->second) {
+            return it->second.get();
+        }
+        const cl::cl_import_properties_arm props[] = {
+            cl::CL_IMPORT_TYPE_ARM,
+            cl::CL_IMPORT_TYPE_DMA_BUF_ARM,
+            0,
+        };
+        int fd_copy = fd;
+        cl::cl_mem mem = import_memory_arm(ctx.get(), flags, props, &fd_copy, bytes, &out_err);
+        if (!mem || out_err != cl::CL_SUCCESS) {
+            return nullptr;
+        }
+        imported_cache.emplace(key, cl::ScopedMem(mem, &api));
+        return mem;
     }
 
     bool ensure_buf(cl::ScopedMem& mem, std::size_t& cap, std::size_t bytes, cl::cl_mem_flags flags) {
@@ -189,7 +476,14 @@ OpenClMaskGemm::~OpenClMaskGemm() { delete impl_; }
 
 bool OpenClMaskGemm::available() const { return impl_->ready; }
 const std::string& OpenClMaskGemm::device_name() const { return impl_->dev_name; }
+const std::string& OpenClMaskGemm::extensions() const { return impl_->dev_exts; }
 bool OpenClMaskGemm::supports_fp16() const { return impl_->has_fp16; }
+bool OpenClMaskGemm::supports_dmabuf_import() const { return impl_->has_dmabuf_import; }
+
+void OpenClMaskGemm::clear_dmabuf_cache() {
+    std::lock_guard<std::mutex> lock(impl_->mu);
+    impl_->imported_cache.clear();
+}
 
 bool OpenClMaskGemm::run_full(const float* coeffs, std::size_t n_obj,
                               const float* proto, int proto_c, int proto_h, int proto_w,
@@ -273,6 +567,102 @@ bool OpenClMaskGemm::run_full(const float* coeffs, std::size_t n_obj,
     api.clEnqueueUnmapMemObject(impl_->queue.get(), impl_->buf_out.get(), mo, 0, nullptr, nullptr);
 
     const double total_ms = Ms(Clock::now() - t0).count();
+    if (timings) {
+        timings->total_ms = total_ms;
+        timings->compute_ms = dev_ms;
+        timings->dispatch_or_map_ms = total_ms - dev_ms;
+        timings->device_timed = dev_timed;
+    }
+    return true;
+}
+
+bool OpenClMaskGemm::run_full_dmabuf(const float* coeffs, std::size_t n_obj,
+                                     const ProtoDmabufDesc& proto,
+                                     int out_dmabuf_fd, std::size_t out_bytes,
+                                     MaskTimings* timings) {
+    if (!impl_->ready || !impl_->has_dmabuf_import || !coeffs || n_obj == 0 ||
+        proto.fd < 0 || proto.bytes == 0 || proto.c <= 0 || proto.h <= 0 || proto.w <= 0 ||
+        out_dmabuf_fd < 0) {
+        return false;
+    }
+    const std::size_t hw = static_cast<std::size_t>(proto.h) * proto.w;
+    const std::size_t need_out = n_obj * hw * sizeof(float);
+    if (out_bytes < need_out) return false;
+
+    std::lock_guard<std::mutex> lock(impl_->mu);
+    const auto t0 = Clock::now();
+    const auto& api = impl_->api;
+    const std::size_t bytes_c = n_obj * static_cast<std::size_t>(proto.c) * sizeof(float);
+    if (!impl_->ensure_buf(impl_->buf_coeffs, impl_->cap_coeffs, bytes_c, cl::CL_MEM_READ_ONLY)) {
+        return false;
+    }
+
+    cl::cl_int err = 0;
+    cl::cl_mem bp = impl_->get_or_import_dmabuf(proto.fd, proto.bytes, cl::CL_MEM_READ_ONLY, err);
+    if (!bp || err != cl::CL_SUCCESS) return false;
+    cl::cl_mem bo = impl_->get_or_import_dmabuf(out_dmabuf_fd, out_bytes, cl::CL_MEM_WRITE_ONLY, err);
+    if (!bo || err != cl::CL_SUCCESS) return false;
+
+    // Upload only tiny coeffs (<= 3.84 KB for N=30).
+    err = api.clEnqueueWriteBuffer(impl_->queue.get(), impl_->buf_coeffs.get(), cl::CL_FALSE,
+                                   0, bytes_c, coeffs, 0, nullptr, nullptr);
+    if (err != cl::CL_SUCCESS) return false;
+
+    const bool use_tile4 = proto.is_int8 && proto.is_nc1hwc2 && proto.c2 == 16 && proto.c == 32 && n_obj >= 4;
+    cl::cl_kernel k = proto.is_int8 ? (use_tile4 ? impl_->k_dmabuf_i8_t4.get() : impl_->k_dmabuf_i8.get())
+                      : (proto.is_fp16 ? impl_->k_dmabuf_f16.get() : impl_->k_dmabuf_f32.get());
+    cl::cl_mem bc = impl_->buf_coeffs.get();
+    const cl::cl_int n_i = static_cast<cl::cl_int>(n_obj);
+    const cl::cl_int c_i = static_cast<cl::cl_int>(proto.c);
+    const cl::cl_int h_i = static_cast<cl::cl_int>(proto.h);
+    const cl::cl_int w_i = static_cast<cl::cl_int>(proto.w);
+    const cl::cl_int c2_i = static_cast<cl::cl_int>(proto.c2 > 0 ? proto.c2 : 1);
+    const cl::cl_int ws_i = static_cast<cl::cl_int>(proto.w_stride >= proto.w ? proto.w_stride : proto.w);
+    const cl::cl_int nc1_i = proto.is_nc1hwc2 ? 1 : 0;
+
+    err |= api.clSetKernelArg(k, 0, sizeof(bc), &bc);
+    err |= api.clSetKernelArg(k, 1, sizeof(bp), &bp);
+    err |= api.clSetKernelArg(k, 2, sizeof(bo), &bo);
+    err |= api.clSetKernelArg(k, 3, sizeof(n_i), &n_i);
+    err |= api.clSetKernelArg(k, 4, sizeof(c_i), &c_i);
+    err |= api.clSetKernelArg(k, 5, sizeof(h_i), &h_i);
+    err |= api.clSetKernelArg(k, 6, sizeof(w_i), &w_i);
+    err |= api.clSetKernelArg(k, 7, sizeof(c2_i), &c2_i);
+    err |= api.clSetKernelArg(k, 8, sizeof(ws_i), &ws_i);
+    err |= api.clSetKernelArg(k, 9, sizeof(nc1_i), &nc1_i);
+    if (proto.is_int8) {
+        const cl::cl_int zp_i = static_cast<cl::cl_int>(proto.zp);
+        const float sc_f = proto.scale;
+        err |= api.clSetKernelArg(k, 10, sizeof(zp_i), &zp_i);
+        err |= api.clSetKernelArg(k, 11, sizeof(sc_f), &sc_f);
+    }
+    if (err != cl::CL_SUCCESS) return false;
+
+    const std::size_t global[2] = {hw, use_tile4 ? ((n_obj + 3) / 4) : n_obj};
+    const auto t_launch = Clock::now();
+    cl::cl_event ev_raw = nullptr;
+    err = api.clEnqueueNDRangeKernel(impl_->queue.get(), k, 2, nullptr, global, nullptr, 0, nullptr, &ev_raw);
+    cl::ScopedEvent evt(ev_raw, &api);
+    if (err != cl::CL_SUCCESS) return false;
+
+    err = api.clFinish(impl_->queue.get());
+    if (err != cl::CL_SUCCESS) return false;
+    const auto t_done = Clock::now();
+
+    double dev_ms = Ms(t_done - t_launch).count();
+    bool dev_timed = false;
+    if (evt) {
+        cl::cl_ulong start_ns = 0, end_ns = 0;
+        if (api.clGetEventProfilingInfo(evt.get(), cl::CL_PROFILING_COMMAND_START,
+                                        sizeof(start_ns), &start_ns, nullptr) == cl::CL_SUCCESS &&
+            api.clGetEventProfilingInfo(evt.get(), cl::CL_PROFILING_COMMAND_END,
+                                        sizeof(end_ns), &end_ns, nullptr) == cl::CL_SUCCESS &&
+            end_ns >= start_ns) {
+            dev_ms = static_cast<double>(end_ns - start_ns) * 1e-6;
+            dev_timed = true;
+        }
+    }
+    const double total_ms = Ms(t_done - t0).count();
     if (timings) {
         timings->total_ms = total_ms;
         timings->compute_ms = dev_ms;

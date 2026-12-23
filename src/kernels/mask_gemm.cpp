@@ -360,4 +360,19 @@ bool opencl_mask_available() {
     return OpenClMaskGemm::instance().available();
 }
 
+MaskBackendChoice select_mask_backend(std::size_t n_obj, bool has_roi,
+                                      bool opencl_dmabuf_available) noexcept {
+    // Calibrated against M11 B2 locked-GPU (DMC 1848 / NPU 1000 / GPU 1000 MHz) sweep:
+    //   - opencl_dmabuf beats neon_full at all N >= 1 (0.452 vs 0.513 ms @ N=1; 1.361 vs 6.651 ms @ N=30).
+    //   - neon_roi beats opencl_dmabuf for small batches (N=1: 0.086 vs 0.452 ms; N=5: 0.609 vs 0.633 ms).
+    //   - opencl_dmabuf beats neon_roi from N >= 6 (N=15: 0.930 vs 1.882 ms; N=30: 1.361 vs 3.673 ms).
+    if (opencl_dmabuf_available) {
+        if (has_roi && n_obj <= 5) {
+            return MaskBackendChoice{MaskBackend::Neon, true, false};
+        }
+        return MaskBackendChoice{MaskBackend::OpenCL, false, true};
+    }
+    return MaskBackendChoice{MaskBackend::Neon, has_roi, false};
+}
+
 }  // namespace ev

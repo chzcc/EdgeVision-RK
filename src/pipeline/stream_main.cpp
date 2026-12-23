@@ -12,6 +12,9 @@
 #include "preprocess/rga_processor.hpp"
 #include "stream/rtsp_publisher.hpp"
 #include "stream/rtsp_source.hpp"
+#ifdef EV_HAS_MULTIMODAL_GATEWAY
+#include "gateway/gateway_runner.hpp"
+#endif
 
 #include <dirent.h>
 #include <pthread.h>
@@ -48,7 +51,8 @@ using Options = ev::StreamOptions;
 using ev::ChannelOptions;
 
 void usage() {
-    std::cout << "edge_vision --src rtsp://192.168.10.1:8554/cam --model models/yolov8n_i8.rknn\n"
+    std::cout << "edge_vision --config configs/m12_gateway.yaml  (M12 event-driven multimodal gateway)\n"
+                 "edge_vision --src rtsp://192.168.10.1:8554/cam --model models/yolov8n_i8.rknn\n"
                  "            [--pool 1|3] [--bitrate 5000000] --out rtsp://127.0.0.1:8554/ev [--frames N]\n"
                  "edge_vision --model MODEL --channel ID,SRC,OUT (repeat 1-4 times) [--frames N per channel]\n"
                  "            [--bitrate 5000000] [--mqtt HOST:PORT] [--mqtt-topic TOPIC]\n"
@@ -487,6 +491,16 @@ int main(int argc, char** argv) {
         usage();
         return EXIT_SUCCESS;
     }
+#ifdef EV_HAS_MULTIMODAL_GATEWAY
+    if (argc == 3 && std::string_view(argv[1]) == "--config") {
+        try {
+            return ev::run_gateway_from_config(argv[2]);
+        } catch (const std::exception& exception) {
+            EV_LOG_ERROR(exception.what());
+            return EXIT_FAILURE;
+        }
+    }
+#endif
     try {
         auto options = ev::parse_stream_options(argc, argv);
         options.mqtt.connection.client_id = "edgevision-" + std::to_string(getpid());

@@ -73,11 +73,12 @@ private:
 };
 
 struct Alert {
-    const char* event;
-    int channel;
-    std::uint64_t frame;
-    std::int64_t timestamp;
-    TrackedObject track;
+    const char* event = "";
+    int channel = 0;
+    std::uint64_t frame = 0;
+    std::int64_t timestamp = 0;
+    TrackedObject track{};
+    std::string raw_payload;
 };
 
 void json_string(std::ostream& out, std::string_view value) {
@@ -161,7 +162,8 @@ struct MqttReporter::Impl {
             auto alert = std::move(queue.front());
             queue.pop_front();
             lock.unlock();
-            if (client.publish(config.topic, json(alert, config.class_names))) ++sent;
+            const std::string payload = alert.raw_payload.empty() ? json(alert, config.class_names) : alert.raw_payload;
+            if (client.publish(config.topic, payload)) ++sent;
             else {
                 ++drops;
                 if (!stopping) connected = false;
@@ -171,7 +173,8 @@ struct MqttReporter::Impl {
         // stop() has interrupted blocking socket I/O and ended production.
         // Flush immediately writable events, accounting for any that cannot be sent.
         for (const auto& alert : queue) {
-            if (connected && client.publish(config.topic, json(alert, config.class_names))) ++sent;
+            const std::string payload = alert.raw_payload.empty() ? json(alert, config.class_names) : alert.raw_payload;
+            if (connected && client.publish(config.topic, payload)) ++sent;
             else {
                 connected = false;
                 ++drops;
@@ -207,15 +210,26 @@ void MqttReporter::report(int channel_id, std::uint64_t frame_id, std::int64_t t
     for (const auto& track : active) {
         const auto [it, inserted] = state.last_report.try_emplace({channel_id, track.track_id}, now);
         if (inserted || now - it->second >= state.config.cooldown) {
-            state.enqueue({inserted ? "track_new" : "track_active", channel_id, frame_id, timestamp_us, track});
+            state.enqueue({inserted ? "track_new" : "track_active", channel_id, frame_id, timestamp_us, track, {}});
             it->second = now;
         }
     }
     for (const auto& track : removed) {
         if (state.last_report.erase({channel_id, track.track_id})) {
-            state.enqueue({"track_lost", channel_id, frame_id, timestamp_us, track});
+            state.enqueue({"track_lost", channel_id, frame_id, timestamp_us, track, {}});
         }
     }
+    if (was_empty && !state.queue.empty()) state.changed.notify();
+}
+
+void MqttReporter::publish_raw(std::string payload) {
+    auto& state = *impl_;
+    std::lock_guard<std::mutex> lock(state.mutex);
+    if (state.stopping) return;
+    const bool was_empty = state.queue.empty();
+    Alert alert;
+    alert.raw_payload = std::move(payload);
+    state.enqueue(std::move(alert));
     if (was_empty && !state.queue.empty()) state.changed.notify();
 }
 

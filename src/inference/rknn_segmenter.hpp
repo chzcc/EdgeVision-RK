@@ -3,6 +3,7 @@
 #include "common/frame_buffer.hpp"
 #include "inference/tensor_view.hpp"
 #include "kernels/mask_gemm.hpp"
+#include "kernels/opencl_mask_gemm.hpp"
 #include "preprocess/letterbox.hpp"
 
 #include <cstddef>
@@ -60,8 +61,10 @@ public:
                          SegTimings* timings = nullptr,
                          bool skip_masks = false);
 
-    // Expose unpacked proto tensor for controlled mask-backend microbenchmarks.
+    // Expose unpacked proto tensor and raw NPU DMA-BUF descriptor for mask-backend microbenchmarks.
     const std::vector<float>& last_proto_f32() const;
+    bool unpack_proto_now();
+    ProtoDmabufDesc proto_dmabuf_desc() const;
 
 private:
     struct Impl;

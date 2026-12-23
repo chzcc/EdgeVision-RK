@@ -47,4 +47,15 @@ bool unpack_proto_to_f32(const void* src, int c, int h, int w, int c2, int w_str
 // Check whether Mali-G610 OpenCL mask backend is available at runtime.
 bool opencl_mask_available();
 
+struct MaskBackendChoice {
+    MaskBackend backend = MaskBackend::Neon;
+    bool use_roi = false;
+    bool use_dmabuf = false;
+};
+
+// Selects the optimal mask synthesis backend across Scalar/NEON/OpenCL based on
+// object count, ROI availability, and zero-copy OpenCL DMA-BUF support.
+MaskBackendChoice select_mask_backend(std::size_t n_obj, bool has_roi,
+                                      bool opencl_dmabuf_available) noexcept;
+
 }  // namespace ev
