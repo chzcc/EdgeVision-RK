@@ -1,0 +1,38 @@
+{
+  "isolation_note": "librkllmrt.so v1.2.1 (a7e6f87f07bb...) isolated under /home/cat/edgeinfer-ws/runtimes/rkllm; system /lib/librknnrt.so v1.5.0 untouched (c525301fd546...)",
+  "rkllm_runtime": {
+    "version": "1.2.1",
+    "rknpu_driver": "0.9.8",
+    "source": "airockchip/rknn-llm@release-v1.2.1",
+    "files": {
+      "rkllm.h": {
+        "sha256": "7bfbdff6d28df40e23459eca36a1065594a593481d88333faee7bbf168b89537",
+        "bytes": 18450
+      },
+      "librkllmrt.so": {
+        "sha256": "a7e6f87f07bbb08058cad4871cc74e8069a054fe4f6259b43c29a4738b0affdd",
+        "bytes": 7461896
+      }
+    }
+  },
+  "models": {
+    "Qwen2.5-0.5B-Instruct-rk3588-w8a8-opt-1-hybrid-ratio-0.0.rkllm": {
+      "repo": "Azurastar2903/Qwen2.5-0.5B-Instruct-rk3588-1.2.1",
+      "dtype": "W8A8",
+      "sha256": "8b1426e3d7cc7322dab85e23a5916ed191be8a3255a1687fbcf8ab27c73d2fc8",
+      "bytes": 793565332
+    },
+    "Qwen2.5-0.5B-Instruct-rk3588-w8a8_g128-opt-1-hybrid-ratio-0.0.rkllm": {
+      "repo": "Azurastar2903/Qwen2.5-0.5B-Instruct-rk3588-1.2.1",
+      "dtype": "W8A8_G128",
+      "sha256": "ec8598e373dc26e26440ed46c9ae639e604445fc927061c09284051ee2087010",
+      "bytes": 865829116
+    },
+    "Qwen2.5-1.5B-Instruct-rk3588-w8a8-opt-1-hybrid-ratio-0.0.rkllm": {
+      "repo": "Azurastar2903/Qwen2.5-1.5B-Instruct-rk3588-1.2.1",
+      "dtype": "W8A8",
+      "sha256": "6cfaf6d102b2dc156d49d6e5e0f6ea2c5b2e2c46d6fc600f5eb0181a9ee5cf1c",
+      "bytes": 2044785228
+    }
+  }
+}

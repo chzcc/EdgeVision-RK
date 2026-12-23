@@ -233,9 +233,67 @@
 | 50,000 | `neon_fp16` | 48.83 (`48.8281`) | 4573.21 | 4669.75 | 11.20 | 100.00% | 100.00% |
 | 50,000 | `neon_dotprod_i8` | 24.60 (`24.6048`) | **1793.12** | **2042.49** | 14.39 | 96.00% | 96.40% |
 
-## 3. M9
+## 3. M9 RKLLM 端侧大模型 Roofline 带宽墙与跨进程 DMA-BUF 零拷贝 IPC
 
-⏳ 待执行
+### 3.1 测试环境、隔离运行时与构建门禁
+
+| 项目 | 实测配置 / 结果 | 原始日志 / 证据 |
+| :--- | :--- | :--- |
+| **硬件与隔离运行时** | LubanCat 4 (`RK3588S`)，`RKNPU driver v0.9.8`，3-Core NPU（`npu_core_num=3`），大核绑核 `CPU [4, 5, 6, 7]`；`librkllmrt.so v1.2.1`（`7,461,896` B，`sha256: a7e6f87f07bbb08058cad4871cc74e8069a054fe4f6259b43c29a4738b0affdd`）与 `rkllm.h`（`18,450` B，`sha256: 7bfbdff6d28df40e23459eca36a1065594a593481d88333faee7bbf168b89537`）隔离安装于 `/home/cat/edgeinfer-ws/runtimes/rkllm`（来源 `airockchip/rknn-llm@release-v1.2.1`） | [m9_models_manifest.json](../models/m9_models_manifest.json), [m9_assets_sha256.txt](../../outputs/m9/m9_assets_sha256.txt) |
+| **系统库保护** | `/lib/librknnrt.so`（v1.5.0）未改动（`sha256: c525301fd546d50bea2cd3cbb26773d8aec93cdfb80ce71f7e0a9e09a4c8b84c`） | [devfreq-restore.log](../../outputs/m9/devfreq-restore.log), [m9_models_manifest.json](../models/m9_models_manifest.json) |
+| **矩阵/IPC 锁频基线** | `dmc=1848000000` (`1848 MHz`)、`fdab0000.npu=1000000000` (`1000 MHz`)（`2026-12-23T14:26:03+08:00`）；可用频点 `dmc_avail=528/1068/1560/1848 MHz`、`npu_avail=300..1000 MHz` | [devfreq-locked.log](../../outputs/m9/devfreq-locked.log) |
+| **测后频率恢复** | `dmc`: `dmc_ondemand` (`cur=528000000`, `528–1848 MHz`)；`fdab0000.npu`: `rknpu_ondemand` (`cur=1000000000`, `300–1000 MHz`)；`fb000000.gpu`: `simple_ondemand` (`cur=300000000`, `300–1000 MHz`)（`2026-12-23T14:34:34+08:00`） | [devfreq-restore.log](../../outputs/m9/devfreq-restore.log) |
+| **`test_dmabuf_ipc` 门禁** | Release（`-Wall -Wextra -Werror`）、ASan+LSan、TSan 均通过；`fork` 零拷贝共享 + 1000 轮收发 `/proc/self/fd` 前后一致，0 FD 泄漏、0 内存泄漏、0 data race | [test_dmabuf_ipc.cpp](../tests/test_dmabuf_ipc.cpp) |
+| **基准工具编译** | `ev_llm_bench` 与 `ev_ipc_bench` 均以 `-Wall -Wextra -Werror` 编译通过 | [rkllm_bench_main.cpp](../src/inference/rkllm_bench_main.cpp), [dmabuf_ipc_bench_main.cpp](../src/ipc/dmabuf_ipc_bench_main.cpp) |
+
+### 3.2 Table 3.1：跨进程 `SCM_RIGHTS` `dma-buf fd` 零拷贝 vs `tmpfs_jpeg`
+
+数据源：[ipc_dmabuf_bench.log](../../outputs/m9/ipc_dmabuf_bench.log)（100 帧真实 1080P `coco_real_1080p.h264` 解码 NV12 帧，`width=1920, height=1080, hor_stride=1920, ver_stride=1088, dma_bytes=4177920`, `crc_mismatches=0`）
+
+| 传输模式 | 帧参数 / 质量 | 平均负载大小 | `send_p50` (ms) | `rtt_p50` (ms) | `rtt_p99` (ms) | `copied_bytes` | `crc_mismatches` | 加速比 |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| `zerocopy_scm_rights` | `1920×1080` NV12 (`dma_bytes=4177920`) | 0 B（仅传 64B header + fd） | **0.025** | **0.393** | **0.813** | 0 | 0 | **109.790x** |
+| `tmpfs_jpeg` | `jpeg_q=90` | `avg_jpg_kb=323.800` | — | 43.133 | 57.867 | 整帧编解码 + tmpfs 读写 | — | 1.000x |
+
+### 3.3 Table 3.2：3 模型 × 3 输入长度矩阵（`DMC=1848 MHz`, `NPU=1000 MHz`, `gen_tokens=63`）
+
+数据源：[llm_models_matrix.csv](../../outputs/m9/llm_models_matrix.csv)、[llm_models_matrix.log](../../outputs/m9/llm_models_matrix.log)、[m9_models_manifest.json](../models/m9_models_manifest.json)
+
+| 模型标签 | `model_bytes` | `prefill_tokens` | `prefill_ms` | `ttft_ms` | `prefill_tok_s` | `generate_ms` | `decode_tok_s` | `tpot_p50_ms` | `tpot_p99_ms` | `eff_bw_gbs` | `sdk_mem_mb` / `vm_hwm_mb` | `load_ms` |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| `qwen2.5-0.5b-w8a8` | 793565332 | 125 | 272.903 | 286.713 | 458.038 | 2940.582 | 21.424 | 47.451 | 51.126 | 17.002 | 1156.406 | 1253.147 |
+| `qwen2.5-0.5b-w8a8` | 793565332 | 371 | 905.469 | 919.408 | 409.732 | 3068.769 | 20.529 | 49.332 | 53.254 | 16.291 | 1156.406 | 1253.147 |
+| `qwen2.5-0.5b-w8a8` | 793565332 | 699 | 1893.376 | 1910.182 | 369.182 | 3139.782 | 20.065 | 49.641 | 52.874 | 15.923 | 1156.406 | 1253.147 |
+| `qwen2.5-0.5b-w8a8_g128` | 865829116 | 125 | 562.791 | 579.611 | 222.107 | 3950.945 | 15.946 | 63.694 | 64.791 | 13.806 | 1228.367 | 1343.575 |
+| `qwen2.5-0.5b-w8a8_g128` | 865829116 | 371 | 1767.634 | 1782.904 | 209.885 | 4046.331 | 15.570 | 65.028 | 67.465 | 13.481 | 1228.367 | 1343.575 |
+| `qwen2.5-0.5b-w8a8_g128` | 865829116 | 699 | 3451.949 | 3472.016 | 202.494 | 4231.388 | 14.889 | 67.090 | 70.893 | 12.891 | 1228.367 | 1343.575 |
+| `qwen2.5-1.5b-w8a8` | 2044785228 | 125 | 617.300 | 637.351 | 202.495 | 6378.622 | 9.877 | 101.057 | 105.749 | 20.196 | 2539.426 | 2063.983 |
+| `qwen2.5-1.5b-w8a8` | 2044785228 | 371 | 1914.669 | 1933.926 | 193.767 | 6569.089 | 9.590 | 105.045 | 107.232 | 19.610 | 2539.426 | 2063.983 |
+| `qwen2.5-1.5b-w8a8` | 2044785228 | 699 | 3737.199 | 3762.489 | 187.038 | 6737.807 | 9.350 | 107.181 | 113.179 | 19.119 | 2539.426 | 2063.983 |
+
+*量化对比注记*：`qwen2.5-0.5b-w8a8_g128` 相比 `qwen2.5-0.5b-w8a8` 模型体积增加 `+9.11%`（`793,565,332 -> 865,829,116` B），`decode_tok_s` 下降 `-24.16%..-25.80%`，`prefill_tok_s` 下降 `-45.15%..-51.51%`。
+
+### 3.4 Table 3.3：受控 `DMC × NPU` 扫频 Roofline（`prefill_tokens=371`, `gen_tokens=63`）
+
+数据源：[llm_roofline_sweep.csv](../../outputs/m9/llm_roofline_sweep.csv)、[llm_roofline_sweep.log](../../outputs/m9/llm_roofline_sweep.log)
+
+> **理论带宽假设**：按 64-bit LPDDR4X 理论峰值 $\text{BW}_{\text{peak}} = f_{\text{DMC}} \times 2 \times 8\text{ B}$ 计算：`528 MHz -> 8.45 GB/s`（`8.448`）、`1560 MHz -> 24.96 GB/s`、`1848 MHz -> 29.57 GB/s`（`29.568`）；实测等效带宽为 `eff_bw_gbs = (model_bytes / 1e9) × decode_tok_s`。
+
+| 扫频组 / Tag | `DMC` (MHz) | `NPU` (MHz) | `prefill_ms` | `ttft_ms` | `prefill_tok_s` | `generate_ms` | `decode_tok_s` | `tpot_p50_ms` | `eff_bw_gbs` | 理论峰值 (GB/s) | 带宽利用率 |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| `1.5b_dmc528000000_npu1000000000` | 528 | 1000 | 4208.320 | 4232.348 | 88.160 | 16517.021 | 3.814 | 262.301 | 7.799 | 8.45 | **92.32%** |
+| `1.5b_dmc1560000000_npu1000000000` | 1560 | 1000 | 2052.156 | 2071.222 | 180.842 | 7311.223 | 8.617 | 116.139 | 17.620 | 24.96 | 70.59% |
+| `1.5b_dmc1848000000_npu1000000000` (DMC 组) | 1848 | 1000 | 1868.209 | 1885.928 | 198.648 | 6514.855 | 9.670 | 103.806 | 19.774 | 29.57 | 66.88% |
+| `1.5b_dmc1848000000_npu300000000` | 1848 | 300 | 2779.261 | 2804.195 | 133.489 | 10816.315 | 5.825 | 172.196 | 11.910 | 29.57 | 40.28% |
+| `1.5b_dmc1848000000_npu700000000` | 1848 | 700 | 1902.570 | 1923.941 | 195.061 | 6571.223 | 9.587 | 104.391 | 19.604 | 29.57 | 66.30% |
+| `1.5b_dmc1848000000_npu1000000000` (NPU 组) | 1848 | 1000 | 1911.686 | 1933.451 | 194.070 | 6471.987 | 9.735 | 103.118 | 19.905 | 29.57 | 67.32% |
+| `0.5b_dmc528000000_npu1000000000` | 528 | 1000 | 1757.406 | 1782.248 | 211.120 | 6824.318 | 9.232 | 108.058 | 7.326 | 8.45 | **86.72%** |
+| `0.5b_dmc1848000000_npu1000000000` | 1848 | 1000 | 835.674 | 849.812 | 445.580 | 2977.079 | 21.162 | 47.575 | 16.794 | 29.57 | 56.80% |
+
+关键实测结论：
+- **LPDDR4X 带宽饱和墙**：`1.5B W8A8` 在 `DMC=1848 MHz` 下将 NPU 频率从 `700 MHz` 升至 `1000 MHz`，`decode_tok_s` 仅提升 **`+1.54%`**（`9.587 -> 9.735 tok/s`），`prefill_tok_s` 持平（`195.061 -> 194.070 tok/s`，`-0.51%`），等效带宽卡在 **`19.60–19.91 GB/s`**（Table 3.2 `p=125` 时为 `20.20 GB/s`，理论峰值的 `66.3%–68.3%`），证明此时系统已触及 LPDDR4X 有效带宽上限。
+- **低频算力回落**：当 NPU 降至 `300 MHz` 时，`decode_tok_s` 跌至 `5.825 tok/s`（`eff_bw_gbs=11.910 GB/s`, `40.28%` 峰值），`prefill_tok_s` 跌至 `133.489 tok/s`，系统退回算力受限区间。
+- **模型字节数反比缩放**：`1.5B` 与 `0.5B`（`W8A8`）体积比为 **`2.58x`**（`2,044,785,228 / 793,565,332`）；在 `DMC=528 MHz` 强带宽受限点，两者 `decode_tok_s` 之比为 **`2.42x`**（`9.232 / 3.814`），直接印证 `decode_tok_s ≈ BW_eff / model_bytes`。
 
 ## 4. M10
 
