@@ -1,0 +1,77 @@
+{
+  "isolation_note": "librknnrt.so v2.3.2 (d31fc19c85b85f6091b2bd0f6af9d962d5264a4e410bfb536402ec92bac738e8) isolated under /home/cat/edgeinfer-ws/runtimes/rknn2; system /lib/librknnrt.so v1.5.0 untouched (c525301fd546d50bea2cd3cbb26773d8aec93cdfb80ce71f7e0a9e09a4c8b84c)",
+  "toolkit_version": "2.3.2",
+  "target_platform": "rk3588",
+  "yolov8n_surgery": {
+    "src_onnx_sha256": "0c8716701f471067932b797eeb67c8e5db47c693c2557c881d7679ec12e21bc5",
+    "maxhead_onnx_sha256": "430b6beda3b7fa18730938fef9bd4c79f7781d4052b9612aefa70d35fbff1ffd",
+    "replacements": [
+      {
+        "output": "331",
+        "removed": ["/model.22/ReduceSum", "/model.22/Clip"],
+        "added": "/model.22/ReduceMax",
+        "score_input": "onnx::ReduceSum_326"
+      },
+      {
+        "output": "350",
+        "removed": ["/model.22/ReduceSum_1", "/model.22/Clip_1"],
+        "added": "/model.22/ReduceMax_1",
+        "score_input": "onnx::ReduceSum_346"
+      },
+      {
+        "output": "369",
+        "removed": ["/model.22/ReduceSum_2", "/model.22/Clip_2"],
+        "added": "/model.22/ReduceMax_2",
+        "score_input": "onnx::ReduceSum_365"
+      }
+    ],
+    "hybrid_pinned_layers": [
+      "/model.22/cv3.2/cv3.2.1/conv/Conv_output_0",
+      "/model.22/cv3.1/cv3.1.1/conv/Conv_output_0",
+      "/model.22/cv3.0/cv3.0.1/conv/Conv_output_0"
+    ],
+    "outputs": {
+      "yolov8n_maxhead_i8.rknn": {
+        "sha256": "34d27a2b3506a5099145e1b8db53f0be4f81b0a0ca894eefdd87ee13784e3457",
+        "bytes": 4298699
+      },
+      "yolov8n_maxhead_hybrid_i8.rknn": {
+        "sha256": "769653ac63f64978d2030837d5027fcb3c3cf83b48d4dd50e18e64a01b33606d",
+        "bytes": 4517131
+      },
+      "yolov8n_6out_i8.rknn": {
+        "sha256": "003962c6a3d72e7e725bd0b093cecb488e5579da2b1fd7bea47a63d19b2a5e8b",
+        "bytes": 4293303
+      }
+    }
+  },
+  "clip_vit_b32": {
+    "img_onnx_sha256": "981517696b79c0dcd8c3b03564369213ef891f0cc9f7692e0cfa89ab58d471ff",
+    "txt_onnx_sha256": "9cd686c57d874b4f7ec8e539fecc9ac2367c4252be18d662cd7bd23e872fddee",
+    "calib_count": 40,
+    "hybrid_pinned_count": 26,
+    "hyb_norm_pinned_count": 28,
+    "outputs": {
+      "clip_text_fp16.rknn": {
+        "sha256": "97bc33b7c7ff313d3765804c70d394da2e8dd7c3d5780d20d0cd71b8b72692f0",
+        "bytes": 129536946
+      },
+      "clip_images_fp16.rknn": {
+        "sha256": "db847b86055316abb44f8360df13f33df0740fca02fc924ce6ba5db134bd2d9f",
+        "bytes": 187475645
+      },
+      "clip_images_i8.rknn": {
+        "sha256": "d6a4a981a467284bb13ead10e306db24549cdf17b554ff5bc510c4b64c13fe55",
+        "bytes": 102933975
+      },
+      "clip_images_hybrid.rknn": {
+        "sha256": "64686d9be8d337e61bd621d3543eee39df25e52f81a0a50d6c4ee2c4c2afa8e3",
+        "bytes": 105835031
+      },
+      "clip_images_hyb_norm.rknn": {
+        "sha256": "329820320c3754125dd12f2fac19e2eee902968a8a45953c51292a385ffbcb09",
+        "bytes": 103401559
+      }
+    }
+  }
+}

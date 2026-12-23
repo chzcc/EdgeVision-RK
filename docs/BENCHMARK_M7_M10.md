@@ -128,9 +128,110 @@
 
 ---
 
-## 2. M8
+## 2. M8 ONNX 图手术、CLIP-ViT-B/32 混合量化与 ARMv8.2 DotProd 向量检索
 
-⏳ 待执行
+### 2.1 测试环境、Sanitizer 门禁与系统保护
+
+| 项目 | 实测配置 / 结果 | 原始日志 / 证据 |
+| :--- | :--- | :--- |
+| **硬件与隔离运行时** | LubanCat 4 (`RK3588S`)，`librknnrt.so v2.3.2`（`sha256: d31fc19c85b85f6091b2bd0f6af9d962d5264a4e410bfb536402ec92bac738e8`，隔离路径 `/home/cat/edgeinfer-ws/runtimes/rknn2`）；Vector Index 能力探测 `native_fp16=1`、`native_dotprod=1` | [m8_models_manifest.json](../models/m8_models_manifest.json), [vector_index_bench.log](../../outputs/m8/vector_index_bench.log) |
+| **系统库保护** | `/lib/librknnrt.so`（v1.5.0）未改动（`sha256: c525301fd546d50bea2cd3cbb26773d8aec93cdfb80ce71f7e0a9e09a4c8b84c`） | [devfreq-restore.log](../../outputs/m8/devfreq-restore.log) |
+| **测后频率恢复** | `dmc`: `dmc_ondemand` (`cur=528000000`, `528–1848 MHz`)；`fdab0000.npu`: `rknpu_ondemand` (`cur=1000000000`, `300–1000 MHz`)；`fb000000.gpu`: `simple_ondemand` (`cur=300000000`, `300–1000 MHz`)（`2026-12-23T14:13:22+08:00`） | [devfreq-restore.log](../../outputs/m8/devfreq-restore.log) |
+| **`test_vector_index` 门禁** | Release（`-Wall -Wextra -Werror`）、ASan、TSan 均通过（含边界校验、`M=256/2048` 精度一致性与 4 线程并发查询） | [test_vector_index.cpp](../tests/test_vector_index.cpp) |
+| **`ev_clip_bench` ASan/LSan** | 板端 `vit_ab` 31 张图像 + 15 条文本查询（`CLIP_TEXT run_p50=21.728 ms`, `VIT hybrid run_p50=99.1658 ms`）通过，0 内存泄漏 | [asan_clip.log](../../outputs/m8/asan_clip.log) |
+
+### 2.2 Table 2.1：YOLOv8n ONNX 图手术四路对比（1-Core DET & 3-Core POOL）
+
+数据源：[m8_part_a_surgery.log](../../outputs/m8/m8_part_a_surgery.log)、[m8_part_a_6out.log](../../outputs/m8/m8_part_a_6out.log)、[yolov8n_surgery_manifest.json](../../outputs/m8/yolov8n_surgery_manifest.json)、[m8_models_manifest.json](../models/m8_models_manifest.json)
+
+图手术与构建配置（RKNN Toolkit2 `2.3.2`, `asymmetric_quantized-8`, `normal`, `channel`）：
+- `yolov8n_maxhead_i8.rknn`（`4,298,699` B）：将 3 个 `Clip(ReduceSum, 0, 1)` 分支（输出 `331` / `350` / `369`）替换为 `ReduceMax(axis=1, keepdims=1)`。
+- `yolov8n_maxhead_hybrid_i8.rknn`（`4,517,131` B）：在 `maxhead` 图上仅将 3 个内部异常值卷积输出（`/model.22/cv3.{0,1,2}/cv3.{0,1,2}.1/conv/Conv_output_0`）固定为 `float16`，全部 9 个网络输出仍保持 INT8 `NC1HWC2`。
+- `yolov8n_6out_i8.rknn`（`4,293,303` B）：直接裁剪 3 个 `score_sum` 分支，保留 6 个纯 NPU 输出（3×`boxes` + 3×`scores`），由 NEON `scan_i8_nc1hwc2_c2_16_neon` 完成 80 类归约。
+
+#### 单核 DET（`iters=200`, `dets=5`, `after_conf=40`）
+
+| 模型 | 变体 | `after_sum` | `run_p50` (ms) | `run_p99` (ms) | `sdk_p50` (ms) | `out_p50` (ms) | `out_p99` (ms) | `post_p50` (ms) | `post_p99` (ms) | `total_p50` (ms) | `total_p99` (ms) | `fps` | `cpu_pct` |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| `yolov8n_i8.rknn` | `outputs_get_default` | 8036 | 19.901 | 24.532 | 19.896 | 3.192 | 3.253 | 2.212 | 2.399 | 24.759 | 29.970 | 39.598 | 36.327% |
+| `yolov8n_i8.rknn` | `zerocopy_nc1hwc2_scalar` | 8036 | 20.241 | 25.693 | 20.238 | 0.276 | 0.325 | 22.561 | 23.227 | 41.319 | 48.513 | 24.414 | 59.514% |
+| `yolov8n_i8.rknn` | `zerocopy_nc1hwc2_neon` | 8036 | 19.699 | 24.731 | 19.695 | 0.275 | 0.322 | 1.415 | 1.482 | 21.367 | 26.466 | 44.909 | 26.381% |
+| `yolov8n_maxhead_i8.rknn` | `outputs_get_default` | 40 | 33.096 | 38.384 | 33.093 | 1.603 | 2.194 | 0.904 | 1.477 | 35.403 | 41.790 | 28.468 | 55.095% |
+| `yolov8n_maxhead_i8.rknn` | `zerocopy_nc1hwc2_scalar` | 40 | 33.020 | 37.932 | 33.016 | 0.112 | 0.196 | 0.368 | 0.626 | 33.449 | 38.597 | 30.064 | 52.341% |
+| `yolov8n_maxhead_i8.rknn` | `zerocopy_nc1hwc2_neon` | 40 | 30.869 | 37.114 | 30.865 | 0.111 | 0.185 | 0.182 | 0.282 | 31.109 | 37.409 | 31.962 | 50.742% |
+| `yolov8n_maxhead_hybrid_i8.rknn` | `outputs_get_default` | 40 | 35.601 | 40.631 | 35.598 | 1.699 | 2.742 | 0.888 | 1.581 | 38.194 | 44.141 | 26.013 | 54.344% |
+| `yolov8n_maxhead_hybrid_i8.rknn` | `zerocopy_nc1hwc2_scalar` | 40 | 33.122 | 40.273 | 33.117 | 0.099 | 0.174 | 0.370 | 0.659 | 33.538 | 40.940 | 29.468 | 48.726% |
+| `yolov8n_maxhead_hybrid_i8.rknn` | `zerocopy_nc1hwc2_neon` | 40 | 31.187 | 36.255 | 31.156 | 0.099 | 0.183 | 0.184 | 0.304 | 31.494 | 36.481 | 31.684 | 43.409% |
+| `yolov8n_6out_i8.rknn` | `outputs_get_default` | 8400 | 18.497 | 23.609 | 18.494 | 2.381 | 2.437 | 2.087 | 2.123 | 22.953 | 28.033 | 42.967 | 32.795% |
+| `yolov8n_6out_i8.rknn` | `zerocopy_nc1hwc2_scalar` | 8400 | 21.113 | 25.331 | 21.109 | 0.169 | 0.226 | 23.175 | 24.193 | 43.143 | 49.270 | 23.679 | 60.728% |
+| `yolov8n_6out_i8.rknn` | `zerocopy_nc1hwc2_neon` | 8400 | 20.981 | 24.365 | 20.978 | 0.168 | 0.199 | **1.059** | 1.138 | 22.143 | **25.608** | **45.549** | **25.393%** |
+
+单帧 Parity（4 个模型均满足）：`zc_scalar_vs_base` `min_iou=1.000000`、`zc_neon_vs_base` `min_iou=0.999999`，`max_score_diff=0.000000`（`base_n=5, cand_n=5`）。
+
+#### 3-Core NPU Pool（`workers=3`, `iters=300`）
+
+| 模型 | 变体 | `fps` | `out_p50` (ms) | `post_p50` (ms) | `frame_p50` (ms) | `frame_p99` (ms) | `cpu_pct` |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| `yolov8n_i8.rknn` | `outputs_get_scalar` | 131.225 | 2.522 | 1.375 | 22.466 | 27.610 | 98.211% |
+| `yolov8n_i8.rknn` | `zerocopy_nc1hwc2_neon` | 153.014 | 0.189 | 1.130 | 19.234 | 23.103 | 66.718% |
+| `yolov8n_maxhead_i8.rknn` | `outputs_get_scalar` | 92.240 | 1.683 | 0.881 | 32.232 | 38.018 | 155.044% |
+| `yolov8n_maxhead_i8.rknn` | `zerocopy_nc1hwc2_neon` | 96.310 | 0.091 | 0.167 | 30.739 | 36.386 | 152.670% |
+| `yolov8n_maxhead_hybrid_i8.rknn` | `outputs_get_scalar` | 92.167 | 1.685 | 0.818 | 32.409 | 35.887 | 147.026% |
+| `yolov8n_maxhead_hybrid_i8.rknn` | `zerocopy_nc1hwc2_neon` | 98.014 | 0.079 | 0.171 | 30.528 | 33.685 | 135.166% |
+| `yolov8n_6out_i8.rknn` | `outputs_get_scalar` | 136.004 | 2.171 | 1.453 | 21.915 | 26.661 | 91.754% |
+| `yolov8n_6out_i8.rknn` | `zerocopy_nc1hwc2_neon` | **158.227** | 0.126 | 0.888 | **18.595** | **22.522** | **60.300%** |
+
+### 2.3 Table 2.2：CLIP-ViT-B/32 量化与混合精度评测（`imgs=31`, `queries=15`）
+
+数据源：[vit_ab.log](../../outputs/m8/vit_ab.log)、[vit_ab_norm.log](../../outputs/m8/vit_ab_norm.log)、[clip_manifest.json](../../outputs/m8/clip_manifest.json)、[clip_sensitivity.json](../../outputs/m8/clip_sensitivity.json)、[m8_models_manifest.json](../models/m8_models_manifest.json)
+
+- **文本编码器（`clip_text_fp16.rknn`, `129,536,946` B, `queries=15`）**：`vit_ab.log` 实测 `run_p50_ms=19.209`、`run_p99_ms=21.294`；`vit_ab_norm.log` 实测 `run_p50_ms=19.499`、`run_p99_ms=21.849`。
+
+#### 视觉编码器（`clip_images_*`）对比
+
+| 组别 / 日志 | 变体 | 体积 (bytes) | 固定 FP16 层数 | `run_p50` (ms) | `run_p99` (ms) | `tot_p50` (ms) | `cos_mean` | `cos_min` | `R@1_fp32` | `R@5_fp32` | `R@1_i8dot` | `R@5_i8dot` |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| `vit_ab.log` | `fp16` | 187,475,645 | 全模型 | 165.2335 | 169.5697 | 181.5947 | 1.0000 | 1.0000 | 100.0000% | 100.0000% | 100.0000% | 100.0000% |
+| `vit_ab.log` | `int8` | 102,933,975 | 0 | 89.9555 | 91.0714 | 90.2515 | 0.8179 | 0.6927 | 100.0000% | 100.0000% | 86.6667% | 100.0000% |
+| `vit_ab.log` | `hybrid` | 105,835,031 | 26 | 95.1181 | 97.2636 | 95.4270 | 0.7733 | 0.5917 | 93.3333% | 100.0000% | 93.3333% | 100.0000% |
+| `vit_ab_norm.log` | `fp16` | 187,475,645 | 全模型 | 164.8181 | 167.4176 | 180.6953 | 1.0000 | 1.0000 | 100.0000% | 100.0000% | 100.0000% | 100.0000% |
+| `vit_ab_norm.log` | `int8` | 102,933,975 | 0 | 90.1602 | 91.1195 | 90.4513 | 0.8179 | 0.6927 | 100.0000% | 100.0000% | 86.6667% | 100.0000% |
+| `vit_ab_norm.log` | `hyb_norm` | 103,401,559 | 28 | **92.8983** | 95.8345 | **93.1766** | **0.8195** | 0.6733 | 93.3333% | 100.0000% | **93.3333%** | 100.0000% |
+
+#### RKNN Simulator 逐层敏感度跌幅（`total_layers_analyzed=225`, `calib_count=40`）
+
+数据源：[clip_sensitivity.json](../../outputs/m8/clip_sensitivity.json)
+
+| 排名 / 角色 | 算子类型 | 层输出张量名 | `single_cos` | `entire_cos` |
+| :--- | :--- | :--- | :---: | :---: |
+| Top 1 | `Add` | `/vision_model/encoder/layers.11/Add_1_output_0-rs` | 0.88219 | 0.64402 |
+| Top 2 | `exNorm` | `/vision_model/pre_layrnorm/ReduceMean_2ln` | 0.98727 | 0.94107 |
+| Top 3 | `Add` | `/vision_model/encoder/layers.0/Add_output_0-rs_tp` | 0.99449 | 0.92222 |
+| Top 4 | `Conv` | `/vision_model/encoder/layers.0/mlp/fc2/Add_output_0-rs` | 0.99470 | 0.89035 |
+| Top 5 | `exNorm` | `/vision_model/encoder/layers.4/layer_norm2/Add_1_output_0_tp-rs` | 0.99471 | 0.75084 |
+| Top 6 | `exNorm` | `/vision_model/encoder/layers.0/layer_norm2/Add_1_output_0_tp-rs` | 0.99490 | 0.85835 |
+| Top 7 | `exNorm` | `/vision_model/encoder/layers.3/layer_norm2/Add_1_output_0_tp-rs` | 0.99494 | 0.72434 |
+| Top 8 | `exNorm` | `/vision_model/encoder/layers.1/layer_norm2/Add_1_output_0_tp-rs` | 0.99522 | 0.79091 |
+| `final_layer` | `exDataConvert` | `image_embeds` | — | **0.56074** |
+
+### 2.4 Table 2.3：ARMv8.2 DotProd（`vdotq_s32`）向量检索 Roofline（`D=512`, `K=5`, `queries=50`）
+
+数据源：[vector_index_bench.log](../../outputs/m8/vector_index_bench.log)、[vector_index_bench.csv](../../outputs/m8/vector_index_bench.csv)（`INDEX_CAPS native_fp16=1 native_dotprod=1`）
+
+| `M` | 后端 | 内存占用 (MiB) | `p50` (µs) | `p99` (µs) | 有效带宽 (GB/s) | `top1` 一致率 | `top5` 召回率 |
+| :---: | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| 1,000 | `scalar_fp32` | 1.95 (`1.95312`) | 458.20 | 469.86 | 4.47 | 100.00% | 100.00% |
+| 1,000 | `neon_fp32` | 1.95 (`1.95312`) | 100.04 | 105.58 | 20.47 | 100.00% | 100.00% |
+| 1,000 | `neon_fp16` | 0.98 (`0.976562`) | 93.91 | 106.46 | 10.90 | 100.00% | 100.00% |
+| 1,000 | `neon_dotprod_i8` | 0.49 (`0.492096`) | **36.75** | **41.71** | 14.04 | 100.00% | 98.00% |
+| 10,000 | `scalar_fp32` | 19.53 (`19.5312`) | 4612.00 | 4694.83 | 4.44 | 100.00% | 100.00% |
+| 10,000 | `neon_fp32` | 19.53 (`19.5312`) | 1495.04 | 1565.33 | 13.70 | 100.00% | 100.00% |
+| 10,000 | `neon_fp16` | 9.77 (`9.76562`) | 928.06 | 953.14 | 11.03 | 100.00% | 100.00% |
+| 10,000 | `neon_dotprod_i8` | 4.92 (`4.92096`) | **363.99** | **385.87** | 14.18 | 98.00% | 98.80% |
+| 50,000 | `scalar_fp32` | 97.66 (`97.6562`) | 22955.60 | 23045.43 | 4.46 | 100.00% | 100.00% |
+| 50,000 | `neon_fp32` | 97.66 (`97.6562`) | 6840.28 | 7744.42 | 14.97 | 100.00% | 100.00% |
+| 50,000 | `neon_fp16` | 48.83 (`48.8281`) | 4573.21 | 4669.75 | 11.20 | 100.00% | 100.00% |
+| 50,000 | `neon_dotprod_i8` | 24.60 (`24.6048`) | **1793.12** | **2042.49** | 14.39 | 96.00% | 96.40% |
 
 ## 3. M9
 

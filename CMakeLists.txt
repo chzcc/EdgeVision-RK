@@ -50,6 +50,7 @@ add_library(ev_kernels STATIC
     src/kernels/neon_postprocess.cpp
     src/kernels/mask_gemm.cpp
     src/kernels/opencl_mask_gemm.cpp
+    src/kernels/vector_index.cpp
 )
 target_include_directories(ev_kernels PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_link_libraries(ev_kernels PUBLIC ev_build_options ${CMAKE_DL_LIBS})
@@ -116,6 +117,7 @@ if(EV_BUILD_RK3588)
     add_library(ev_inference STATIC
         src/inference/rknn_detector.cpp
         src/inference/rknn_segmenter.cpp
+        src/inference/rknn_clip.cpp
         src/inference/npu_pool_rknn.cpp
     )
     target_include_directories(ev_inference SYSTEM PRIVATE "${RKNN_INCLUDE_DIR}")
@@ -130,13 +132,16 @@ if(EV_BUILD_RK3588)
     add_executable(ev_seg_bench src/inference/seg_bench_main.cpp)
     target_include_directories(ev_seg_bench SYSTEM PRIVATE ${OpenCV_INCLUDE_DIRS} "${RKNN_INCLUDE_DIR}")
     target_link_libraries(ev_seg_bench PRIVATE ev_preprocess ev_inference ${OpenCV_LIBS})
+    add_executable(ev_clip_bench src/inference/clip_bench_main.cpp)
+    target_include_directories(ev_clip_bench SYSTEM PRIVATE ${OpenCV_INCLUDE_DIRS} "${RKNN_INCLUDE_DIR}")
+    target_link_libraries(ev_clip_bench PRIVATE ev_inference ${OpenCV_LIBS})
     if(EV_RKNN_ROOT)
-        set_target_properties(ev_infer_demo ev_eval ev_seg_bench edge_vision PROPERTIES
+        set_target_properties(ev_infer_demo ev_eval ev_seg_bench ev_clip_bench edge_vision PROPERTIES
             BUILD_RPATH "${EV_RKNN_ROOT}/lib"
             INSTALL_RPATH "${EV_RKNN_ROOT}/lib"
         )
     endif()
-    list(APPEND ev_targets ev_preprocess ev_inference ev_infer_demo ev_eval ev_seg_bench)
+    list(APPEND ev_targets ev_preprocess ev_inference ev_infer_demo ev_eval ev_seg_bench ev_clip_bench)
 endif()
 
 if(EV_BUILD_IPC)
@@ -213,7 +218,10 @@ if(EV_BUILD_TESTS)
     add_executable(test_mask_kernels tests/test_mask_kernels.cpp)
     target_link_libraries(test_mask_kernels PRIVATE ev_kernels)
     add_test(NAME mask_kernels COMMAND test_mask_kernels)
-    list(APPEND ev_targets test_neon_postprocess test_mask_kernels)
+    add_executable(test_vector_index tests/test_vector_index.cpp)
+    target_link_libraries(test_vector_index PRIVATE ev_kernels Threads::Threads)
+    add_test(NAME vector_index COMMAND test_vector_index)
+    list(APPEND ev_targets test_neon_postprocess test_mask_kernels test_vector_index)
     add_executable(test_reorder tests/test_reorder.cpp)
     target_link_libraries(test_reorder PRIVATE ev_npu_pool)
     add_test(NAME reorder COMMAND test_reorder)
