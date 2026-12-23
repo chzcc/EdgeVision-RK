@@ -4,6 +4,17 @@
 
 本项目采用 **“以项目驱动学习”** 模式，面向国内大厂/中厂 **嵌入式 Linux 应用开发、端侧 AI 部署、多媒体/Camera 链路** 岗位（海康、大华、影石、大疆、瑞芯微、追觅、小米等）的真实工程需求设计。
 
+## M7–M10 单板深化扩展（EdgeInfer-RK3588）
+
+在完成双板实时视频分析主链路（M0–M6）后，基于单块 **LubanCat 4（RK3588S）** 完成端侧推理算子、混合精度、端侧大模型与系统可观测性的四项深化扩展（总览见 [docs/ROADMAP_SINGLE_BOARD.md](docs/ROADMAP_SINGLE_BOARD.md)，完整实测数据见 [docs/BENCHMARK_M7_M10.md](docs/BENCHMARK_M7_M10.md)）：
+
+| 里程碑 | 核心工作 | 关键实测指标 | 技术笔记 |
+| :--- | :--- | :--- | :--- |
+| **M7** | 原生 `NC1HWC2` 零拷贝 + ARMv8.2 NEON + `YOLOv8n-seg` 三后端掩码 | 3-Core Pool 达 `152.482 FPS`（CPU `-33.0 pp`）；1080P 回放 `135.354 FPS`；`N=30` ROI NEON `3.5588 ms` | [M7_OPERATOR_AND_ZEROCOPY_NOTES.md](docs/M7_OPERATOR_AND_ZEROCOPY_NOTES.md) |
+| **M8** | YOLOv8n ONNX 图手术 + CLIP-ViT 混合量化 + DotProd 检索 | 6 输出纯 NPU + NEON 3-Core 达 **`158.227 FPS`**；ViT `hyb_norm` `R@1_i8dot=93.33%`；`M=50k` 检索 `1.793 ms` | [M8_GRAPH_SURGERY_AND_VIT_NOTES.md](docs/M8_GRAPH_SURGERY_AND_VIT_NOTES.md) |
+| **M9** | `SCM_RIGHTS` `dma-buf` 零拷贝 IPC + RKLLM Roofline 带宽墙建模 | 1080P IPC `rtt_p50=0.393 ms`（**`109.790x`**）；`Qwen2.5-1.5B` 测出 LPDDR4X 带宽墙 `19.6–20.2 GB/s` | [M9_RKLLM_ROOFLINE_AND_IPC_NOTES.md](docs/M9_RKLLM_ROOFLINE_AND_IPC_NOTES.md) |
+| **M10** | Perfetto 无锁飞行记录仪 + 异构 Co-Location QoS 调度 | `ev_probe` 50 Hz 独立占 `0.7332%` 单核；`policy_c_adaptive` 将 `miss25%` 由 `89.32%` 降至 **`18.99%`**（`4.7x`） | [M10_PERFETTO_AND_QOS_NOTES.md](docs/M10_PERFETTO_AND_QOS_NOTES.md) |
+
 ---
 
 ## 1. 硬件拓扑（已评审确认）

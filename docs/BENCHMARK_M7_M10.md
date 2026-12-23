@@ -295,6 +295,65 @@
 - **低频算力回落**：当 NPU 降至 `300 MHz` 时，`decode_tok_s` 跌至 `5.825 tok/s`（`eff_bw_gbs=11.910 GB/s`, `40.28%` 峰值），`prefill_tok_s` 跌至 `133.489 tok/s`，系统退回算力受限区间。
 - **模型字节数反比缩放**：`1.5B` 与 `0.5B`（`W8A8`）体积比为 **`2.58x`**（`2,044,785,228 / 793,565,332`）；在 `DMC=528 MHz` 强带宽受限点，两者 `decode_tok_s` 之比为 **`2.42x`**（`9.232 / 3.814`），直接印证 `decode_tok_s ≈ BW_eff / model_bytes`。
 
-## 4. M10
+## 4. M10 Perfetto 全栈飞行记录仪与单芯片异构 QoS 调度
 
-⏳ 待执行
+### 4.1 测试环境、频率恢复与构建门禁
+
+| 项目 | 实测配置 / 结果 | 原始日志 / 证据 |
+| :--- | :--- | :--- |
+| **硬件与隔离运行时** | LubanCat 4 (`RK3588S`)，`RKNPU driver v0.9.8`，`rga_api version 1.9.2_[1]`；`librknnrt.so v2.3.2`（`EV_RKNN_ROOT=/home/cat/edgeinfer-ws/runtimes/rknn2`）与 `librkllmrt.so v1.2.1`（`EV_RKLLM_ROOT=/home/cat/edgeinfer-ws/runtimes/rkllm`） | [qos_ablation.log](../../outputs/m10/qos_ablation.log) |
+| **压测锁频基线** | `dmc_cur=1848000000`（`1848 MHz`）、`npu_cur=1000000000`（`1000 MHz`） | [devfreq-locked.log](../../outputs/m10/devfreq-locked.log) |
+| **测后频率恢复与清理** | `2026-12-23T14:44:32+08:00`：`dmc` 恢复 `dmc_ondemand`（`cur=1848000000`, `528–1848 MHz`）；`fdab0000.npu` 恢复 `rknpu_ondemand`（`cur=1000000000`, `300–1000 MHz`）；`fb000000.gpu` 恢复 `simple_ondemand`（`cur=300000000`, `300–1000 MHz`）；`/dev/shm/ev_*` 0 残留；系统 `/lib/librknnrt.so` 未改动（`sha256: c525301fd546d50bea2cd3cbb26773d8aec93cdfb80ce71f7e0a9e09a4c8b84c`） | [devfreq-restore.log](../../outputs/m10/devfreq-restore.log) |
+| **Release 构建门禁** | `-Wall -Wextra -Werror`，CTest 全量 `16/16` 通过，0 编译告警 | [CMakeLists.txt](../CMakeLists.txt) |
+| **ASan / LSan 门禁** | `detect_leaks=1`，`test_probe_ring` 与 `test_dmabuf_ipc` 均通过，0 内存泄漏、0 FD 泄漏 | [test_probe_ring.cpp](../tests/test_probe_ring.cpp), [test_dmabuf_ipc.cpp](../tests/test_dmabuf_ipc.cpp) |
+| **TSan 门禁** | 修复 `FlightRecorder` 回绕竞态（`CAS` 槽位抢占 + `6 × std::atomic<uint64_t>` seqlock）后，`test_probe_ring`（4×50k 并发事件）与 `test_dmabuf_ipc` 均 0 data race 通过 | [flight_recorder.hpp](../src/probe/flight_recorder.hpp), [flight_recorder.cpp](../src/probe/flight_recorder.cpp) |
+
+### 4.2 Table 4.1：`ev_probe` 采样式开销分析（`timerfd + epoll`）
+
+数据源：[ev_probe_overhead.log](../../outputs/m10/ev_probe_overhead.log)、[probe_standalone.jsonl](../../outputs/m10/probe_standalone.jsonl)、[qos_ablation.csv](../../outputs/m10/qos_ablation.csv)、[soc_probe.cpp](../src/probe/soc_probe.cpp)
+
+单文件 `pread` 耗时定位（解释分频拆分收益）：`/proc/stat` 因内核 `show_stat()` 聚合全核 tick 与中断计数耗时高达 **`220.1 us/read`**，占全量 50 Hz 轮询总成本的约 91%；其余只读节点耗时依次为 `rknpu/load` **`8.7 us/read`**、`dmc/load` **`7.2 us/read`**、`/proc/meminfo` **`4.0 us/read`**、`thermal_zone0/temp` **`1.2 us/read`**、`npu/cur_freq` **`1.0 us/read`**。
+
+| 测量阶段 / 工况 | 采样配置 | 统计口径 | 单核 CPU 占用 | 原始证据 |
+| :--- | :--- | :--- | :---: | :--- |
+| **Release 50 Hz（拆分前）** | 全部 6 个节点均以 50 Hz 采样 | 独立进程 `ev_probe` | `1.4224%` | [soc_probe.cpp](../src/probe/soc_probe.cpp) |
+| **Release 50 Hz（5 Hz 慢节点拆分后，3 s）** | `rknpu/load` + `dmc/load` 50 Hz；`/proc/stat` + `temp` + `meminfo` + `npu/cur_freq` 降为 5 Hz（`slow_div=10`） | 独立进程 `ev_probe`（3 s） | `0.6759%` | [soc_probe.cpp](../src/probe/soc_probe.cpp) |
+| **Release 50 Hz（5 Hz 慢节点拆分后，10 s）** | `interval_ms=20`, `elapsed_s=10.0003`, `samples=500`, `self_cpu_s=0.0733` | 独立进程 `ev_probe`（10 s） | **`0.7332%`** | [ev_probe_overhead.log](../../outputs/m10/ev_probe_overhead.log) |
+| **共部署实测（`solo_rt` 与 `policy_*`）** | 50 Hz / 5 Hz 拆分，`30–60 s` 窗口（`1504–3003` 样本） | `RUSAGE_THREAD` 探针线程 | **`0.461%–0.529%`** | [qos_ablation.csv](../../outputs/m10/qos_ablation.csv), [qos_ablation.log](../../outputs/m10/qos_ablation.log) |
+| **纯 LLM 共测（`solo_llm`）** | 50 Hz / 5 Hz 拆分，`30.000 s`（`1500` 样本） | `RUSAGE_THREAD` 探针线程 | `0.724%` | [qos_ablation.csv](../../outputs/m10/qos_ablation.csv), [qos_ablation.log](../../outputs/m10/qos_ablation.log) |
+
+### 4.3 Table 4.2：单芯片异构共部署 QoS 消融实验
+
+数据源：[qos_ablation.csv](../../outputs/m10/qos_ablation.csv)、[qos_ablation.log](../../outputs/m10/qos_ablation.log)、[qos_bench_main.cpp](../src/pipeline/qos_bench_main.cpp)
+
+负载配置：实时感知流为 `1080P H.264`（`coco_real_1080p.h264`）→ `MppDecoder` → `RGA3` → `yolov8n_6out_i8.rknn`（目标 `60 FPS`）；并发背景推理为独立子进程 `Qwen2.5-1.5B-Instruct` `W8A8`（`max_new_tokens=64`, `npu_core_num=3`）。两行 `policy_c_fixed` 分别对应固定步进限流 `pace=5 ms`（`llm_pace_ms=1599.971`）与 `pace=15 ms`（`llm_pace_ms=4761.599`）。
+
+| 模式 (`mode`) | 策略说明 | `elapsed_s` | `rt_frames` / `dropped` | `rt_fps` | `e2e_p50` (ms) | `e2e_p95` (ms) | `e2e_p99` (ms) | `e2e_max` (ms) | `run_p50` / `run_p99` (ms) | `post_p50` (ms) | `miss25_pct` | `llm_reqs` / `gen_tok` | `llm_tok_s` | `llm_prefill_ms` | `llm_pace_ms` | `probe_cpu_pct` |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| `solo_rt` | 仅实时流（3 核 NPU，`SCHED_OTHER`） | 30.078 | 1794 / 0 | 59.645 | 19.461 | 22.617 | 23.746 | 24.902 | 17.398 / 21.626 | 1.014 | **0.000%** | 0 / 0 | 0.000 | 0.000 | 0.000 | 0.523% |
+| `solo_llm` | 仅 RKLLM（A76 `CPU4..7`） | 30.000 | 0 / 0 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 / 0.000 | 0.000 | 0.000% | 5 / 315 | **9.989** | 449.239 | 0.000 | 0.724% |
+| `policy_a` | 无隔离共部署（RT 3 核 `SCHED_OTHER` + LLM A76 `CPU4..7`） | 60.035 | 3595 / 0 | 59.882 | 27.568 | 35.515 | 37.624 | 39.815 | 25.396 / 35.462 | 0.898 | 89.318% | 6 / 378 | 6.635 | 718.790 | 0.000 | 0.529% |
+| `policy_b` | 空间分区 + 大小核隔离（RT 2 worker `Core0/1` + A76 `CPU4/5` `FIFO 50`；LLM A55 `CPU0..3`） | 60.038 | 3596 / 0 | 59.895 | 24.043 | 31.516 | 33.404 | 35.647 | 22.045 / 31.380 | 0.239 | 26.196% | 6 / 378 | 6.354 | 1065.551 | 0.000 | 0.488% |
+| `policy_c_fixed` (**`5 ms`**) | 分区 + 固定 token 间隔 `5 ms` | 60.047 | 3595 / 0 | 59.869 | 23.877 | 31.568 | 33.379 | 35.148 | 21.881 / 31.384 | 0.237 | 25.090% | 5 / 315 | 5.922 | 1080.106 | 1599.971 | 0.461% |
+| `policy_c_fixed` (**`15 ms`**) | 分区 + 固定 token 间隔 `15 ms` | 60.042 | 3595 / 0 | 59.874 | 23.999 | 31.856 | 33.559 | 35.108 | 21.960 / 31.495 | 0.235 | 26.147% | 5 / 315 | 6.018 | 1045.448 | 4761.599 | 0.496% |
+| `policy_c_adaptive` | 分区 + EWMA 自适应限流（阈值 `12 ms`，3× 比例退避，上限 `20 ms`） | 60.022 | 3596 / **0** | **59.911** | **23.544** | **31.120** | **33.057** | **34.624** | **21.550 / 31.066** | **0.235** | **18.993%** | 5 / 315 | **6.022** | 1065.778 | 6336.790 | 0.468% |
+
+关键实测对比（`policy_c_adaptive` vs `policy_a`）：
+- **`miss25_pct` 下降 `4.7x`**：25 ms 预算超时率从 `89.318%` 降至 **`18.993%`**；
+- **后处理 P50 加速 `3.8x`**：`post_p50` 从 `0.898 ms` 降至 **`0.235 ms`**（A76 `CPU4/5` `SCHED_FIFO prio 50` 避免被 LLM 线程抢占）；
+- **尾部延迟收敛**：`e2e_p99` 从 `37.624 ms` 降至 **`33.057 ms`**（**`-4.57 ms`**），`e2e_p50` 从 `27.568 ms` 降至 `23.544 ms`；
+- **实时吞吐与 LLM 保留率**：`rt_dropped=0`、`rt_fps=59.911` 稳住 60 FPS；`llm_tok_s=6.022 tok/s`，维持 `policy_a`（`6.635 tok/s`）的 **`90.8%`**。
+
+### 4.4 Table 4.3：Perfetto 全栈 Trace 跨轨道统计
+
+数据源：[co_located_trace_policy_a.json](../../outputs/m10/co_located_trace_policy_a.json)、[co_located_trace_policy_c.json](../../outputs/m10/co_located_trace_policy_c.json)（末尾 15 s 窗口转换自 [trace_policy_a.jsonl](../../outputs/m10/trace_policy_a.jsonl) 与 [trace_policy_c.jsonl](../../outputs/m10/trace_policy_c.jsonl)）
+
+| 指标 | `co_located_trace_policy_a.json` | `co_located_trace_policy_c.json` | 变化归因 |
+| :--- | :---: | :---: | :--- |
+| **Perfetto 总事件数** | `6284` | `5067` | 限流下帧率稳定、LLM 步数略降 |
+| **`NPU_C0` 利用率均值** | `67.5%` (`67.52%`) | `69.7%` (`69.71%`) | 预编译 3 核 `.rkllm` 与 RT `Core0/1` 共享，核心仍高占空 |
+| **`NPU_C1` 利用率均值** | `67.8%` (`67.80%`) | `70.3%` (`70.35%`) | RT worker1 与 LLM 共用 `Core1` |
+| **`NPU_C2` 利用率均值** | `66.9%` (`66.94%`) | **`26.3%`** (`26.26%`) | RT 退出 `Core2` 且 LLM 步进退避让出空闲窗口 |
+| **`DMC_Load` 均值 / 峰值** | `49.9%` (`49.94%`) / `73%` | **`42.5%`** (`42.46%`) / **`69%`** | Decode 间隔休眠降低了 LPDDR4X 并发总线压力 |
+| **慢速 Counter (`CPU_Pct` 均值)** | `21.42%`（`69` 样本） | `24.69%`（`55` 样本） | A55 4 核执行 LLM 运行时调度略升，A76 RT 不受干扰 |
+| **轨道 Span 统计** | `E2E_Frame=822` (`p50=28.44 ms`), `LLM_Decode_Step=97` (`p50=154.81 ms`) | `E2E_Frame=650` (`p50=23.81 ms`), `LLM_Decode_Step=83` (`p50=166.41 ms`), `LLM_Pace_Sleep=84` (`20.00 ms`) | 每次 20 ms 退避窗口直接对应实时帧延迟下降 |

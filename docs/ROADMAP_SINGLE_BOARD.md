@@ -7,12 +7,12 @@
 
 ## 里程碑总览
 
-| 里程碑 | 核心主题 | RK3588 利用单元 | 关键交付与量化验收 |
-| :--- | :--- | :--- | :--- |
-| **M7** | **原生 `NC1HWC2` 输出零拷贝 + ARMv8.2 NEON 后处理 + `YOLOv8n-seg` 三后端掩码加速** | NPU（Core 0/1/2）+ Cortex-A76 NEON + Mali-G610 OpenCL | 消灭 `rknn_outputs_get` 全量重排拷贝；`Scalar` / `NEON` / `Mali-G610 OpenCL (float4/half4)` / `ROI-NEON` 横评并测定 GPU 拐点 `N*`；单板 1080P H.264 `MppDecoder -> RGA3 -> 3-Core NPU` 回灌端到端对比；Release / ASan+LSan 0 泄漏 |
-| **M8** | **ONNX 图手术精度修复 + `MobileCLIP` ViT 混合量化与 NEON 向量检索** | NPU + Cortex-A76 DotProd (`vdotq_s32`) | 修复 Concat 共享尺度失真；定位 ViT `LayerNorm`/`GELU`/`Attention Softmax` 敏感层；实现板端毫秒级“以文搜目标”向量检索 |
-| **M9** | **隔离运行时 RKLLM/VLM 多模态推理与 Roofline 带宽墙建模** | NPU + LPDDR4X（DMC）+ 跨进程 `SCM_RIGHTS` `dma-buf` | 部署 `Qwen2.5-0.5B/1.5B` 与轻量 VLM；`W8A8` vs `W8A8_G128` 对比；DMC/NPU 交叉扫频测出真实等效带宽利用率（GB/s） |
-| **M10** | **Perfetto 全栈飞行记录仪与单芯片异构 QoS 调度** | CPU + 3 核 NPU + DMC + 无锁 Shm | `ev_probe` 常驻开销 `≤ 1%` 单核；抓出大小模型并发毛刺的 Perfetto 时间线；实现核分区 + Decode 步进限流保护实时流 P99 |
+| 里程碑 | 状态 | 核心主题 | RK3588 利用单元 | 实测量化成果与文档链接 |
+| :--- | :---: | :--- | :--- | :--- |
+| **M7** | **DONE** | **原生 `NC1HWC2` 输出零拷贝 + ARMv8.2 NEON 后处理 + `YOLOv8n-seg` 三后端掩码加速** | NPU（Core 0/1/2）+ Cortex-A76 NEON + Mali-G610 OpenCL | 1-Core INT8 提速至 `45.467 FPS`（`out_p50=0.249 ms`）；3-Core Pool 达 `152.482 FPS`（CPU 降 `33.0 pp`）；1080P 300 帧端到端回放达 `135.354 FPS`；31 图零重叠校验 `min_iou=0.999998`；ASan/LSan 0 泄漏。[基准](./BENCHMARK_M7_M10.md#1-m7-原生零拷贝输出armv82-neon-后处理与-yolov8n-seg-三后端掩码加速) · [技术笔记](./M7_OPERATOR_AND_ZEROCOPY_NOTES.md) |
+| **M8** | **DONE** | **ONNX 图手术精度修复 + `MobileCLIP` ViT 混合量化与 ARMv8.2 DotProd 向量检索** | NPU + Cortex-A76 DotProd (`vdotq_s32`) | 6 输出图手术 + NEON 归约将 3-Core Pool 推至 **`158.227 FPS`**（`cpu_pct=60.300%`）；CLIP-ViT `hyb_norm`（28 层固定）恢复 `R@1_i8dot` 至 `93.3333%`（`92.8983 ms`）；`vdotq_s32` 检索 `M=50,000` 压缩至 `1.793 ms`（内存 `24.60 MiB`, `top5=96.40%`）。[基准](./BENCHMARK_M7_M10.md#2-m8-onnx-图手术clip-vit-b32-混合量化与-armv82-dotprod-向量检索) · [技术笔记](./M8_GRAPH_SURGERY_AND_VIT_NOTES.md) |
+| **M9** | **DONE** | **隔离运行时 RKLLM/VLM 多模态推理与 Roofline 带宽墙建模** | NPU + LPDDR4X（DMC）+ 跨进程 `SCM_RIGHTS` `dma-buf` | `AF_UNIX SCM_RIGHTS` 1080P NV12 跨进程 `rtt_p50=0.393 ms`（比 `tmpfs_jpeg` 快 **`109.790x`**）；`Qwen2.5-1.5B W8A8` 交叉扫频测出 LPDDR4X 带宽硬墙 **`19.60–20.20 GB/s`**（`NPU 700→1000 MHz` 仅 `+1.54%`），`W8A8` vs `W8A8_G128` 实测差 `24%–52%`。[基准](./BENCHMARK_M7_M10.md#3-m9-rkllm-端侧大模型-roofline-带宽墙与跨进程-dma-buf-零拷贝-ipc) · [技术笔记](./M9_RKLLM_ROOFLINE_AND_IPC_NOTES.md) |
+| **M10** | **DONE** | **Perfetto 全栈飞行记录仪与单芯片异构 QoS 调度** | CPU（A76/A55）+ 3 核 NPU + DMC + 无锁 Shm | 无锁 `FlightRecorder`（CAS + 6×`atomic<uint64_t>`）ASan/TSan 0 竞态；`ev_probe` 分频后独立 50 Hz 仅 **`0.7332%`** 单核（共部署线程级 `0.461%–0.529%`）；`policy_c_adaptive` 将共部署 `miss25_pct` 从 `89.318%` 降至 **`18.993%`**（`4.7x`），`e2e_p99` 降 `4.57 ms`，LLM 保持 `6.022 tok/s`（`90.8%`）。[基准](./BENCHMARK_M7_M10.md#4-m10-perfetto-全栈飞行记录仪与单芯片异构-qos-调度) · [技术笔记](./M10_PERFETTO_AND_QOS_NOTES.md) |
 
 ---
 
