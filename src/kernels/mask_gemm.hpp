@@ -19,6 +19,8 @@ struct MaskTimings {
     double total_ms = 0.0;
     double dispatch_or_map_ms = 0.0;
     double compute_ms = 0.0;        // CPU loop time or OpenCL device kernel time
+    double import_ms = 0.0;         // Pure clImportMemoryARM time on cold miss (0 on cache hit)
+    bool dmabuf_cache_hit = false;
     bool device_timed = false;
 };
 

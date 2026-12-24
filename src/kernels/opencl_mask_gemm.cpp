@@ -1,11 +1,12 @@
 #include "kernels/opencl_mask_gemm.hpp"
 #include "kernels/opencl_minimal.hpp"
 
+#include <sys/stat.h>
+
 #include <chrono>
 #include <cstring>
 #include <mutex>
 #include <string>
-#include <unordered_map>
 #include <vector>
 
 namespace ev {
@@ -288,25 +289,16 @@ __kernel void mask_gemm_sigmoid_f32_native(
 }
 )CLC";
 
-struct DmabufKey {
-    int fd = -1;
-    std::size_t bytes = 0;
-    cl::cl_mem_flags flags = 0;
-    bool operator==(const DmabufKey& o) const noexcept {
-        return fd == o.fd && bytes == o.bytes && flags == o.flags;
-    }
-};
-
-struct DmabufKeyHash {
-    std::size_t operator()(const DmabufKey& k) const noexcept {
-        std::size_t h = std::hash<int>{}(k.fd);
-        h ^= std::hash<std::size_t>{}(k.bytes) + 0x9e3779b9u + (h << 6) + (h >> 2);
-        h ^= std::hash<cl::cl_mem_flags>{}(k.flags) + 0x9e3779b9u + (h << 6) + (h >> 2);
-        return h;
-    }
-};
-
 }  // namespace
+
+bool fstat_dmabuf_id(int fd, DmabufFileId& out) noexcept {
+    if (fd < 0) return false;
+    struct stat st{};
+    if (::fstat(fd, &st) != 0) return false;
+    out.dev = static_cast<std::uint64_t>(st.st_dev);
+    out.ino = static_cast<std::uint64_t>(st.st_ino);
+    return true;
+}
 
 struct OpenClMaskGemm::Impl {
     const cl::OpenClApi& api = cl::load_opencl_api();
@@ -328,8 +320,8 @@ struct OpenClMaskGemm::Impl {
     cl::ScopedKernel k_dmabuf_i8_t4;
     cl::ScopedKernel k_dmabuf_f16;
     cl::ScopedKernel k_dmabuf_f32;
-    std::unordered_map<DmabufKey, cl::ScopedMem, DmabufKeyHash> imported_cache;
-    std::mutex mu;
+    LruDmabufCache<cl::ScopedMem> imported_cache{64};
+    mutable std::mutex mu;
 
     cl::ScopedMem buf_coeffs;
     std::size_t cap_coeffs = 0;
@@ -432,12 +424,22 @@ struct OpenClMaskGemm::Impl {
         ready = true;
     }
 
-    cl::cl_mem get_or_import_dmabuf(int fd, std::size_t bytes, cl::cl_mem_flags flags, cl::cl_int& out_err) {
+    cl::cl_mem get_or_import_dmabuf(int fd, std::size_t bytes, cl::cl_mem_flags flags,
+                                    cl::cl_int& out_err, double& import_ms, bool& cache_hit) {
         out_err = cl::CL_SUCCESS;
-        const DmabufKey key{fd, bytes, flags};
-        auto it = imported_cache.find(key);
-        if (it != imported_cache.end() && it->second) {
-            return it->second.get();
+        import_ms = 0.0;
+        cache_hit = false;
+        DmabufFileId file_id;
+        if (!fstat_dmabuf_id(fd, file_id)) {
+            out_err = -1;
+            return nullptr;
+        }
+        const DmabufCacheKey key{file_id, bytes, static_cast<std::uint64_t>(flags)};
+        if (cl::ScopedMem* found = imported_cache.find(key)) {
+            if (*found) {
+                cache_hit = true;
+                return found->get();
+            }
         }
         const cl::cl_import_properties_arm props[] = {
             cl::CL_IMPORT_TYPE_ARM,
@@ -445,11 +447,13 @@ struct OpenClMaskGemm::Impl {
             0,
         };
         int fd_copy = fd;
+        const auto t_imp0 = Clock::now();
         cl::cl_mem mem = import_memory_arm(ctx.get(), flags, props, &fd_copy, bytes, &out_err);
+        import_ms = Ms(Clock::now() - t_imp0).count();
         if (!mem || out_err != cl::CL_SUCCESS) {
             return nullptr;
         }
-        imported_cache.emplace(key, cl::ScopedMem(mem, &api));
+        imported_cache.put(key, cl::ScopedMem(mem, &api));
         return mem;
     }
 
@@ -480,9 +484,31 @@ const std::string& OpenClMaskGemm::extensions() const { return impl_->dev_exts; 
 bool OpenClMaskGemm::supports_fp16() const { return impl_->has_fp16; }
 bool OpenClMaskGemm::supports_dmabuf_import() const { return impl_->has_dmabuf_import; }
 
+void OpenClMaskGemm::release_dmabuf(int fd) {
+    DmabufFileId file_id;
+    if (!fstat_dmabuf_id(fd, file_id)) return;
+    std::lock_guard<std::mutex> lock(impl_->mu);
+    impl_->imported_cache.erase_file_id(file_id);
+}
+
 void OpenClMaskGemm::clear_dmabuf_cache() {
     std::lock_guard<std::mutex> lock(impl_->mu);
     impl_->imported_cache.clear();
+}
+
+void OpenClMaskGemm::set_dmabuf_cache_capacity(std::size_t capacity) {
+    std::lock_guard<std::mutex> lock(impl_->mu);
+    impl_->imported_cache.set_capacity(capacity);
+}
+
+DmabufCacheStats OpenClMaskGemm::dmabuf_cache_stats() const {
+    std::lock_guard<std::mutex> lock(impl_->mu);
+    return impl_->imported_cache.stats();
+}
+
+void OpenClMaskGemm::reset_dmabuf_cache_stats() {
+    std::lock_guard<std::mutex> lock(impl_->mu);
+    impl_->imported_cache.reset_stats();
 }
 
 bool OpenClMaskGemm::run_full(const float* coeffs, std::size_t n_obj,
@@ -571,6 +597,8 @@ bool OpenClMaskGemm::run_full(const float* coeffs, std::size_t n_obj,
         timings->total_ms = total_ms;
         timings->compute_ms = dev_ms;
         timings->dispatch_or_map_ms = total_ms - dev_ms;
+        timings->import_ms = 0.0;
+        timings->dmabuf_cache_hit = false;
         timings->device_timed = dev_timed;
     }
     return true;
@@ -598,9 +626,13 @@ bool OpenClMaskGemm::run_full_dmabuf(const float* coeffs, std::size_t n_obj,
     }
 
     cl::cl_int err = 0;
-    cl::cl_mem bp = impl_->get_or_import_dmabuf(proto.fd, proto.bytes, cl::CL_MEM_READ_ONLY, err);
+    double imp_p_ms = 0.0, imp_o_ms = 0.0;
+    bool hit_p = false, hit_o = false;
+    cl::cl_mem bp = impl_->get_or_import_dmabuf(proto.fd, proto.bytes, cl::CL_MEM_READ_ONLY,
+                                                err, imp_p_ms, hit_p);
     if (!bp || err != cl::CL_SUCCESS) return false;
-    cl::cl_mem bo = impl_->get_or_import_dmabuf(out_dmabuf_fd, out_bytes, cl::CL_MEM_WRITE_ONLY, err);
+    cl::cl_mem bo = impl_->get_or_import_dmabuf(out_dmabuf_fd, out_bytes, cl::CL_MEM_WRITE_ONLY,
+                                                err, imp_o_ms, hit_o);
     if (!bo || err != cl::CL_SUCCESS) return false;
 
     // Upload only tiny coeffs (<= 3.84 KB for N=30).
@@ -667,6 +699,8 @@ bool OpenClMaskGemm::run_full_dmabuf(const float* coeffs, std::size_t n_obj,
         timings->total_ms = total_ms;
         timings->compute_ms = dev_ms;
         timings->dispatch_or_map_ms = total_ms - dev_ms;
+        timings->import_ms = imp_p_ms + imp_o_ms;
+        timings->dmabuf_cache_hit = hit_p && hit_o;
         timings->device_timed = dev_timed;
     }
     return true;

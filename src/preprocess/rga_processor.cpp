@@ -191,4 +191,42 @@ bool RgaProcessor::letterbox_to_rgb(const FrameBuffer& src, RgaRgbTarget& target
     return true;
 }
 
+bool RgaProcessor::crop_resize_nv12_to_rgb(const FrameBuffer& src, int crop_x, int crop_y, int crop_w, int crop_h,
+                                           std::uint8_t* dst_rgb, int dst_w, int dst_h) {
+    if (src.format != PixelFormat::NV12 || src.dma_fd < 0 || !dst_rgb ||
+        src.width <= 0 || src.height <= 0 || src.hor_stride < src.width || src.ver_stride < src.height ||
+        (src.hor_stride % 16) != 0 || (src.ver_stride % 2) != 0 ||
+        dst_w <= 0 || dst_h <= 0 || (dst_w % 16) != 0 || (dst_h % 2) != 0) {
+        return false;
+    }
+    int x0 = crop_x & ~1;
+    int y0 = crop_y & ~1;
+    x0 = (x0 < 0) ? 0 : x0;
+    y0 = (y0 < 0) ? 0 : y0;
+    if (x0 >= src.width - 16) x0 = (src.width - 16) & ~1;
+    if (y0 >= src.height - 16) y0 = (src.height - 16) & ~1;
+    int cw = (crop_w + 1) & ~1;
+    int ch = (crop_h + 1) & ~1;
+    if (cw < 16) cw = 16;
+    if (ch < 16) ch = 16;
+    if (x0 + cw > src.width) cw = (src.width - x0) & ~1;
+    if (y0 + ch > src.height) ch = (src.height - y0) & ~1;
+    if (cw < 2 || ch < 2) return false;
+
+    const auto input = wrapbuffer_fd_t(src.dma_fd, src.width, src.height,
+                                       src.hor_stride, src.ver_stride, RK_FORMAT_YCbCr_420_SP);
+    const auto output = wrapbuffer_virtualaddr_t(dst_rgb, dst_w, dst_h, dst_w, dst_h, RK_FORMAT_RGB_888);
+    const im_rect src_rect{x0, y0, cw, ch};
+    const im_rect dst_rect{0, 0, dst_w, dst_h};
+    const IM_STATUS checked = imcheck(input, output, src_rect, dst_rect);
+    if (checked != IM_STATUS_NOERROR && checked != IM_STATUS_SUCCESS) {
+        return false;
+    }
+    im_opt_t options{};
+    options.core = IM_SCHEDULER_RGA3_CORE0 | IM_SCHEDULER_RGA3_CORE1;
+    const IM_STATUS status = improcess(input, output, {}, src_rect, dst_rect, {},
+                                       -1, nullptr, &options, IM_SYNC);
+    return status == IM_STATUS_SUCCESS;
+}
+
 }  // namespace ev

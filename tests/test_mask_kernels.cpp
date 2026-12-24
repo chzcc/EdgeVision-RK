@@ -1,5 +1,15 @@
 #include "kernels/mask_gemm.hpp"
 #include "kernels/neon_postprocess.hpp"
+#include "kernels/opencl_mask_gemm.hpp"
+
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#if defined(__linux__) && !defined(__SANITIZE_THREAD__)
+#include <linux/dma-heap.h>
+#include <sys/ioctl.h>
+#include <sys/mman.h>
+#endif
 
 #include <algorithm>
 #include <array>
@@ -331,6 +341,163 @@ void test_unpack_proto() {
     }
 }
 
+void test_dmabuf_cache_fd_reuse() {
+    // 1. Deterministic POSIX (st_dev, st_ino) + bounded LRU + fd-reuse test (runs on Release/ASan/TSan).
+    auto make_temp_fd = []() -> int {
+        char tmpl[] = "/tmp/ev_dmabuf_cache_test_XXXXXX";
+        const int fd = ::mkstemp(tmpl);
+        if (fd >= 0) {
+            ::unlink(tmpl);
+            const char zero[16] = {};
+            const ssize_t w = ::write(fd, zero, sizeof(zero));
+            (void)w;
+        }
+        return fd;
+    };
+
+    const int fd_a = make_temp_fd();
+    expect(fd_a >= 0, "mkstemp fd_a failed");
+    ev::DmabufFileId id_a{};
+    expect(ev::fstat_dmabuf_id(fd_a, id_a), "fstat_dmabuf_id(fd_a) failed");
+
+    ev::LruDmabufCache<int> cache(2);
+    const ev::DmabufCacheKey key_a{id_a, 4096, 1};
+    expect(cache.find(key_a) == nullptr, "initial lookup should miss");
+    cache.put(key_a, 101);
+    int* hit_a = cache.find(key_a);
+    expect(hit_a && *hit_a == 101, "expected hit for key_a");
+
+    // Close fd_a and immediately allocate fd_b so kernel reuses the exact same fd number.
+    ::close(fd_a);
+    const int fd_b = make_temp_fd();
+    expect(fd_b >= 0, "mkstemp fd_b failed");
+    expect(fd_b == fd_a, "expected kernel to reuse fd integer after close");
+
+    ev::DmabufFileId id_b{};
+    expect(ev::fstat_dmabuf_id(fd_b, id_b), "fstat_dmabuf_id(fd_b) failed");
+    expect(!(id_a == id_b), "distinct files must have distinct (st_dev, st_ino)");
+
+    const ev::DmabufCacheKey key_b{id_b, 4096, 1};
+    expect(cache.find(key_b) == nullptr, "reused fd number must NOT hit old cache entry");
+    cache.put(key_b, 202);
+
+    // LRU capacity = 2: inserting key_c must evict least-recently-used key_a (not key_b).
+    const int fd_c = make_temp_fd();
+    expect(fd_c >= 0, "mkstemp fd_c failed");
+    ev::DmabufFileId id_c{};
+    expect(ev::fstat_dmabuf_id(fd_c, id_c), "fstat_dmabuf_id(fd_c) failed");
+    const ev::DmabufCacheKey key_c{id_c, 4096, 1};
+    cache.put(key_c, 303);
+
+    auto st = cache.stats();
+    expect(st.entries == 2 && st.evictions == 1, "LRU eviction count mismatch");
+    expect(cache.find(key_a) == nullptr, "LRU should have evicted key_a");
+    expect(cache.find(key_b) != nullptr && *cache.find(key_b) == 202, "key_b should remain cached");
+    expect(cache.erase_file_id(id_b) == 1, "explicit erase_file_id should remove key_b");
+    expect(cache.find(key_b) == nullptr, "key_b must miss after explicit invalidation");
+
+    ::close(fd_b);
+    ::close(fd_c);
+
+#if defined(__linux__) && !defined(__SANITIZE_THREAD__)
+    // 2. On-board hardware OpenCL cl_arm_import_memory_dma_buf fd-reuse regression test.
+    auto alloc_heap = [](std::size_t bytes) -> int {
+        for (const char* path : {"/dev/dma_heap/system-uncached", "/dev/dma_heap/system"}) {
+            const int heap = ::open(path, O_RDONLY | O_CLOEXEC);
+            if (heap < 0) continue;
+            dma_heap_allocation_data alloc{};
+            alloc.len = bytes;
+            alloc.fd_flags = O_RDWR | O_CLOEXEC;
+            const int rc = ::ioctl(heap, DMA_HEAP_IOCTL_ALLOC, &alloc);
+            ::close(heap);
+            if (rc == 0) return static_cast<int>(alloc.fd);
+        }
+        return -1;
+    };
+
+    auto& cl_gemm = ev::OpenClMaskGemm::instance();
+    if (cl_gemm.supports_dmabuf_import()) {
+        constexpr int kC = 32, kH = 16, kW = 16;
+        constexpr std::size_t kHW = kH * kW;
+        constexpr std::size_t kN = 4;
+        const std::size_t proto_bytes = static_cast<std::size_t>(kC) * kH * kW * sizeof(float);
+        const std::size_t out_bytes = kN * kHW * sizeof(float);
+        const int pfd_a = alloc_heap(proto_bytes);
+        const int ofd_a = alloc_heap(out_bytes);
+        if (pfd_a >= 0 && ofd_a >= 0) {
+            auto fill_f32 = [](int fd, std::size_t bytes, float val) {
+                void* ptr = ::mmap(nullptr, bytes, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+                expect(ptr != MAP_FAILED, "mmap dma-buf failed");
+                auto* f = static_cast<float*>(ptr);
+                std::fill(f, f + bytes / sizeof(float), val);
+                ::munmap(ptr, bytes);
+            };
+            fill_f32(pfd_a, proto_bytes, 1.0f);
+            std::vector<float> coeffs(kN * kC, 0.0f);
+            for (std::size_t i = 0; i < kN; ++i) coeffs[i * kC] = 1.0f;
+
+            cl_gemm.clear_dmabuf_cache();
+            cl_gemm.reset_dmabuf_cache_stats();
+            ev::ProtoDmabufDesc pd{};
+            pd.fd = pfd_a;
+            pd.bytes = proto_bytes;
+            pd.c = kC;
+            pd.h = kH;
+            pd.w = kW;
+            pd.c2 = 1;
+            pd.w_stride = kW;
+            pd.is_nc1hwc2 = false;
+            pd.is_int8 = false;
+            pd.is_fp16 = false;
+
+            ev::MaskTimings mt1{};
+            expect(cl_gemm.run_full_dmabuf(coeffs.data(), kN, pd, ofd_a, out_bytes, &mt1),
+                   "first run_full_dmabuf failed");
+            auto cs1 = cl_gemm.dmabuf_cache_stats();
+            expect(cs1.misses == 2 && cs1.hits == 0, "first run should miss twice (proto + out)");
+
+            // Close output DMA-BUF A and allocate B immediately (same size, same fd number!).
+            ::close(ofd_a);
+            const int ofd_b = alloc_heap(out_bytes);
+            expect(ofd_b >= 0, "alloc out dma-buf B failed");
+            expect(ofd_b == ofd_a, "expected DMA-BUF fd reuse (ofd_b == ofd_a)");
+
+            fill_f32(ofd_b, out_bytes, -99.0f);
+            fill_f32(pfd_a, proto_bytes, 2.0f);
+            ev::MaskTimings mt2{};
+            expect(cl_gemm.run_full_dmabuf(coeffs.data(), kN, pd, ofd_b, out_bytes, &mt2),
+                   "second run_full_dmabuf failed");
+            auto cs2 = cl_gemm.dmabuf_cache_stats();
+            expect(cs2.misses == 3 && cs2.hits == 1,
+                   "reused DMA-BUF fd B must MISS cache (not reuse A's cl_mem)");
+
+            // Verify GPU actually wrote sigmoid(2.0) into B.
+            void* out_ptr = ::mmap(nullptr, out_bytes, PROT_READ, MAP_SHARED, ofd_b, 0);
+            expect(out_ptr != MAP_FAILED, "mmap out_b failed");
+            const float expected = 1.0f / (1.0f + std::exp(-2.0f));
+            const float got0 = static_cast<const float*>(out_ptr)[0];
+            ::munmap(out_ptr, out_bytes);
+            expect(std::abs(got0 - expected) < 0.02f, "output DMA-BUF B value mismatch");
+
+            cl_gemm.release_dmabuf(ofd_b);
+            cl_gemm.release_dmabuf(pfd_a);
+            auto cs3 = cl_gemm.dmabuf_cache_stats();
+            // Only the already-closed ofd_a entry remains (awaiting LRU eviction), proving
+            // ofd_a and ofd_b had distinct (st_dev, st_ino) keys despite sharing the same fd int.
+            expect(cs3.entries == 1, "expected only closed ofd_a entry to remain after releasing ofd_b and pfd_a");
+            cl_gemm.clear_dmabuf_cache();
+            expect(cl_gemm.dmabuf_cache_stats().entries == 0, "clear_dmabuf_cache should empty cache");
+            ::close(ofd_b);
+            ::close(pfd_a);
+            std::cout << "test_dmabuf_cache_fd_reuse (OpenCL HW) PASSED\n";
+        } else {
+            if (pfd_a >= 0) ::close(pfd_a);
+            if (ofd_a >= 0) ::close(ofd_a);
+        }
+    }
+#endif
+}
+
 }  // namespace
 
 int main() {
@@ -339,6 +506,7 @@ int main() {
         test_roi_mask_gemm();
         test_unpack_proto();
         test_backend_selector();
+        test_dmabuf_cache_fd_reuse();
     } catch (const std::exception& err) {
         std::cerr << "test_mask_kernels FAILED: " << err.what() << '\n';
         return EXIT_FAILURE;

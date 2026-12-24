@@ -613,6 +613,47 @@ int run_seg(const Args& args) {
         bench_mask("scalar", ev::MaskBackend::Scalar, true);
         bench_mask("neon", ev::MaskBackend::Neon, true);
     }
+    // B2-2: Measure cold clImportMemoryARM cost separately (N=30, cache cleared before each run).
+    if (out_dmabuf_fd >= 0 && ev::OpenClMaskGemm::instance().supports_dmabuf_import()) {
+        constexpr std::size_t kColdN = 30;
+        constexpr int kColdIters = 30;
+        std::vector<float> cold_coeffs(kColdN * static_cast<std::size_t>(pc));
+        for (std::size_t i = 0; i < cold_coeffs.size(); ++i) {
+            cold_coeffs[i] = static_cast<float>(static_cast<int>(i % 19) - 9) * 0.04f;
+        }
+        std::vector<double> imp_ms, tot_cold_ms;
+        imp_ms.reserve(kColdIters);
+        tot_cold_ms.reserve(kColdIters);
+        bool cold_ok = true;
+        for (int r = 0; r < kColdIters; ++r) {
+            ev::OpenClMaskGemm::instance().clear_dmabuf_cache();
+            ev::MaskTimings mt;
+            if (!ev::OpenClMaskGemm::instance().run_full_dmabuf(
+                    cold_coeffs.data(), kColdN, proto_dmabuf, out_dmabuf_fd, out_dmabuf_bytes, &mt)) {
+                cold_ok = false;
+                break;
+            }
+            if (mt.dmabuf_cache_hit) {
+                cold_ok = false;
+                break;
+            }
+            imp_ms.push_back(mt.import_ms);
+            tot_cold_ms.push_back(mt.total_ms);
+        }
+        if (cold_ok && !imp_ms.empty()) {
+            const auto si = summarize(imp_ms);
+            const auto st = summarize(tot_cold_ms);
+            std::cout << std::fixed << std::setprecision(4)
+                      << "OPENCL_DMABUF_COLD_IMPORT n=" << kColdN
+                      << " iters=" << kColdIters
+                      << " import_p50_ms=" << si.p50
+                      << " import_p99_ms=" << si.p99
+                      << " total_cold_p50_ms=" << st.p50
+                      << " total_cold_p99_ms=" << st.p99 << "\n";
+        } else {
+            std::cout << "OPENCL_DMABUF_COLD_IMPORT status=FAILED\n";
+        }
+    }
     ev::OpenClMaskGemm::instance().clear_dmabuf_cache();
     if (out_dmabuf_ptr) munmap(out_dmabuf_ptr, out_dmabuf_bytes);
     if (out_dmabuf_fd >= 0) close(out_dmabuf_fd);

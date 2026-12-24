@@ -3,6 +3,7 @@
 #include "common/logger.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <exception>
 #include <stdexcept>
 #include <utility>
@@ -81,6 +82,9 @@ void NpuPool::process(const Processor& processor) {
     std::shared_ptr<const FrameBuffer> frame;
     while (input_.pop(frame)) {
         InferenceResult result;
+        const auto t_start = std::chrono::steady_clock::now();
+        result.worker_start_us = std::chrono::duration_cast<std::chrono::microseconds>(
+            t_start.time_since_epoch()).count();
         try {
             result.ok = processor(*frame, result);
         } catch (const std::exception& error) {
@@ -90,6 +94,8 @@ void NpuPool::process(const Processor& processor) {
             result.ok = false;
             EV_LOG_ERROR("NPU worker failed for frame ", frame->frame_id);
         }
+        result.worker_done_us = std::chrono::duration_cast<std::chrono::microseconds>(
+            std::chrono::steady_clock::now().time_since_epoch()).count();
         if (!result.ok) {
             result.detections.clear();
         }

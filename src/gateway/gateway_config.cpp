@@ -226,6 +226,8 @@ GatewayConfig load_gateway_config(const std::string& path) {
             else if (key == "loop") cfg.input.loop = parse_bool(val);
             else if (key == "max_frames") cfg.input.max_frames = parse_u64(val);
             else if (key == "hold_after_eof_s") cfg.input.hold_after_eof_s = parse_int(val);
+            else if (key == "decoder_immediate_out") cfg.input.decoder_immediate_out = parse_bool(val);
+            else if (key == "decoder_buffer_limit") cfg.input.decoder_buffer_limit = parse_int(val);
         } else if (section == "output") {
             if (key == "rtsp_url") cfg.output.rtsp_url = unquote(val);
             else if (key == "bitrate") cfg.output.bitrate = parse_int(val);
@@ -257,6 +259,7 @@ GatewayConfig load_gateway_config(const std::string& path) {
             else if (key == "clip_vocab") cfg.multimodal.clip_vocab = unquote(val);
             else if (key == "clip_merges") cfg.multimodal.clip_merges = unquote(val);
             else if (key == "llm_model") cfg.multimodal.llm_model = unquote(val);
+            else if (key == "llm_enabled") cfg.multimodal.llm_enabled = parse_bool(val);
             else if (key == "llm_max_new_tokens") cfg.multimodal.llm_max_new_tokens = parse_int(val);
             else if (key == "llm_max_context_len") cfg.multimodal.llm_max_context_len = parse_int(val);
             else if (key == "llm_cpu_mask") cfg.multimodal.llm_cpu_mask = static_cast<std::uint32_t>(parse_u64(val));

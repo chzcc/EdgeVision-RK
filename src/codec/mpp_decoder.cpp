@@ -13,7 +13,7 @@
 namespace ev {
 namespace {
 
-constexpr int buffer_limit = 24;
+constexpr int default_buffer_limit = 24;
 
 bool succeeded(MPP_RET status, const char* operation) {
     if (status == MPP_OK) return true;
@@ -61,7 +61,7 @@ struct MppDecoder::Impl {
         auto new_group = std::make_shared<BufferGroup>();
         if (!bytes || !succeeded(mpp_buffer_group_get_internal(&new_group->value, MPP_BUFFER_TYPE_DRM),
                                   "create decoder DRM buffer group") ||
-            !succeeded(mpp_buffer_group_limit_config(new_group->value, bytes, buffer_limit),
+            !succeeded(mpp_buffer_group_limit_config(new_group->value, bytes, buf_limit),
                        "configure decoder DRM buffer group") ||
             !succeeded(api->control(context, MPP_DEC_SET_EXT_BUF_GROUP, new_group->value),
                        "bind decoder DRM buffer group")) {
@@ -73,7 +73,8 @@ struct MppDecoder::Impl {
         }
         EV_LOG_INFO("MPP decoder NV12 visible=", mpp_frame_get_width(information), 'x', mpp_frame_get_height(information),
                     " stride=", mpp_frame_get_hor_stride(information), 'x', mpp_frame_get_ver_stride(information),
-                    " buffer_bytes=", bytes, " max_buffers=", buffer_limit);
+                    " buffer_bytes=", bytes, " max_buffers=", buf_limit,
+                    " immediate_out=", immediate_out ? 1 : 0);
         return true;
     }
 
@@ -81,6 +82,8 @@ struct MppDecoder::Impl {
     MppApi* api = nullptr;
     std::shared_ptr<BufferGroup> group;
     RK_S64 output_timeout = 0;
+    int buf_limit = default_buffer_limit;
+    bool immediate_out = false;
     bool initialized = false;
 };
 
@@ -88,7 +91,13 @@ MppDecoder::MppDecoder() = default;
 MppDecoder::~MppDecoder() = default;
 
 bool MppDecoder::open() {
+    return open(MppDecoderOptions{});
+}
+
+bool MppDecoder::open(const MppDecoderOptions& options) {
     auto decoder = std::make_shared<Impl>();
+    decoder->buf_limit = options.buffer_limit > 0 ? options.buffer_limit : default_buffer_limit;
+    decoder->immediate_out = options.immediate_out;
     if (!succeeded(mpp_create(&decoder->context, &decoder->api), "create MPP decoder")) return false;
     const auto context = decoder->context;
     auto* api = decoder->api;
@@ -96,8 +105,18 @@ bool MppDecoder::open() {
     RK_S64 input_timeout_ms = 15;
     if (!succeeded(api->control(context, MPP_DEC_SET_PARSER_SPLIT_MODE, &split), "set H.264 access-unit input") ||
         !succeeded(api->control(context, MPP_SET_INPUT_TIMEOUT, &input_timeout_ms), "set decoder input timeout") ||
-        !succeeded(api->control(context, MPP_SET_OUTPUT_TIMEOUT, &decoder->output_timeout), "set decoder output timeout") ||
-        !succeeded(mpp_init(context, MPP_CTX_DEC, MPP_VIDEO_CodingAVC), "initialize H.264 decoder")) {
+        !succeeded(api->control(context, MPP_SET_OUTPUT_TIMEOUT, &decoder->output_timeout), "set decoder output timeout")) {
+        return false;
+    }
+    if (options.immediate_out) {
+        RK_U32 imm = 1;
+        if (!succeeded(api->control(context, MPP_DEC_SET_IMMEDIATE_OUT, &imm),
+                       "enable MPP_DEC_SET_IMMEDIATE_OUT")) {
+            EV_LOG_WARN("MPP_DEC_SET_IMMEDIATE_OUT failed, continuing with default reorder mode");
+            decoder->immediate_out = false;
+        }
+    }
+    if (!succeeded(mpp_init(context, MPP_CTX_DEC, MPP_VIDEO_CodingAVC), "initialize H.264 decoder")) {
         return false;
     }
     decoder->initialized = true;

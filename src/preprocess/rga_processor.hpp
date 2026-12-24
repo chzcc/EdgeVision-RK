@@ -41,6 +41,10 @@ public:
     // RGB888 strides are in pixels. RGA3 resizes only the visible rectangle.
     bool letterbox_rgb_to_rgb(const FrameBuffer& src, RgaRgbTarget& target,
                               LetterboxInfo& info, std::uint8_t pad_value = 114);
+    // Hardware crop+resize directly from NV12 DMA-BUF to packed RGB888 (e.g. 224x224 for CLIP/thumbnail),
+    // avoiding uncached CPU reads of the full 1080P NV12 buffer. dst_w must be a multiple of 16.
+    bool crop_resize_nv12_to_rgb(const FrameBuffer& src, int crop_x, int crop_y, int crop_w, int crop_h,
+                                 std::uint8_t* dst_rgb, int dst_w, int dst_h);
 
 private:
     bool letterbox_to_rgb(const FrameBuffer& src, RgaRgbTarget& target, LetterboxInfo& info,

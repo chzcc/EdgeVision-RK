@@ -16,6 +16,8 @@ struct GatewayInputConfig {
     bool loop = false;
     std::uint64_t max_frames = 0;
     int hold_after_eof_s = 0;
+    bool decoder_immediate_out = false;
+    int decoder_buffer_limit = 24;
 };
 
 struct GatewayOutputConfig {
@@ -47,6 +49,7 @@ struct GatewayMultimodalConfig {
     std::string clip_vocab;
     std::string clip_merges;
     std::string llm_model;
+    bool llm_enabled = true;
     int llm_max_new_tokens = 48;
     int llm_max_context_len = 512;
     std::uint32_t llm_cpu_mask = 0x0f;  // A55 CPU 0..3

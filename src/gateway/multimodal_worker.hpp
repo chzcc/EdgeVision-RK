@@ -20,6 +20,9 @@ struct SharedGatewayTelemetry {
     std::atomic<std::uint64_t> mm_clip_total_us{0};
     std::atomic<std::uint64_t> mm_llm_total_us{0};
     std::atomic<std::uint64_t> mm_last_e2e_us{0};
+    std::atomic<std::uint64_t> crop_rga_ok{0};
+    std::atomic<std::uint64_t> crop_cpu_fallback{0};
+    std::atomic<std::uint64_t> crop_total_us{0};
     std::atomic<std::uint64_t> mm_mqtt_sent{0};
     std::atomic<std::uint64_t> mm_mqtt_drops{0};
     std::atomic<std::uint16_t> mm_http_port{0};

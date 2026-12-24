@@ -19,6 +19,8 @@ struct InferenceResult {
     std::vector<Detection> detections;
     double preprocess_ms = 0;
     InferTimings timings;
+    std::int64_t worker_start_us = 0;
+    std::int64_t worker_done_us = 0;
     int channel_id = 0;
 };
 

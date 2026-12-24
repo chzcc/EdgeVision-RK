@@ -12,11 +12,18 @@
 #include <opencv2/imgproc.hpp>
 #include <rknn_api.h>
 
+#include <fcntl.h>
+#include <sys/epoll.h>
+#include <sys/timerfd.h>
+#include <unistd.h>
+
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
@@ -24,6 +31,7 @@
 #include <random>
 #include <sstream>
 #include <string>
+#include <thread>
 #include <unordered_set>
 #include <vector>
 
@@ -76,11 +84,121 @@ std::vector<std::size_t> parse_csv_sizes(const std::string& s) {
     return out;
 }
 
+struct DmcSummary {
+    int samples = 0;
+    int transitions = 0;
+    double mean_load_pct = 0.0;
+    double p95_load_pct = 0.0;
+    double mean_freq_mhz = 0.0;
+    double bw_gbs() const { return (mean_freq_mhz * 16.0 / 1000.0) * (mean_load_pct / 100.0); }
+};
+
+class DmcSampler {
+public:
+    explicit DmcSampler(int hz) : hz_(hz) {}
+    ~DmcSampler() { stop(); }
+
+    void start() {
+        if (hz_ <= 0 || running_.exchange(true)) return;
+        stop_flag_.store(false, std::memory_order_relaxed);
+        thread_ = std::thread([this]() { run(); });
+    }
+
+    DmcSummary stop() {
+        DmcSummary out{};
+        if (!running_.exchange(false)) return out;
+        stop_flag_.store(true, std::memory_order_relaxed);
+        if (thread_.joinable()) thread_.join();
+        if (!loads_.empty()) {
+            out.samples = static_cast<int>(loads_.size());
+            out.transitions = transitions_;
+            double sl = 0.0, sf = 0.0;
+            for (double v : loads_) sl += v;
+            for (double v : freqs_mhz_) sf += v;
+            out.mean_load_pct = sl / static_cast<double>(loads_.size());
+            out.p95_load_pct = pct(loads_, 0.95);
+            out.mean_freq_mhz = sf / static_cast<double>(freqs_mhz_.size());
+        }
+        loads_.clear();
+        freqs_mhz_.clear();
+        transitions_ = 0;
+        return out;
+    }
+
+private:
+    static bool parse_dmc(const char* buf, double& load_pct, double& freq_mhz) {
+        char* end = nullptr;
+        const unsigned long ld = std::strtoul(buf, &end, 10);
+        if (end == buf || *end != '@') return false;
+        const unsigned long hz = std::strtoul(end + 1, nullptr, 10);
+        load_pct = static_cast<double>(ld);
+        freq_mhz = static_cast<double>(hz) / 1e6;
+        return true;
+    }
+
+    void run() {
+        const int fd = ::open("/sys/class/devfreq/dmc/load", O_RDONLY | O_CLOEXEC);
+        const int tfd = ::timerfd_create(CLOCK_MONOTONIC, TFD_NONBLOCK | TFD_CLOEXEC);
+        const int epfd = ::epoll_create1(EPOLL_CLOEXEC);
+        if (fd < 0 || tfd < 0 || epfd < 0) {
+            if (fd >= 0) ::close(fd);
+            if (tfd >= 0) ::close(tfd);
+            if (epfd >= 0) ::close(epfd);
+            return;
+        }
+        const long period_ns = 1000000000L / std::max(1, hz_);
+        struct itimerspec its{};
+        its.it_value.tv_nsec = period_ns;
+        its.it_interval.tv_nsec = period_ns;
+        ::timerfd_settime(tfd, 0, &its, nullptr);
+
+        struct epoll_event ev{};
+        ev.events = EPOLLIN;
+        ev.data.fd = tfd;
+        ::epoll_ctl(epfd, EPOLL_CTL_ADD, tfd, &ev);
+
+        char buf[64];
+        char prev[64] = {};
+        struct epoll_event events[1];
+        while (!stop_flag_.load(std::memory_order_relaxed)) {
+            const int n = ::epoll_wait(epfd, events, 1, 20);
+            if (n > 0) {
+                std::uint64_t exp = 0;
+                const ssize_t r = ::read(tfd, &exp, sizeof(exp));
+                (void)r;
+                const ssize_t got = ::pread(fd, buf, sizeof(buf) - 1, 0);
+                if (got > 0) {
+                    buf[got] = '\0';
+                    double lp = 0.0, fm = 0.0;
+                    if (parse_dmc(buf, lp, fm)) {
+                        loads_.push_back(lp);
+                        freqs_mhz_.push_back(fm);
+                        if (prev[0] != '\0' && std::strcmp(buf, prev) != 0) ++transitions_;
+                        std::memcpy(prev, buf, static_cast<std::size_t>(got) + 1);
+                    }
+                }
+            }
+        }
+        ::close(epfd);
+        ::close(tfd);
+        ::close(fd);
+    }
+
+    int hz_ = 0;
+    std::atomic<bool> running_{false};
+    std::atomic<bool> stop_flag_{false};
+    std::thread thread_;
+    std::vector<double> loads_;
+    std::vector<double> freqs_mhz_;
+    int transitions_ = 0;
+};
+
 int run_index_bench(const std::string& csv_out, const std::vector<std::size_t>& sizes,
-                    const std::vector<std::size_t>& thread_counts, bool pin_a76) {
+                    const std::vector<std::size_t>& thread_counts, bool pin_a76,
+                    int num_queries, int dmc_sample_hz) {
     constexpr std::size_t kDim = 512;
     constexpr std::size_t kK = 5;
-    constexpr int kQueries = 50;
+    const int kQueries = std::max(1, num_queries);
     const std::array<std::pair<const char*, ev::SearchBackend>, 4> backends{{
         {"scalar_fp32", ev::SearchBackend::ScalarFp32},
         {"neon_fp32", ev::SearchBackend::NeonFp32},
@@ -96,7 +214,8 @@ int run_index_bench(const std::string& csv_out, const std::vector<std::size_t>& 
     std::ofstream csv;
     if (!csv_out.empty()) {
         csv.open(csv_out);
-        csv << "num_vecs,dim,threads,backend,mem_mb,p50_us,p99_us,eff_bw_gbs,top1_parity,top5_recall\n";
+        csv << "num_vecs,dim,threads,backend,mem_mb,p50_us,p99_us,eff_bw_gbs,top1_parity,top5_recall,"
+            << "dmc_samples,dmc_transitions,dmc_load_mean_pct,dmc_load_p95_pct,dmc_freq_mean_mhz,dmc_bw_gbs\n";
     }
 
     std::mt19937 rng(20261222);
@@ -146,6 +265,8 @@ int run_index_bench(const std::string& csv_out, const std::vector<std::size_t>& 
                 times_us.reserve(kQueries);
                 int top1_ok = 0;
                 int top5_hit = 0;
+                DmcSampler dmc(dmc_sample_hz);
+                if (dmc_sample_hz > 0) dmc.start();
                 for (int q = 0; q < kQueries; ++q) {
                     const auto t0 = Clock::now();
                     pool.top_k(idx, queries[q].data(), kK, bk, hits);
@@ -162,6 +283,8 @@ int run_index_bench(const std::string& csv_out, const std::vector<std::size_t>& 
                         if (ref_set.count(h.id)) ++top5_hit;
                     }
                 }
+                const DmcSummary ds = dmc.stop();
+                const double dmc_bw = ds.bw_gbs();
                 const double p50 = pct(times_us, 0.50);
                 const double p99 = pct(times_us, 0.99);
                 const double mem_bytes = static_cast<double>(idx.memory_bytes(bk));
@@ -177,10 +300,21 @@ int run_index_bench(const std::string& csv_out, const std::vector<std::size_t>& 
                           << " p50_us=" << p50 << " p99_us=" << p99
                           << " eff_bw_gbs=" << bw_gbs
                           << " top1=" << top1_pct << "%"
-                          << " top5=" << top5_pct << "%\n";
+                          << " top5=" << top5_pct << "%";
+                if (dmc_sample_hz > 0) {
+                    std::cout << " dmc_samples=" << ds.samples
+                              << " dmc_transitions=" << ds.transitions
+                              << " dmc_load_mean_pct=" << ds.mean_load_pct
+                              << " dmc_load_p95_pct=" << ds.p95_load_pct
+                              << " dmc_freq_mean_mhz=" << ds.mean_freq_mhz
+                              << " dmc_bw_gbs=" << dmc_bw;
+                }
+                std::cout << "\n";
                 if (csv.is_open()) {
                     csv << n << "," << kDim << "," << th << "," << name << "," << mem_mb << ","
-                        << p50 << "," << p99 << "," << bw_gbs << "," << top1_pct << "," << top5_pct << "\n";
+                        << p50 << "," << p99 << "," << bw_gbs << "," << top1_pct << "," << top5_pct << ","
+                        << ds.samples << "," << ds.transitions << "," << ds.mean_load_pct << ","
+                        << ds.p95_load_pct << "," << ds.mean_freq_mhz << "," << dmc_bw << "\n";
                 }
             }
         }
@@ -358,15 +492,221 @@ int run_vit_ab(const std::string& eval_dir, const std::string& img_list,
     return 0;
 }
 
+struct GalleryItem {
+    std::string id;
+    std::string label;
+    bool is_gt = false;
+    std::string path;
+};
+
+std::string json_escape(const std::string& s) {
+    std::string out;
+    out.reserve(s.size() + 4);
+    for (unsigned char c : s) {
+        if (c == '\\') out += "\\\\";
+        else if (c == '"') out += "\\\"";
+        else if (c == '\n') out += "\\n";
+        else if (c == '\r') out += "\\r";
+        else if (c == '\t') out += "\\t";
+        else out.push_back(static_cast<char>(c));
+    }
+    return out;
+}
+
+std::vector<GalleryItem> load_gallery(const std::string& path) {
+    std::vector<GalleryItem> out;
+    std::ifstream in(path);
+    std::string line;
+    while (std::getline(in, line)) {
+        if (line.empty()) continue;
+        std::stringstream ss(line);
+        std::string id, label, is_gt_s, img_path;
+        if (!std::getline(ss, id, '|') || !std::getline(ss, label, '|') ||
+            !std::getline(ss, is_gt_s, '|') || !std::getline(ss, img_path)) {
+            continue;
+        }
+        out.push_back(GalleryItem{id, label, is_gt_s == "1", img_path});
+    }
+    return out;
+}
+
+int run_distractor_search(const std::string& gallery_file,
+                          const std::string& text_model,
+                          const std::string& queries_file,
+                          const std::string& img_model,
+                          std::size_t threads,
+                          bool pin_a76,
+                          const std::string& out_json) {
+    const auto gallery = load_gallery(gallery_file);
+    const auto queries = load_queries(queries_file);
+    if (gallery.empty() || queries.empty()) {
+        std::cerr << "Empty gallery (" << gallery.size() << ") or queries (" << queries.size() << ")\n";
+        return 1;
+    }
+
+    ev::RknnClipImage img_enc(img_model, RKNN_NPU_CORE_0);
+    if (!img_enc.init()) return 1;
+    ev::RknnClipText txt_enc(text_model, RKNN_NPU_CORE_0);
+    if (!txt_enc.init()) return 1;
+
+    ev::VectorIndex vidx(img_enc.embedding_dim());
+    vidx.reserve(gallery.size());
+    std::vector<GalleryItem> loaded;
+    loaded.reserve(gallery.size());
+    std::vector<double> img_ms;
+    img_ms.reserve(gallery.size());
+    int gt_count = 0;
+    int dist_count = 0;
+
+    for (const auto& g : gallery) {
+        cv::Mat m = preprocess_clip_224(g.path);
+        if (m.empty()) {
+            std::cerr << "WARN: skipping unreadable image " << g.path << "\n";
+            continue;
+        }
+        std::vector<float> emb;
+        double r_ms = 0.0;
+        if (!img_enc.encode(m.data, emb, &r_ms, nullptr)) return 1;
+        img_ms.push_back(r_ms);
+        const std::size_t idx_id = loaded.size();
+        if (!vidx.add(idx_id, emb.data())) return 1;
+        if (g.is_gt) ++gt_count;
+        else ++dist_count;
+        loaded.push_back(g);
+    }
+
+    std::vector<int> pins;
+    if (pin_a76) {
+        const std::array<int, 4> a76{4, 5, 6, 7};
+        for (std::size_t i = 0; i < std::min(threads, a76.size()); ++i) pins.push_back(a76[i]);
+    }
+    ev::VectorSearchPool pool(std::max<std::size_t>(1, threads), pins);
+    pool.prepare(img_enc.embedding_dim(), 5);
+
+    std::vector<double> txt_ms, search_us;
+    txt_ms.reserve(queries.size());
+    search_us.reserve(queries.size());
+    int top1_gt = 0, top5_gt = 0;
+    int top1_fp32_gt = 0, top5_fp32_gt = 0;
+    std::vector<ev::SearchHit> hits_i8, hits_fp32;
+    hits_i8.reserve(5);
+    hits_fp32.reserve(5);
+
+    std::ostringstream qjson;
+    qjson << "[\n";
+    for (std::size_t qi = 0; qi < queries.size(); ++qi) {
+        const auto& q = queries[qi];
+        std::vector<float> temb;
+        double t_ms = 0.0;
+        if (!txt_enc.encode_tokens(q.tokens, temb, &t_ms, nullptr)) return 1;
+        txt_ms.push_back(t_ms);
+
+        // Warm first search for page faults
+        if (qi == 0) {
+            pool.top_k(vidx, temb.data(), 5, ev::SearchBackend::NeonDotProdI8, hits_i8);
+        }
+        const auto s0 = Clock::now();
+        pool.top_k(vidx, temb.data(), 5, ev::SearchBackend::NeonDotProdI8, hits_i8);
+        const double s_us = Us(Clock::now() - s0).count();
+        search_us.push_back(s_us);
+
+        pool.top_k(vidx, temb.data(), 5, ev::SearchBackend::NeonFp32, hits_fp32);
+
+        const bool t1 = !hits_i8.empty() && loaded[hits_i8[0].id].is_gt && loaded[hits_i8[0].id].label == q.gt_image;
+        bool t5 = false;
+        for (const auto& h : hits_i8) {
+            if (loaded[h.id].is_gt && loaded[h.id].label == q.gt_image) { t5 = true; break; }
+        }
+        if (t1) ++top1_gt;
+        if (t5) ++top5_gt;
+
+        const bool t1f = !hits_fp32.empty() && loaded[hits_fp32[0].id].is_gt && loaded[hits_fp32[0].id].label == q.gt_image;
+        bool t5f = false;
+        for (const auto& h : hits_fp32) {
+            if (loaded[h.id].is_gt && loaded[h.id].label == q.gt_image) { t5f = true; break; }
+        }
+        if (t1f) ++top1_fp32_gt;
+        if (t5f) ++top5_fp32_gt;
+
+        qjson << "    {\n"
+              << "      \"query_idx\": " << qi << ",\n"
+              << "      \"query\": \"" << json_escape(q.label) << "\",\n"
+              << "      \"target_class\": \"" << json_escape(q.gt_image) << "\",\n"
+              << "      \"top1_hit_i8\": " << (t1 ? "true" : "false") << ",\n"
+              << "      \"top5_hit_i8\": " << (t5 ? "true" : "false") << ",\n"
+              << "      \"search_us\": " << std::fixed << std::setprecision(2) << s_us << ",\n"
+              << "      \"clip_text_ms\": " << std::fixed << std::setprecision(3) << t_ms << ",\n"
+              << "      \"top5\": [";
+        for (std::size_t k = 0; k < hits_i8.size(); ++k) {
+            const auto& gi = loaded[hits_i8[k].id];
+            if (k) qjson << ", ";
+            qjson << "{\"rank\": " << (k + 1)
+                  << ", \"id\": \"" << json_escape(gi.id)
+                  << "\", \"label\": \"" << json_escape(gi.label)
+                  << "\", \"is_gt\": " << (gi.is_gt ? "true" : "false")
+                  << ", \"score\": " << std::fixed << std::setprecision(4) << hits_i8[k].score << "}";
+        }
+        qjson << "]\n    }" << (qi + 1 < queries.size() ? "," : "") << "\n";
+    }
+    qjson << "  ]";
+
+    const double qn = static_cast<double>(queries.size());
+    std::ostringstream doc;
+    doc << std::fixed << std::setprecision(2)
+        << "{\n"
+        << "  \"gallery_size\": " << loaded.size() << ",\n"
+        << "  \"gt_events\": " << gt_count << ",\n"
+        << "  \"distractors\": " << dist_count << ",\n"
+        << "  \"queries_total\": " << queries.size() << ",\n"
+        << "  \"threads\": " << std::max<std::size_t>(1, threads) << ",\n"
+        << "  \"pin_a76\": " << (pin_a76 ? "true" : "false") << ",\n"
+        << "  \"i8dot_top1_hits\": " << top1_gt << ",\n"
+        << "  \"i8dot_top1_pct\": " << (100.0 * top1_gt / qn) << ",\n"
+        << "  \"i8dot_top5_hits\": " << top5_gt << ",\n"
+        << "  \"i8dot_top5_pct\": " << (100.0 * top5_gt / qn) << ",\n"
+        << "  \"fp32_top1_hits\": " << top1_fp32_gt << ",\n"
+        << "  \"fp32_top1_pct\": " << (100.0 * top1_fp32_gt / qn) << ",\n"
+        << "  \"fp32_top5_hits\": " << top5_fp32_gt << ",\n"
+        << "  \"fp32_top5_pct\": " << (100.0 * top5_fp32_gt / qn) << ",\n"
+        << "  \"img_encode_p50_ms\": " << pct(img_ms, 0.50) << ",\n"
+        << "  \"text_encode_p50_ms\": " << pct(txt_ms, 0.50) << ",\n"
+        << "  \"search_p50_us\": " << pct(search_us, 0.50) << ",\n"
+        << "  \"search_p99_us\": " << pct(search_us, 0.99) << ",\n"
+        << "  \"results\": " << qjson.str() << "\n"
+        << "}\n";
+
+    if (!out_json.empty()) {
+        std::ofstream ofs(out_json);
+        ofs << doc.str();
+    }
+    std::cout << std::fixed << std::setprecision(2)
+              << "DISTRACTOR_SEARCH gallery=" << loaded.size()
+              << " gt_events=" << gt_count
+              << " distractors=" << dist_count
+              << " queries=" << queries.size()
+              << " i8dot_top1=" << top1_gt << "/" << queries.size() << " (" << (100.0 * top1_gt / qn) << "%)"
+              << " i8dot_top5=" << top5_gt << "/" << queries.size() << " (" << (100.0 * top5_gt / qn) << "%)"
+              << " fp32_top1=" << top1_fp32_gt << "/" << queries.size() << " (" << (100.0 * top1_fp32_gt / qn) << "%)"
+              << " fp32_top5=" << top5_fp32_gt << "/" << queries.size() << " (" << (100.0 * top5_fp32_gt / qn) << "%)"
+              << " img_p50_ms=" << pct(img_ms, 0.50)
+              << " txt_p50_ms=" << pct(txt_ms, 0.50)
+              << " search_p50_us=" << pct(search_us, 0.50)
+              << " search_p99_us=" << pct(search_us, 0.99) << "\n";
+    return 0;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
     try {
         cv::setNumThreads(0);
         std::string mode = "index_bench", csv, eval_dir, img_list, text_model, queries_file, ranks_dir;
+        std::string gallery_file, out_json;
         std::string sizes_arg = "1000,10000,50000";
         std::string threads_arg = "1";
         bool pin_a76 = false;
+        int num_queries = 50;
+        int dmc_sample_hz = 0;
         std::vector<std::pair<std::string, std::string>> variants;
         for (int i = 1; i < argc; ++i) {
             std::string k = argv[i];
@@ -379,11 +719,15 @@ int main(int argc, char** argv) {
             else if (k == "--sizes") sizes_arg = next();
             else if (k == "--threads") threads_arg = next();
             else if (k == "--pin-a76") pin_a76 = true;
+            else if (k == "--queries-count") num_queries = std::stoi(next());
+            else if (k == "--dmc-sample-hz") dmc_sample_hz = std::stoi(next());
             else if (k == "--eval-dir") eval_dir = next();
             else if (k == "--list") img_list = next();
             else if (k == "--text-model") text_model = next();
             else if (k == "--queries") queries_file = next();
             else if (k == "--ranks-out") ranks_dir = next();
+            else if (k == "--gallery") gallery_file = next();
+            else if (k == "--out-json") out_json = next();
             else if (k == "--variant") {
                 const std::string spec = next();
                 const auto pos = spec.find(':');
@@ -392,9 +736,17 @@ int main(int argc, char** argv) {
             }
         }
         if (mode == "index_bench") {
-            return run_index_bench(csv, parse_csv_sizes(sizes_arg), parse_csv_sizes(threads_arg), pin_a76);
+            return run_index_bench(csv, parse_csv_sizes(sizes_arg), parse_csv_sizes(threads_arg),
+                                   pin_a76, num_queries, dmc_sample_hz);
         }
         if (mode == "vit_ab") return run_vit_ab(eval_dir, img_list, text_model, queries_file, variants, ranks_dir);
+        if (mode == "distractor_search") {
+            if (variants.empty()) throw std::runtime_error("Missing --variant label:img_model for distractor_search");
+            const auto ths = parse_csv_sizes(threads_arg);
+            const std::size_t th = ths.empty() ? 2 : ths.front();
+            return run_distractor_search(gallery_file, text_model, queries_file,
+                                         variants.front().second, th, pin_a76, out_json);
+        }
         std::cerr << "Unknown mode: " << mode << "\n";
         return 1;
     } catch (const std::exception& e) {

@@ -46,6 +46,7 @@
 #include <string>
 #include <thread>
 #include <tuple>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -73,6 +74,38 @@ int count_open_fds() {
     ::closedir(dir);
     return count;
 }
+
+void dump_open_fds(const char* label) {
+    auto* dir = ::opendir("/proc/self/fd");
+    if (!dir) return;
+    const int dir_fd = ::dirfd(dir);
+    std::vector<std::pair<int, std::string>> entries;
+    while (const auto* ent = ::readdir(dir)) {
+        if (ent->d_name[0] == '.') continue;
+        const int fd = std::atoi(ent->d_name);
+        if (fd == dir_fd) continue;
+        std::string proc_path = std::string("/proc/self/fd/") + ent->d_name;
+        char target[512];
+        const ssize_t n = ::readlink(proc_path.c_str(), target, sizeof(target) - 1);
+        if (n >= 0) {
+            target[n] = '\0';
+            entries.emplace_back(fd, std::string(target, static_cast<std::size_t>(n)));
+        } else {
+            entries.emplace_back(fd, "<unreadable>");
+        }
+    }
+    ::closedir(dir);
+    std::sort(entries.begin(), entries.end());
+    std::cout << "gateway_fd_snapshot label=" << label << " count=" << entries.size() << '\n';
+    for (const auto& [fd, path] : entries) {
+        std::cout << "  fd=" << fd << " -> " << path << '\n';
+    }
+}
+
+struct FrameStageTimestamps {
+    std::int64_t pkt_submit_us = 0;
+    std::int64_t dec_out_us = 0;
+};
 
 double read_cpu_s() {
     rusage u{};
@@ -207,6 +240,7 @@ int run_gateway_from_config(const std::string& config_path) {
     }
 
     const int fds_before = count_open_fds();
+    dump_open_fds("before");
     const double cpu_before = read_cpu_s();
     const auto wall_start = Clock::now();
     bool failed_flag = false;
@@ -319,9 +353,22 @@ int run_gateway_from_config(const std::string& config_path) {
     std::atomic<std::int64_t> stream_end_ns{0};
     std::vector<double> e2e_samples;
     std::vector<double> infer_e2e_samples;
+    std::vector<double> st_decode_ms, st_pool_q_ms, st_rga_ms, st_npu_ms, st_post_ms;
+    std::vector<double> st_reorder_ms, st_track_ev_ms, st_osd_ms, st_enc_pub_ms;
+    std::unordered_map<std::uint64_t, FrameStageTimestamps> stage_ts_map;
+    std::mutex stage_ts_mutex;
     std::mutex stats_mutex;
     e2e_samples.reserve(4096);
     infer_e2e_samples.reserve(4096);
+    st_decode_ms.reserve(4096);
+    st_pool_q_ms.reserve(4096);
+    st_rga_ms.reserve(4096);
+    st_npu_ms.reserve(4096);
+    st_post_ms.reserve(4096);
+    st_reorder_ms.reserve(4096);
+    st_track_ev_ms.reserve(4096);
+    st_osd_ms.reserve(4096);
+    st_enc_pub_ms.reserve(4096);
 
     auto ensure_pool = [&](const FrameBuffer& first_frame) -> bool {
         std::lock_guard<std::mutex> lock(start_mutex);
@@ -364,16 +411,37 @@ int run_gateway_from_config(const std::string& config_path) {
                 auto frame = std::move(result.frame);
                 if (!result.ok || !frame) continue;
 
-                const auto now_mono = Clock::now();
-                const auto now_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(now_mono.time_since_epoch()).count();
+                const auto t_pop = Clock::now();
+                const auto t_pop_us = std::chrono::duration_cast<std::chrono::microseconds>(
+                    t_pop.time_since_epoch()).count();
+                const auto now_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
+                    t_pop.time_since_epoch()).count();
                 std::int64_t expected_zero = 0;
                 stream_start_ns.compare_exchange_strong(expected_zero, now_ns, std::memory_order_relaxed);
                 stream_end_ns.store(now_ns, std::memory_order_relaxed);
                 const auto origin = Clock::time_point(std::chrono::microseconds(frame->timestamp_us));
-                // Align infer_e2e_ms with M10/M11 ev_qos_bench (RGA + RKNN + postprocess),
-                // excluding MppDecoder's fixed H.264 reorder pipeline delay.
+                // Sub-stage metric only (RGA + RKNN + postprocess). Primary metric is pipe_e2e_ms.
                 const double infer_e2e_ms = result.preprocess_ms + result.timings.infer_ms;
                 if (infer_e2e_ms > 25.0) infer_miss25_count.fetch_add(1, std::memory_order_relaxed);
+
+                FrameStageTimestamps fts{};
+                {
+                    std::lock_guard<std::mutex> lock(stage_ts_mutex);
+                    auto it = stage_ts_map.find(frame->frame_id);
+                    if (it != stage_ts_map.end()) {
+                        fts = it->second;
+                        stage_ts_map.erase(it);
+                    }
+                }
+                const double dec_ms = (fts.dec_out_us > 0 && fts.pkt_submit_us > 0 && fts.dec_out_us >= fts.pkt_submit_us)
+                    ? static_cast<double>(fts.dec_out_us - fts.pkt_submit_us) / 1000.0 : 0.0;
+                const double pool_q_ms = (fts.dec_out_us > 0 && result.worker_start_us >= fts.dec_out_us)
+                    ? static_cast<double>(result.worker_start_us - fts.dec_out_us) / 1000.0 : 0.0;
+                const double rga_ms = result.preprocess_ms;
+                const double npu_ms = result.timings.run_ms;
+                const double post_ms = result.timings.output_ms + result.timings.postprocess_ms;
+                const double reorder_ms = (result.worker_done_us > 0 && t_pop_us >= result.worker_done_us)
+                    ? static_cast<double>(t_pop_us - result.worker_done_us) / 1000.0 : 0.0;
 
                 const Layout geom = layout_of(*frame);
                 if (!cfg.output.rtsp_url.empty() && (!encoder || geom != active_layout)) {
@@ -392,6 +460,7 @@ int run_gateway_from_config(const std::string& config_path) {
                     active_layout = geom;
                 }
 
+                const auto t_trk0 = Clock::now();
                 const auto tracks = tracker.update(result.detections);
                 const auto wall_us = std::chrono::duration_cast<std::chrono::microseconds>(
                     std::chrono::system_clock::now().time_since_epoch()).count();
@@ -407,24 +476,34 @@ int run_gateway_from_config(const std::string& config_path) {
                         }
                     }
                 }
+                const auto t_trk1 = Clock::now();
+                const double track_ev_ms = std::chrono::duration<double, std::milli>(t_trk1 - t_trk0).count();
 
+                double osd_ms = 0.0;
+                double enc_pub_ms = 0.0;
                 if (encoder && publisher) {
                     const FrameBuffer* enc_frame = frame.get();
                     if (!tracks.empty()) {
+                        const auto t_osd0 = Clock::now();
                         const FrameBuffer* s = surface.prepare(*frame);
                         if (s && rga.copy_nv12(*frame, *s)) {
                             osd.draw(*s, tracks, -1);
                             enc_frame = s;
                         }
+                        osd_ms = std::chrono::duration<double, std::milli>(Clock::now() - t_osd0).count();
                     }
+                    const auto t_enc0 = Clock::now();
                     if (encoder->encode(*enc_frame, out_pkt)) {
                         publisher->publish(out_pkt);
                     }
+                    enc_pub_ms = std::chrono::duration<double, std::milli>(Clock::now() - t_enc0).count();
                 }
 
                 const auto t_done = Clock::now();
                 const double pipe_e2e_ms = std::chrono::duration<double, std::milli>(t_done - origin).count();
+                const auto pipe_e2e_us = static_cast<std::uint64_t>(std::max(0.0, pipe_e2e_ms * 1000.0));
                 const auto infer_e2e_us = static_cast<std::uint64_t>(std::max(0.0, infer_e2e_ms * 1000.0));
+                // Keep EWMA pacing anchored to infer_e2e so fixed decoder reorder depth doesn't falsely saturate pacing.
                 const std::uint64_t prev_ewma = telemetry->rt_ewma_us.load(std::memory_order_relaxed);
                 const std::uint64_t next_ewma = prev_ewma == 0 ? infer_e2e_us : (prev_ewma * 7 + infer_e2e_us) / 8;
                 telemetry->rt_ewma_us.store(next_ewma, std::memory_order_relaxed);
@@ -432,8 +511,8 @@ int run_gateway_from_config(const std::string& config_path) {
                 if (pipe_e2e_ms > 25.0) miss25_count.fetch_add(1, std::memory_order_relaxed);
                 if (recorder.is_open()) {
                     const std::uint64_t end_ns = FlightRecorder::monotonic_ns();
-                    const std::uint64_t start_ns = end_ns > infer_e2e_us * 1000ull ? end_ns - infer_e2e_us * 1000ull : 0;
-                    recorder.record_span(start_ns, static_cast<std::uint32_t>(infer_e2e_us),
+                    const std::uint64_t start_ns = end_ns > pipe_e2e_us * 1000ull ? end_ns - pipe_e2e_us * 1000ull : 0;
+                    recorder.record_span(start_ns, static_cast<std::uint32_t>(pipe_e2e_us),
                                          TraceTrack::Perception, pid, tid, "E2E_Frame",
                                          static_cast<std::int64_t>(frame->frame_id));
                     const auto npu_us = static_cast<std::uint32_t>(std::max(0.0, result.timings.run_ms * 1000.0));
@@ -444,8 +523,19 @@ int run_gateway_from_config(const std::string& config_path) {
                 }
                 {
                     std::lock_guard<std::mutex> lock(stats_mutex);
-                    if (e2e_samples.size() < 200000) e2e_samples.push_back(pipe_e2e_ms);
-                    if (infer_e2e_samples.size() < 200000) infer_e2e_samples.push_back(infer_e2e_ms);
+                    if (e2e_samples.size() < 200000) {
+                        e2e_samples.push_back(pipe_e2e_ms);
+                        infer_e2e_samples.push_back(infer_e2e_ms);
+                        st_decode_ms.push_back(dec_ms);
+                        st_pool_q_ms.push_back(pool_q_ms);
+                        st_rga_ms.push_back(rga_ms);
+                        st_npu_ms.push_back(npu_ms);
+                        st_post_ms.push_back(post_ms);
+                        st_reorder_ms.push_back(reorder_ms);
+                        st_track_ev_ms.push_back(track_ev_ms);
+                        st_osd_ms.push_back(osd_ms);
+                        st_enc_pub_ms.push_back(enc_pub_ms);
+                    }
                 }
                 frames_out.fetch_add(1, std::memory_order_relaxed);
             }
@@ -461,7 +551,10 @@ int run_gateway_from_config(const std::string& config_path) {
         try {
             pin_rt_worker(0, false, "ev-gw-in");
             MppDecoder decoder;
-            if (!decoder.open()) {
+            MppDecoderOptions dec_opts;
+            dec_opts.immediate_out = cfg.input.decoder_immediate_out;
+            dec_opts.buffer_limit = cfg.input.decoder_buffer_limit;
+            if (!decoder.open(dec_opts)) {
                 throw std::runtime_error("Could not open MppDecoder");
             }
             if (cfg.input.is_file) {
@@ -501,6 +594,14 @@ int run_gateway_from_config(const std::string& config_path) {
                             if (!ensure_pool(*frame)) {
                                 throw std::runtime_error("Could not start NpuPool");
                             }
+                            const auto dec_out_us = std::chrono::duration_cast<std::chrono::microseconds>(
+                                Clock::now().time_since_epoch()).count();
+                            {
+                                std::lock_guard<std::mutex> lock(stage_ts_mutex);
+                                if (stage_ts_map.size() < 256) {
+                                    stage_ts_map[frame->frame_id] = {frame->timestamp_us, dec_out_us};
+                                }
+                            }
                             if (!pool.submit(std::move(frame))) {
                                 break;
                             }
@@ -526,7 +627,7 @@ int run_gateway_from_config(const std::string& config_path) {
                     }
                     if (!ready) {
                         if (!pkt.keyframe) continue;
-                        if (!decoder.open()) throw std::runtime_error("Could not reopen MppDecoder");
+                        if (!decoder.open(dec_opts)) throw std::runtime_error("Could not reopen MppDecoder");
                         ready = true;
                     }
                     pkt.timestamp_us = std::chrono::duration_cast<std::chrono::microseconds>(
@@ -664,12 +765,21 @@ int run_gateway_from_config(const std::string& config_path) {
         : 0.0;
     const double mm_throughput_epm = stream_wall_s > 0.0 ? static_cast<double>(mm_done) * 60.0 / stream_wall_s : 0.0;
 
+    const std::uint64_t rga_crops = telemetry->crop_rga_ok.load();
+    const std::uint64_t cpu_crops = telemetry->crop_cpu_fallback.load();
+    const std::uint64_t total_crops = rga_crops + cpu_crops;
+    const double crop_avg_ms = total_crops > 0
+        ? static_cast<double>(telemetry->crop_total_us.load()) / 1000.0 / static_cast<double>(total_crops)
+        : 0.0;
+
     std::cout << std::fixed << std::setprecision(3)
               << "gateway_summary wall_s=" << wall_s
               << " stream_wall_s=" << stream_wall_s
               << " frames_in=" << frames_in.load()
               << " frames_out=" << out_n
               << " rt_fps=" << (static_cast<double>(out_n) / std::max(0.001, stream_wall_s))
+              << " dec_imm=" << (cfg.input.decoder_immediate_out ? 1 : 0)
+              << " dec_buf=" << cfg.input.decoder_buffer_limit
               << " pipe_miss25_count=" << miss_n
               << " pipe_miss25_pct=" << miss25_pct
               << " pipe_e2e_p50_ms=" << p50
@@ -689,14 +799,29 @@ int run_gateway_from_config(const std::string& config_path) {
               << " mm_errors=" << telemetry->mm_events_errors.load()
               << " mm_avg_e2e_ms=" << mm_avg_ms
               << " mm_epm=" << mm_throughput_epm
+              << " crop_rga_ok=" << rga_crops
+              << " crop_cpu_fallback=" << cpu_crops
+              << " crop_avg_ms=" << crop_avg_ms
               << " mm_mqtt_sent=" << telemetry->mm_mqtt_sent.load()
               << " mm_mqtt_drops=" << telemetry->mm_mqtt_drops.load()
+              << '\n'
+              << "gateway_stage_breakdown"
+              << " decode_p50=" << percentile(st_decode_ms, 0.50) << " decode_p99=" << percentile(st_decode_ms, 0.99)
+              << " pool_q_p50=" << percentile(st_pool_q_ms, 0.50) << " pool_q_p99=" << percentile(st_pool_q_ms, 0.99)
+              << " rga_p50=" << percentile(st_rga_ms, 0.50) << " rga_p99=" << percentile(st_rga_ms, 0.99)
+              << " npu_p50=" << percentile(st_npu_ms, 0.50) << " npu_p99=" << percentile(st_npu_ms, 0.99)
+              << " post_p50=" << percentile(st_post_ms, 0.50) << " post_p99=" << percentile(st_post_ms, 0.99)
+              << " reorder_p50=" << percentile(st_reorder_ms, 0.50) << " reorder_p99=" << percentile(st_reorder_ms, 0.99)
+              << " track_ev_p50=" << percentile(st_track_ev_ms, 0.50) << " track_ev_p99=" << percentile(st_track_ev_ms, 0.99)
+              << " osd_p50=" << percentile(st_osd_ms, 0.50) << " osd_p99=" << percentile(st_osd_ms, 0.99)
+              << " enc_pub_p50=" << percentile(st_enc_pub_ms, 0.50) << " enc_pub_p99=" << percentile(st_enc_pub_ms, 0.99)
               << '\n';
 
     telemetry->~SharedGatewayTelemetry();
     ::munmap(shm_ptr, sizeof(SharedGatewayTelemetry));
     failed_flag = failed.load();
     }
+    dump_open_fds("after");
     std::cout << "gateway_fds before=" << fds_before << " after=" << count_open_fds() << '\n';
     return failed_flag ? EXIT_FAILURE : EXIT_SUCCESS;
 }

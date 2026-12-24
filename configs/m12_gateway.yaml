@@ -7,6 +7,8 @@ input:
   fps: 60
   loop: false
   max_frames: 0
+  decoder_immediate_out: true
+  decoder_buffer_limit: 12
 
 output:
   rtsp_url: rtsp://127.0.0.1:8554/ev
@@ -60,6 +62,7 @@ dispatch:
 
 multimodal:
   enabled: true
+  llm_enabled: false
   clip_image_model: /home/cat/edgeinfer-ws/assets/models/clip_images_hyb_norm.rknn
   clip_text_model: /home/cat/edgeinfer-ws/assets/models/clip_text_fp16.rknn
   clip_vocab: /home/cat/edgeinfer-ws/assets/clip_tok/vocab.json

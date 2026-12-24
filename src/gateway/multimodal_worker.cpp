@@ -10,6 +10,7 @@
 #include "inference/rkllm_runner.hpp"
 #include "inference/rknn_clip.hpp"
 #include "output/mqtt_reporter.hpp"
+#include "preprocess/rga_processor.hpp"
 #include "probe/flight_recorder.hpp"
 
 #include <opencv2/imgcodecs.hpp>
@@ -232,7 +233,7 @@ int run_multimodal_worker(const GatewayConfig& cfg, UnixFd ipc_sock,
 
     RkllmRunner llm;
     bool llm_ok = false;
-    if (!cfg.multimodal.llm_model.empty()) {
+    if (cfg.multimodal.llm_enabled && !cfg.multimodal.llm_model.empty()) {
         RkllmConfig lcfg;
         lcfg.model_path = cfg.multimodal.llm_model;
         lcfg.max_context_len = cfg.multimodal.llm_max_context_len;
@@ -246,6 +247,8 @@ int run_multimodal_worker(const GatewayConfig& cfg, UnixFd ipc_sock,
         } else {
             EV_LOG_INFO("multimodal_worker: RKLLM ready load_ms=", llm.load_ms());
         }
+    } else if (!cfg.multimodal.llm_enabled) {
+        EV_LOG_INFO("multimodal_worker: LLM disabled by config (template + CLIP tag mode)");
     }
 
     std::optional<MqttReporter> mqtt;
@@ -303,6 +306,7 @@ int run_multimodal_worker(const GatewayConfig& cfg, UnixFd ipc_sock,
     const std::uint32_t pid = static_cast<std::uint32_t>(::getpid());
     const std::uint32_t tid = current_tid();
     std::array<std::uint8_t, 224 * 224 * 3> rgb224{};
+    RgaProcessor rga;
 
     while (!telemetry->stop.load(std::memory_order_acquire)) {
         FrameIpcHeader hdr{};
@@ -321,16 +325,56 @@ int run_multimodal_worker(const GatewayConfig& cfg, UnixFd ipc_sock,
         const auto t_start = std::chrono::steady_clock::now();
 
         bool crop_ok = false;
+        bool used_rga = false;
         cv::Mat thumb_bgr;
-        void* mapped = ::mmap(nullptr, static_cast<std::size_t>(hdr.size), PROT_READ, MAP_SHARED,
-                              dma_fd.get(), 0);
-        if (mapped != MAP_FAILED) {
-            sync_dma_buf(dma_fd.get(), DMA_BUF_SYNC_START | DMA_BUF_SYNC_READ);
-            crop_ok = crop_nv12_roi_to_rgb224(static_cast<const std::uint8_t*>(mapped), hdr,
-                                              payload.x1, payload.y1, payload.x2, payload.y2,
-                                              rgb224, &thumb_bgr);
-            sync_dma_buf(dma_fd.get(), DMA_BUF_SYNC_END | DMA_BUF_SYNC_READ);
-            ::munmap(mapped, static_cast<std::size_t>(hdr.size));
+        const auto t_crop0 = std::chrono::steady_clock::now();
+
+        // Preferred path: RGA3 hardware crop+resize directly from NV12 DMA-BUF fd into 224x224 RGB888,
+        // avoiding mmap and uncached CPU reads of the 1080P NV12 buffer.
+        if (dma_fd.valid() && hdr.width > 0 && hdr.height > 0 && hdr.hor_stride > 0 && hdr.ver_stride > 0) {
+            const float bw = std::max(8.0f, payload.x2 - payload.x1);
+            const float bh = std::max(8.0f, payload.y2 - payload.y1);
+            const float pad_x = bw * 0.12f;
+            const float pad_y = bh * 0.12f;
+            const int x0 = std::max(0, static_cast<int>(std::floor(payload.x1 - pad_x)) & ~1);
+            const int y0 = std::max(0, static_cast<int>(std::floor(payload.y1 - pad_y)) & ~1);
+            const int x1 = std::min(static_cast<int>(hdr.width), (static_cast<int>(std::ceil(payload.x2 + pad_x)) + 1) & ~1);
+            const int y1 = std::min(static_cast<int>(hdr.height), (static_cast<int>(std::ceil(payload.y2 + pad_y)) + 1) & ~1);
+            FrameBuffer fb{};
+            fb.dma_fd = dma_fd.get();
+            fb.width = static_cast<int>(hdr.width);
+            fb.height = static_cast<int>(hdr.height);
+            fb.hor_stride = static_cast<int>(hdr.hor_stride);
+            fb.ver_stride = static_cast<int>(hdr.ver_stride);
+            fb.size = static_cast<std::size_t>(hdr.size);
+            fb.format = PixelFormat::NV12;
+            if (rga.crop_resize_nv12_to_rgb(fb, x0, y0, std::max(16, x1 - x0), std::max(16, y1 - y0),
+                                            rgb224.data(), 224, 224)) {
+                cv::Mat rgb(224, 224, CV_8UC3, rgb224.data());
+                cv::cvtColor(rgb, thumb_bgr, cv::COLOR_RGB2BGR);
+                crop_ok = true;
+                used_rga = true;
+            }
+        }
+        if (!crop_ok) {
+            void* mapped = ::mmap(nullptr, static_cast<std::size_t>(hdr.size), PROT_READ, MAP_SHARED,
+                                  dma_fd.get(), 0);
+            if (mapped != MAP_FAILED) {
+                sync_dma_buf(dma_fd.get(), DMA_BUF_SYNC_START | DMA_BUF_SYNC_READ);
+                crop_ok = crop_nv12_roi_to_rgb224(static_cast<const std::uint8_t*>(mapped), hdr,
+                                                  payload.x1, payload.y1, payload.x2, payload.y2,
+                                                  rgb224, &thumb_bgr);
+                sync_dma_buf(dma_fd.get(), DMA_BUF_SYNC_END | DMA_BUF_SYNC_READ);
+                ::munmap(mapped, static_cast<std::size_t>(hdr.size));
+            }
+        }
+        const auto crop_us = static_cast<std::uint64_t>(
+            std::chrono::duration_cast<std::chrono::microseconds>(
+                std::chrono::steady_clock::now() - t_crop0).count());
+        if (crop_ok) {
+            telemetry->crop_total_us.fetch_add(crop_us, std::memory_order_relaxed);
+            if (used_rga) telemetry->crop_rga_ok.fetch_add(1, std::memory_order_relaxed);
+            else telemetry->crop_cpu_fallback.fetch_add(1, std::memory_order_relaxed);
         }
         dma_fd.reset();
 
@@ -457,7 +501,9 @@ int run_multimodal_worker(const GatewayConfig& cfg, UnixFd ipc_sock,
     recorder.close(false);
     telemetry->mm_rc.store(0, std::memory_order_release);
     EV_LOG_INFO("multimodal_worker: clean exit processed=",
-                telemetry->mm_events_processed.load(std::memory_order_relaxed));
+                telemetry->mm_events_processed.load(std::memory_order_relaxed),
+                " crop_rga_ok=", telemetry->crop_rga_ok.load(std::memory_order_relaxed),
+                " crop_cpu_fallback=", telemetry->crop_cpu_fallback.load(std::memory_order_relaxed));
     return 0;
 }
 
