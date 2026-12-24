@@ -44,7 +44,7 @@ const milestones = [
     status: 'done',
     badge: '✅ 已验收（A · B · C 全项目结项）',
     title: '系统调优、IMX415 驱动与 12h 跨夜压测闭环',
-    desc: 'Part A：PMU perf 揪出 35.37% h264_nal_types，A/B/C/D 矩阵选 Config C（--pin-a76 --rt-prio 20），单路对照证伪 NPU devfreq 假设，实锤 3→6 FD 归因与双板 11/11 全绿；Part B：1N 实机 DTS/media-ctl/V4L2 纠偏 IMX415 2-lane→rkisp→1-plane NV12；Part C：脱离 SSH 双板 12h 跨夜发布 2,592,094 帧（60.0003 FPS）、89,955 条 MQTT 100% 校验、RSS 平台零泄漏。',
+    desc: 'Part A：PMU perf 揪出 35.37% h264_nal_types，A/B/C/D 矩阵选 Config C（--pin-a76 --rt-prio 20），单路对照证伪 NPU devfreq 假设，实锤 3→6 FD 归因与双板 Rel/ASan 19/19 全绿；Part B：1N 实机 DTS/media-ctl/V4L2 纠偏 IMX415 2-lane→rkisp→1-plane NV12；Part C：脱离 SSH 双板 12h 跨夜发布 2,592,094 帧（60.0003 FPS）、89,955 条 MQTT 100% 校验、RSS 平台零泄漏。',
     skills: 'PMU perf · A76 绑核/FIFO · 12h 跨夜拷机 · DTS / RKISP / IMX415'
   },
   {
@@ -54,6 +54,54 @@ const milestones = [
     title: 'INT8 量化精度回收与 NPU 带宽画像',
     desc: 'Part A：构建零泄漏板端 ev_eval（cv::setNumThreads(0) 修复 TBB arena 泄漏，RGA3 1px 偏移清零），在 COCO val2017 500 图验证 INT8 (37.498%) 仅较 FP16 (38.061%) 掉 0.5625 pp；Part B：Docker 1.5.0 扫 16 组配置证实 Per-Channel (+1.015 pp) 收益与混合精度 output_ms 暴涨陷阱，诚实保留 M2 INT8（单核 28.984 ms / 9.20×，三核 119.101 FPS）；Part C：DMC/NPU 独立扫频与 RKNN_QUERY_PERF_DETAIL 交叉证成 FP16 70.73% 偏访存 vs INT8 偏算力，want_float=0 削去最高 49.3% 输出扩宽耗时，沉淀 QUANTIZATION_NOTES.md。',
     skills: 'COCO 500 图 ev_eval · Per-Channel vs Layer · 混合精度帕累托 · DMC/NPU 双扫频 · PERF_DETAIL · want_float'
+  },
+  {
+    id: 'M7',
+    status: 'done',
+    badge: '✅ 已完成（单板深化 · 810aceb）',
+    title: '原生 NC1HWC2 零拷贝 + NEON + YOLOv8n-seg 三后端',
+    desc: '隔离 librknnrt v2.3.2，31 图零重叠校验 count_mismatch=0、min_iou=0.999998；破解 INT8 score_sum 8036/8400 跨步读反转慢（16.717→1.415 ms），1-Core 45.467 FPS、3-Core 152.482 FPS（CPU −33.0 pp）、1080P 300 帧回放 135.354 FPS；YOLOv8n-seg N=30 ROI NEON 3.5588 ms，揭示 Mali-G610 OpenCL dispatch 拐点（3.3004 ms）。',
+    skills: 'NC1HWC2 · rknn_mem_sync · vld1q_s8/vmaxvq_s8 · 4×8 Tiled GEMM · OpenCL half4'
+  },
+  {
+    id: 'M8',
+    status: 'done',
+    badge: '✅ 已完成（单板深化 · 099cfbb）',
+    title: 'ONNX 图手术 + CLIP-ViT 混合量化 + DotProd 检索',
+    desc: '6 输出纯 NPU + NEON 达 158.227 FPS（CPU 60.300%）。CLIP hyb_norm 在 15 query 上恢复 73.6%（COCO 1k 校后）（M11 扩至 COCO 1k 校正为较 i8 仅 +0.6~0.7 pp、CI 重叠）。ARMv8.2 vdotq_s32 M=50k 1.793 ms（M11 4×A76 M=200k 4.31 ms / 24.3–25.1 GB/s）。',
+    skills: 'ONNX 图手术 · 6-out NEON · CLIP hyb_norm · vdotq_s32 · VectorIndex'
+  },
+  {
+    id: 'M9',
+    status: 'done',
+    badge: '✅ 已完成（单板深化 · b22d22e）',
+    title: 'SCM_RIGHTS dma-buf 零拷贝 IPC + RKLLM Roofline',
+    desc: 'AF_UNIX SCM_RIGHTS 零拷贝传 1080P NV12（M11 统一以 shm_memcpy 为基线：HW 所有权 26.5×–324.1×，CPU 全 Y 读 1.27×–1.34×；原 26.5×–324.1×（HW，已复测） 作废）。RKLLM W8A8 vs G128 测绘（M11 100 Hz DMC 实测 decode 15.84 GB/s / 53.6%）。',
+    skills: 'AF_UNIX SCM_RIGHTS · MSG_CMSG_CLOEXEC · librkllmrt · W8A8 vs G128 · Roofline'
+  },
+  {
+    id: 'M10',
+    status: 'done',
+    badge: '✅ 已完成（单板深化 · 71aa7e6）',
+    title: 'Perfetto 无锁飞行记录仪 + 异构 NPU/DMC QoS 调度',
+    desc: 'POSIX Shm FlightRecorder（CAS + 6×atomic）修复 TSan 回绕竞态；ev_probe 分频降至 0.7332% 单核。单次 policy_c 降 miss25 3.0×（policy_b）（M11 5×重复+Holm 校正：真正显著的是核分区 policy_b 89.5%→29.5%，token 限流无显著差异）。',
+    skills: 'FlightRecorder seqlock · timerfd+epoll · fork 隔离 · A76 FIFO · Perfetto · EWMA QoS'
+  },
+  {
+    id: 'M11',
+    status: 'done',
+    badge: '✅ 已验收（Part A · B + 审计整改）',
+    title: '科学复测校正 · OpenCL DMA-BUF · 4×A76 扫库 · 全量 ftrace',
+    desc: 'COCO 500 6-out Δ=0.0000 pp；CLIP 1k Bootstrap 校正；QoS 5×+Holm 证伪 token 限流；作废 26.5×–324.1×（HW，已复测）；100 Hz DMC 实测 LLM 15.84 vs 4×A76 24.3–25.1 GB/s；OpenCL DMA-BUF (st_dev, st_ino) LRU N=30 1.361 ms（冷导入 0.238 ms）；全量 94k ftrace 超额 NPU 等待 9.26/14.01 ms。',
+    skills: 'Bootstrap CI · Holm 校正 · DMC 采样 · cl_arm_import_memory_dma_buf · (st_dev,st_ino) LRU · ftrace'
+  },
+  {
+    id: 'M12',
+    status: 'done',
+    badge: '✅ 已验收（单命令网关 + 30m 长测）',
+    title: '事件驱动多模态网关与 30 分钟稳定性闭环',
+    desc: 'edge_vision --config configs/m12_gateway.yaml 单命令启动：9 段延迟分解（pipe_e2e 41.47/45.98 ms, -bf 0）、RGA ROI 裁剪（23/24）、FD 单例审计（3→7 零泄漏）、524 项 COCO 干扰检索（Top-5 50.0%）、LLM 抽样后设为可选（98.75 ms, 40.4×）、30m 108,807 帧 494 事件零丢弃，Release/ASan 19/19、TSan 11/11。',
+    skills: 'YAML 网关 · FrameLeasePool · RGA3 ROI · ClipBpeTokenizer · EventStore HTTP · 30m Soak'
   }
 ];
 
@@ -597,6 +645,65 @@ cv::setNumThreads(0);
 // 2) src/inference/rknn_detector.cpp — M6 Part C 原生 FP16 输出路径 (want_float=0):
 //    原生读出 2,436,000 B (或 hybrid 1,755,600 B)，YoloPostProcess::fp16_to_float 按需解码
 //    IoU 1.000000 零偏差，output_ms 净省 36.9% (FP16) / 49.3% (hybrid_head_outputs)`
+  },
+  {
+    layer: 'future',
+    status: 'done',
+    badge: 'M7–M8 ✅ 原生算子 · 图手术 · ViT · DotProd',
+    target: 'neon_postprocess / mask_gemm / vector_index',
+    title: 'M7–M8 单板算子库：NC1HWC2 零拷贝、3 后端掩码与 ARMv8.2 DotProd 检索',
+    files: 'src/inference/{tensor_view,rknn_segmenter,rknn_clip}.* · src/kernels/{neon_postprocess,mask_gemm,opencl_mask_gemm,vector_index}.* · scripts/{onnx_surgery_yolov8,export_clip_rknn}.py',
+    desc: '在隔离 librknnrt v2.3.2 下打通 NC1HWC2 原生零拷贝与 6 输出纯 NPU NEON 归约（158.227 FPS），实现 Scalar/NEON 4×8/Mali-G610 half4 三后端分割掩码，落地 CLIP-ViT hyb_norm（28 层）与 512 维 vdotq_s32 向量检索（M=50,000 1.793 ms）。',
+    functions: [
+      { sig: 'scan_i8_nc1hwc2_c2_16_neon()', note: '5×vld1q_s8 + vmaxq_s8 寄存器归约 80 类，消除 score_sum 分支并推至 3-Core 158.227 FPS' },
+      { sig: 'NeonMaskGemm / OpenCLMaskGemm', note: 'N=30 ROI NEON 3.5588 ms；OpenCL kernel 4.3973 ms + dispatch 3.3004 ms (cos=1.0000)' },
+      { sig: 'VectorIndex (NeonDotProdI8)', note: 'L2 归一化 + vdotq_s32 64 路展开，M=50,000 内存 24.60 MiB、14.39 GB/s、3.81× vs NEON FP32' }
+    ],
+    snippetTitle: '查看 M7–M8 核心地址公式与算子策略',
+    snippet: `// NC1HWC2 硬件对齐偏移（必须使用驱动返回的 w_stride 与 c2）:
+// c1 = c / c2; c2_idx = c % c2;
+// elem_offset = (((c1 * H + h) * w_stride) + w) * c2 + c2_idx;
+// M8 6-out: 裁掉 3 个 score_sum 分支，直接由 NEON 按 c2=16 块求 80 类最大值`
+  },
+  {
+    layer: 'future',
+    status: 'done',
+    badge: 'M9–M10 ✅ IPC · RKLLM · Perfetto · QoS',
+    target: 'dmabuf_ipc / rkllm_runner / ev_probe / qos_bench',
+    title: 'M9–M10 系统底座：SCM_RIGHTS 零拷贝 IPC、RKLLM 访存瓶颈与无锁 QoS 调度',
+    files: 'src/ipc/dmabuf_ipc.* · src/inference/rkllm_runner.* · src/probe/{flight_recorder,soc_probe,ev_probe_main}.* · src/pipeline/qos_bench_main.cpp · tools/to_perfetto.py',
+    desc: '实现跨进程 AF_UNIX SCM_RIGHTS dma-buf 共享（0.393 ms / 26.5×–324.1×（HW，已复测））、隔离 librkllmrt v1.2.1 Roofline 基准（15.84 GB/s（100 Hz DMC 实测））、无锁 POSIX Shm FlightRecorder + 分频 ev_probe（0.7332% CPU）与 EWMA 自适应 Token Pacing QoS（miss25% 89.5%→29.5%（policy_b）），全项目 CTest 16/16 全绿。',
+    functions: [
+      { sig: 'send_frame_fd() / recv_frame_fd()', note: '64B FrameIpcHeader + SCM_RIGHTS + MSG_CMSG_CLOEXEC + IOCTL_SYNC，0 B 拷贝' },
+      { sig: 'FlightRecorder::record()', note: 'alignas(64) + CAS 抢占奇数写态 + 6×std::atomic<uint64_t> seqlock，TSan 0 race' },
+      { sig: 'SoCProbe & policy_c_adaptive', note: '/proc/stat 降频至 5 Hz、NPU/DMC 保持 50 Hz；rt_ewma_us>12ms 按 3× 退避至 20 ms 上限' }
+    ],
+    snippetTitle: '查看 M10 无锁 seqlock 提交与自适应退避口径',
+    snippet: `// FlightRecorder::record() 关键无锁提交顺序：
+// 1) CAS slot.seq: even -> (idx << 1) | 1ull  (失败直接 dropped_events++)
+// 2) words[0..5].store(payload_words[i], memory_order_relaxed)
+// 3) slot.seq.store((idx + 1ull) << 1, memory_order_release)
+// QoS policy_c_adaptive: ewma > 12000 us => sleep_us = min(20000, (ewma - 12000) * 3)`
+  },
+  {
+    layer: 'future',
+    status: 'done',
+    badge: 'M11–M12 ✅ 复测收尾 · 多模态网关',
+    target: 'OpenClMaskGemm / VectorSearchPool / ev_gateway_core',
+    title: 'M11–M12 产品闭环：(st_dev, st_ino) LRU、4×A76 扫库与单命令 YAML 多模态网关',
+    files: 'src/kernels/{opencl_mask_gemm,vector_index}.* · src/preprocess/rga_processor.* · src/gateway/{event_engine,frame_lease_pool,event_dispatcher,gateway_config,clip_bpe_tokenizer,event_store,multimodal_worker,gateway_runner}.*',
+    desc: 'M11 完成 OpenCL DMA-BUF (st_dev, st_ino) 有界 LRU + release_dmabuf()（N=30 1.361 ms, 冷导入 0.238 ms）、4×A76 VectorSearchPool（200k 4.31 ms / 24.3–25.1 GB/s）与全量 94k ftrace 分析；M12 集成单命令 YAML 多模态网关（pipe_e2e 41.47/45.98 ms, RGA ROI 裁剪 23/24, 30m 108,807 帧 494 事件零泄漏，Release/ASan 19/19、TSan 11/11）。',
+    functions: [
+      { sig: 'LruDmabufCache + fstat_dmabuf_id(fd)', note: '以 (st_dev, st_ino) 替代裸 fd 号防关闭复用串缓存，支持 release_dmabuf() 显式失效' },
+      { sig: 'RgaProcessor::crop_resize_nv12_to_rgb()', note: 'DMA-BUF 直裁 224×224 RGB888 规避 uncached NV12 整帧 CPU 读（长测 474/494=95.95%）' },
+      { sig: 'EventDispatcher + FrameLeasePool(16)', note: 'SCM_RIGHTS 38 µs 分发 + ROI 裁剪完立即 LeaseReleaseAck，绝不钉死解码器池' }
+    ],
+    snippetTitle: '查看 M11 (st_dev, st_ino) 缓存键与 M12 可选 LLM 默认配置',
+    snippet: `// M11 B2-1: 用 (st_dev, st_ino) 作为 DMA-BUF cl_mem 缓存键 + LRU(64)
+struct DmabufFileId { dev_t dev; ino_t ino; };
+// M12 configs/m12_gateway.yaml:
+//   input: { decoder_immediate_out: true, decoder_buffer_limit: 12 }
+//   multimodal: { enabled: true, llm_enabled: false } // 98.75 ms vs 3,988.82 ms (40.4x)`
   }
 ];
 
@@ -928,7 +1035,7 @@ const interviewQuestions = [
     category: 'cpp',
     tag: '智能指针 / 双指针设计',
     question: 'HeldFrame 里已经有了 shared_ptr<BufferPool> pool，为什么 frame.release_cb 里还要再存一个 weak_ptr<BufferPool>？不能用裸指针或删掉 HeldFrame 吗？',
-    focus: '顶级 C++ 所有权深挖题：考察职责分离、防御性编程与回调防环引用规范。',
+    focus: 'C++ 所有权深挖题：考察职责分离、防御性编程与回调防环引用规范。',
     answer:
       '两个指针职责完全不同：① HeldFrame::pool（强引用）专职「保命」，只要外部握着 shared_ptr<FrameBuffer>，mmap 与 dma_fd 绝不释放；② release_cb 里的 weak_ptr 专职「找人还盘子」，因为通用结构体 ~FrameBuffer() 看不到外层 HeldFrame，必须自带句柄调 QBUF。不能用裸指针 BufferPool*，是因为一旦未来有人写反成员顺序或延后调用回调会直接 Use-After-Free，而 weak_ptr::lock() 能防御性安全跳过；也不建议删掉 HeldFrame 改让 release_cb 捕获强引用 shared_ptr，否则生命周期会脆弱地寄生在回调对象上（清空 release_cb 即崩），且违背工业级 C++ “强所有权归结构体成员、回调只持 weak_ptr 防循环引用”的规范。另外 Aliasing shared_ptr 只是把原生 16 字节双指针（控制块指针 + 对象指针）拆开使用，零额外内存开销。',
     ref: 'src/capture/v4l2_camera.cpp · dequeue_locked() & HeldFrame'
@@ -998,7 +1105,7 @@ const interviewQuestions = [
     category: 'ai',
     tag: 'DMA-BUF 零拷贝 / 硬件排雷',
     question: 'DMA-BUF → RGA → RKNN 共享零拷贝落地时踩了什么硬件坑（RGA2 >4G 限制）？FP16 共享输入为何总吞吐略降？',
-    focus: '顶级真机实战排雷题：直接区分跑过真实 RK3588 板端与只看过官方 Demo 的候选人，同时考察严谨归因意识。',
+    focus: '真机实战排雷题：直接区分跑过真实 RK3588 板端与只看过官方 Demo 的候选人，同时考察严谨归因意识。',
     answer:
       '两个关键真机发现：① 8 GB 鲁班猫 4 上 rknn_create_mem 分配的物理页可能超出 4 GB（32 位上限），首次调用 RGA2 imfill 刷灰边直接报 RGA_MMU unsupported memory larger than 4G；解法是首次灰边改由 CPU memset(114) 并用 DMA_BUF_IOCTL_SYNC（START/END WRITE）保证 Cache 一致性，后续 199 帧只由 RGA 同步写内容区（padding_fills=1），耗时压至 1.990 ms / 8.58% CPU；② 对 FP16 共享输入，分段实测表明逐帧 input 从 55.653 ms 归零到 0.000 ms，但本轮 SDK run 从 68.742 ms 升至 128.116 ms，导致总吞吐（6.544 vs 6.761 FPS）未升。面试时应严格区分已证实的分段数据与尚未做受控实验的内部归因（如 Runtime 调度、输入转换位置或频率波动），而 INT8 共享路径已实测稳定提速至 30.261 FPS。',
     ref: 'src/common/dma_buf_sync.hpp & src/preprocess/rga_processor.cpp · prepare_padding()'
@@ -1038,9 +1145,9 @@ const interviewQuestions = [
     category: 'ai',
     tag: '算子融合 / 重参数化',
     question: '讲一下 Conv+BN+Act 算子融合、常量折叠和 RepVGG 结构重参数化的原理，RepVGG 部署 INT8 时有什么隐藏坑？',
-    focus: '端侧 AI 部署经典底层原理题：考察数学推导、内存带宽墙理解、防止 NPU 回退 CPU 以及重参数化量化离群值意识。',
+    focus: '端侧 AI 部署经典底层原理题：考察数学推导、内存访存瓶颈理解、防止 NPU 回退 CPU 以及重参数化量化离群值意识。',
     answer:
-      '端侧 NPU 多数时候卡在中间特征图反复读写 DDR 的“内存带宽墙”。① Conv+BN 数学吸收：推理期 BN 参数全是常数，直接乘进卷积 W/b 让 BN 层消失；② Conv+SiLU 硬件融合：卷积结果留在片上 SRAM 做完激活再写 DDR，访存减半；③ 常量折叠：编译期把 Shape/Gather/Cast 等静态常量分支直接算死删掉，最关键的是防止 NPU 遇非卷积节点切分子图回退 CPU；④ RepVGG 重参数化利用卷积线性可加性，把 3×3 + 1×1(四周补0扩3×3) + Identity(中心为1的单位核) 吸收 BN 后直接权重相加合为单个 3×3 卷积，峰值显存减半。隐藏坑：三路权重叠加到中心像素容易产生极大离群值（Outlier）拉粗 INT8 scale 导致 PTQ 掉点，工程上需用 QARepVGG 或混合精度/QAT 解决。',
+      '端侧 NPU 多数时候卡在中间特征图反复读写 DDR 的“内存访存瓶颈”。① Conv+BN 数学吸收：推理期 BN 参数全是常数，直接乘进卷积 W/b 让 BN 层消失；② Conv+SiLU 硬件融合：卷积结果留在片上 SRAM 做完激活再写 DDR，访存减半；③ 常量折叠：编译期把 Shape/Gather/Cast 等静态常量分支直接算死删掉，最关键的是防止 NPU 遇非卷积节点切分子图回退 CPU；④ RepVGG 重参数化利用卷积线性可加性，把 3×3 + 1×1(四周补0扩3×3) + Identity(中心为1的单位核) 吸收 BN 后直接权重相加合为单个 3×3 卷积，峰值显存减半。隐藏坑：三路权重叠加到中心像素容易产生极大离群值（Outlier）拉粗 INT8 scale 导致 PTQ 掉点，工程上需用 QARepVGG 或混合精度/QAT 解决。',
     ref: 'scripts/export_yolov8_rknn.py & docs/site/#repvggAndToolkit'
   },
   {
@@ -1087,7 +1194,7 @@ const interviewQuestions = [
     id: 'q37',
     category: 'debug',
     tag: '2×2 正交 / 缓存一致性',
-    question: '讲一次你最硬核的硬件缓存一致性排障经历：如何定位并根治三核偶发检测异常（43/120 → 0/120，50/50 零故障）？',
+    question: '讲一次你最核心的硬件缓存一致性排障经历：如何定位并根治三核偶发检测异常（43/120 → 0/120，50/50 零故障）？',
     focus: '王牌排障题：考察面对偶发并发 Bug 时的科学二分隔离、正交实验设计、区分实证与推断以及资源零泄漏验证。',
     answer:
       'M3 Part A 首次三核短跑 10 次有 3 次在预热帧（ID 1/2）报检测结果不一致。我们拒绝靠重试掩盖，做三步定位：① 双探针二分：先用预制同份 RGB 喂 3 核，串/并行均稳定输出 7 框（排除 RKNN 权重共享 Bug）；再在并发 RGA 写后直接比对原始 RGB 哈希，立刻抓到像素哈希异常，锁定在 RGA→RKNN 输入缓冲；② 2×2 正交实验（每组 3 Worker×40 帧=120 帧，保留双 RGA3 并发）：旧 rknn_create_mem（Cacheable GEM）无论整块填还是仅填上下灰边+内存屏障都污染 43/120 和 40/120；一旦换用应用层 /dev/dma_heap/system-uncached-dma32（回退 system-uncached）+ rknn_create_mem_from_fd 导入，两种填充方式异常全部归零（0/120 & 0/120），确证根因在旧可缓存映射的 CPU/RGA 缓存一致性（合理推断为脏缓存行回写覆盖 RGA 写入）；③ 终极复验：析构严格按 rknn_destroy_mem→munmap→close(fd)→rknn_destroy 逆序释放，最终 Release 连续 50/50 独立启动 0 失败、JPG 与单核逐字节一致，A/B 交替中位数反升 +4.1% 至 120.245 FPS，ASan 下 10 轮硬件池启停 FD 恒定 6（F_GETFD + device/inode 核验映射释放）。',
@@ -1170,7 +1277,7 @@ const interviewQuestions = [
     question: 'MPP 1.5.0 解码器析构前为什么要先调 api->reset(context) 再调 mpp_destroy？FrameLease 如何保障最后一个帧不悬空？',
     focus: '考察第三方 C SDK 线程/析构时序把控与多资源 RAII 联合保活能力（含严谨证据边界）。',
     answer:
-      '① 先 reset 再 destroy：板端为 librockchip-mpp1 1.5.0-1，Part C 独立评审指出 H.264 DPB 清理若直接进 mpp_destroy，可能在销毁阶段向已停止的解码线程发通知；修订后对已初始化上下文先调 api->reset(context)，让 DPB 在解码线程仍可用时安全刷新，再调 mpp_destroy；② FrameLease 双重保活：FrameLease 同时持有解码器实例和外部 DRM 缓冲组共享指针，保证末帧退出或覆盖时缓冲组与解码上下文均仍有效；③ 诚实边界：最终 4 号机 Release SIGINT 0.268s、ASan SIGTERM 5.282s、31.5m 长测 SIGTERM 0.468s 均零报错退出且无 /proc 残留，但缺少修订前带该 DPB 崩溃栈的对照组，复述时需如实区分“代码时序与评审依据”和“实测退出表现”。',
+      '① 先 reset 再 destroy：板端为 librockchip-mpp1 1.5.0-1，Part C 独立评审指出 H.264 DPB 清理若直接进 mpp_destroy，可能在销毁阶段向已停止的解码线程发通知；修订后对已初始化上下文先调 api->reset(context)，让 DPB 在解码线程仍可用时安全刷新，再调 mpp_destroy；② FrameLease 双重保活：FrameLease 同时持有解码器实例和外部 DRM 缓冲组共享指针，保证末帧退出或覆盖时缓冲组与解码上下文均仍有效；③ 局限与未做：最终 4 号机 Release SIGINT 0.268s、ASan SIGTERM 5.282s、31.5m 长测 SIGTERM 0.468s 均零报错退出且无 /proc 残留，但缺少修订前带该 DPB 崩溃栈的对照组，复述时需如实区分“代码时序与评审依据”和“实测退出表现”。',
     ref: 'src/codec/mpp_decoder.cpp & docs/M3_DEBUG_LESSONS.md (§5.2)'
   },
   {
@@ -1386,7 +1493,7 @@ const interviewQuestions = [
   {
     id: 'q68',
     category: 'debug',
-    tag: 'M5 RSS 平台 · 温控 [?] · 诚实边界',
+    tag: 'M5 RSS 平台 · 温控 [?] · 局限与未做',
     question: '如何用 12 小时 RSS 与双板温控数据严谨证明“无泄漏、4 号机无热降频”，同时把 1N 高温区间微降频、内核 commit 等保留为诚实 [?] 边界？',
     focus: '考察资深工程师的证据分寸感：区分平缓平台期 vs 微小 OLS 斜率、区分未见降频日志 vs 缺失亚秒级限频探针。',
     answer:
@@ -1492,6 +1599,534 @@ const interviewQuestions = [
     answer:
       '① 概念辨析：rknn_create_mem_from_fd + rknn_set_io_mem 绑定的是外部分配的输入缓冲句柄，使应用侧 rknn_inputs_set() 的拷贝壁垒消失（因此应用计时 input_ms = 0.000 ms）；但进入 rknn_run() 后，尤其是 FP16 模型需要由 Runtime 内部 CPU/硬件做输入格式与 layout（如 NC1HWC2）重排时，RKNN_QUERY_PERF_DETAIL 把这部分耗时归在 InputOperator 名下（m2_fp16.txt 高达 54,898 µs）；② 闭环 M2 历史悬案：这也一次性彻底解释了为什么 M2 实测“FP16 共享 DMA-BUF run=128 ms”与“传统复制 inputs_set input=55.6 ms + run=68.7 ms = 124.3 ms”总耗时如此接近——省掉的不是布局转换本身，只是把它从 rknn_inputs_set 挪进了 rknn_run 内部的 InputOperator，而绝对性能基线须以关闭 PERF_DETAIL 采集的跑分为准。',
     ref: 'docs/QUANTIZATION_NOTES.md (§4, §5 #10) & outputs/edgevision-m6-part-c/4/perf_detail/m2_fp16.txt'
+  },
+  // M7 (q79–q86)
+  {
+    id: 'q79',
+    category: 'ai',
+    tag: 'M7 标量零拷贝反转慢',
+    question: '为什么零拷贝去掉了 rknn_outputs_get，标量解析反而让单核 INT8 从 24.77 ms 退化到 37.19 ms？',
+    focus: '考察 NC1HWC2 非紧凑布局、INT8 ReduceSum 预筛失效叠加跨步离散读与 NEON 连续块归约。',
+    answer:
+      'outputs_get 花 3.131 ms 把数据整理成紧凑 NCHW，但随后只需 2.213 ms 遍历。零拷贝在 INT8 下因为 score_sum 预筛误放行了 8036/8400（95.7%）个格子，标量代码对非缓存友好的 NC1HWC2 做 80 通道跨步离散读，导致 post_p50 飙升到 16.717 ms。改用 NEON vld1q_s8 按 c2=16 连续块读取并用 vmaxvq_s8 过滤后，post_p50 降到 1.415 ms，整帧达到 45.467 FPS。',
+    ref: 'docs/M7_OPERATOR_AND_ZEROCOPY_NOTES.md (§2, §6 #1) & src/kernels/neon_postprocess.cpp'
+  },
+  {
+    id: 'q80',
+    category: 'ai',
+    tag: 'M7 FP16 vs INT8 预筛差异',
+    question: '为什么同一个 YOLOv8n 模型在 FP16 下几乎没有遇到 score_sum 预筛失效？',
+    focus: '考察量化零点/舍入误差在多通道求和下的累积效应。',
+    answer:
+      '实测 table_a_det.log 显示，同一张图在 INT8 下 after_sum=8036，而在 FP16 下仅 after_sum=51（0.61%），最终 after_conf 分别是 40 和 42。FP16 动态范围大，没有 INT8 80 通道量化零点累积溢出的问题。',
+    ref: 'docs/M7_OPERATOR_AND_ZEROCOPY_NOTES.md (§6 #2) & docs/site/M7_M10_SITE_DATA.json'
+  },
+  {
+    id: 'q81',
+    category: 'cpp',
+    tag: 'M7 3 核池零拷贝收益',
+    question: '3 核 NPU 池下零拷贝 + NEON 带来了多少真实吞吐与 CPU 收益？',
+    focus: '考察单核 vs 多核并发收益拆解与 CPU 余量释放。',
+    answer:
+      '在 table_a_pool.log（INT8 workers=3）中，吞吐从 132.506 FPS 提升到 152.482 FPS（+15.1%），frame_p99 从 27.208 ms 降到 24.349 ms，更重要的是整机 CPU 占用从 99.954% 降到 66.939%（节省 33 个百分点），把 CPU 算力留给解码和后处理。',
+    ref: 'docs/M7_OPERATOR_AND_ZEROCOPY_NOTES.md (§6 #3) & docs/BENCHMARK_M7_M10.md (§1)'
+  },
+  {
+    id: 'q82',
+    category: 'v4l2',
+    tag: 'M7 1080P 全链路回放',
+    question: '在 1080P H.264 硬解 + RGA3 + NPU 全链路回放下，M7 实测指标是多少？',
+    focus: '考察端到端确定性回放验证口径与多模块联调收益。',
+    answer:
+      'table_c_replay.log 300 帧真实视频回放（coco_real_1080p.h264）中，3 核 NPU 池配合零拷贝 NEON 达到 135.354 FPS（对比基线 119.879 FPS，+12.9%），e2e_p50=21.600 ms，e2e_p99=26.621 ms，CPU 占用由 99.274% 降至 72.244%。',
+    ref: 'docs/M7_OPERATOR_AND_ZEROCOPY_NOTES.md (§6 #4) & src/pipeline/replay_bench_main.cpp'
+  },
+  {
+    id: 'q83',
+    category: 'debug',
+    tag: 'M7 rknn_mem_sync 开销',
+    question: '调用 rknn_mem_sync(..., RKNN_MEMORY_SYNC_FROM_DEVICE) 是必需的吗？开销多大？',
+    focus: '考察非一致性 DMA 缓存失效契约与实测开销权衡。',
+    answer:
+      '是必需的。NPU DMA 写入内存后不会自动令所有 CPU Cache 行失效，不调用 sync 会读到脏缓存。实测该同步耗时极低，table_b_seg.log 中 INT8 seg 为 0.416 ms，FP16 seg 为 1.051 ms。ASan/LSan 跑完 det 30 轮 + seg 20 轮确认 0 内存泄漏。',
+    ref: 'docs/M7_OPERATOR_AND_ZEROCOPY_NOTES.md (§3, §6 #5) & src/inference/rknn_segmenter.cpp'
+  },
+  {
+    id: 'q84',
+    category: 'ai',
+    tag: 'M7 OpenCL half4 精度',
+    question: 'Mali-G610 OpenCL 用 half4 做 YOLOv8n-seg 掩码加速时精度损失有多少？',
+    focus: '考察异构 GPU 半精度算子精度验证口径（余弦 + 二值化 IoU）。',
+    answer:
+      '与 CPU FP32 标量参考对比，在 N=1..30 区间内（INT8 与 FP16 两组模型），余弦相似度稳定为 cos=1.0000，二值化掩码 iou=0.9991–0.9996，完全满足检测分割需求。',
+    ref: 'docs/M7_OPERATOR_AND_ZEROCOPY_NOTES.md (§5, §6 #6) & src/kernels/opencl_mask_gemm.cpp'
+  },
+  {
+    id: 'q85',
+    category: 'debug',
+    tag: 'M7 UMA dispatch 拐点',
+    question: '既然 Mali-G610 GPU 在 N=30 时 kernel 比 CPU 快，为什么当前生产默认还是 NEON ROI？',
+    focus: '考察端到端耗时 vs 纯设备 kernel 耗时以及 DMA-BUF 零拷贝导入演进路径。',
+    answer:
+      'N=30 时 GPU 纯 kernel 只要 4.3973 ms（NEON full 6.8327 ms），但当前 OpenCL 路径的 host map/memcpy 调度耗时达 3.3004 ms，总耗时 7.7233 ms 反而高于 neon full 和 neon roi（3.5588 ms）。在接入 cl_arm_import_memory_dma_buf 消除拷贝前，ROI NEON 是端到端最优选择。',
+    ref: 'docs/M7_OPERATOR_AND_ZEROCOPY_NOTES.md (§5, §6 #7) & src/kernels/mask_gemm.cpp'
+  },
+  {
+    id: 'q86',
+    category: 'debug',
+    tag: 'M7 31 图 COCO Parity',
+    question: '31 张真实 COCO 图像的 Parity 校验如何避免“只在单张图上蒙对”？',
+    focus: '考察多尺度密集目标跨图数值等价性验证设计。',
+    answer:
+      '使用 31 张零重叠、含多尺度/密集目标的 COCO 真实图片（INT8 共 161 个框、FP16 共 168 个框）跑端到端对比，结果数量偏差 count_mismatch=0，全局最小 IoU 均达到 0.999998，最大置信度差值 0.0，证明 NC1HWC2 布局公式与量化反算完全等价。',
+    ref: 'docs/M7_OPERATOR_AND_ZEROCOPY_NOTES.md (§6 #8) & scripts/check_m7_parity.py'
+  },
+  // M8 (q87–q94)
+  {
+    id: 'q87',
+    category: 'ai',
+    tag: 'M8 ReduceSum 底噪累积',
+    question: '为什么 YOLOv8n INT8 的 score_sum 预筛会放行 8036/8400 个网格？',
+    focus: '考察非对称 INT8 量化在 ReduceSum 算子下的误差放大机制。',
+    answer:
+      '因为 score_sum 是对 80 个类别概率做 ReduceSum 并做非对称 INT8 量化。低分背景通道的量化零点与舍入误差在 80 个通道上累加后超过阈值，导致 95.7% 的网格无法被预筛剪枝，把未向量化的标量零拷贝 post_p50 拖慢到 22.561 ms。',
+    ref: 'docs/M8_GRAPH_SURGERY_AND_VIT_NOTES.md (§1.1, §4 #1)'
+  },
+  {
+    id: 'q88',
+    category: 'ai',
+    tag: 'M8 ReduceMax CPU 回退',
+    question: '把 ReduceSum 换成 ReduceMax 后预筛降到了 40/8400，为什么反而不能用？',
+    focus: '考察 NPU 算子支持矩阵与 CPU Fallback 的严重并发惩罚。',
+    answer:
+      'ReduceMax(axis=1) 虽然把 after_sum 从 8036 压到 40、把 NEON post_p50 压到 0.182 ms，但 RKNN NPU 将该算子回退到 CPU 执行，导致单核 run_p50 从 19.699 ms 恶化到 30.869 ms，3 核池吞吐从 153.014 FPS 暴跌到 96.310 FPS，CPU 占用飙升至 152.670%。',
+    ref: 'docs/M8_GRAPH_SURGERY_AND_VIT_NOTES.md (§1.2, §4 #2) & scripts/onnx_surgery_yolov8.py'
+  },
+  {
+    id: 'q89',
+    category: 'ai',
+    tag: 'M8 内部层 FP16 边界',
+    question: 'yolov8n_maxhead_hybrid_i8 为什么没有触发 M6 那种 +10 ms 的输出暴涨？',
+    focus: '考察“混合精度仅锁内部敏感层” vs “暴露 FP16 网络输出”的根本区别。',
+    answer:
+      'M6 把检测头输出张量暴露为 FP16，触发了外部传输体积翻倍与 SDK 的 FP16→FP32 转换开销（输出阶段增至 9.973 ms）。M8 的 hybrid 仅将 3 个内部 cv3.{0,1,2}.1/conv/Conv_output_0 固定为 FP16，9 个网络输出仍保持 INT8 NC1HWC2，因此单核 out_p50 只有 0.099 ms、run_p50 仅增加 0.318 ms。',
+    ref: 'docs/M8_GRAPH_SURGERY_AND_VIT_NOTES.md (§1.3, §4 #3)'
+  },
+  {
+    id: 'q90',
+    category: 'ai',
+    tag: 'M8 6 输出纯 NPU 裁剪',
+    question: '最终 yolov8n_6out_i8 为什么比原始 9 输出更快、CPU 更省？',
+    focus: '考察软硬件协同切分（裁剪低效图分支 + NEON 寄存器归约）。',
+    answer:
+      '裁剪掉 3 个 score_sum 分支后，NPU 全程纯硬件执行，无 CPU 回退且省去 3 个输出张量写回；同时 scan_i8_nc1hwc2_c2_16_neon 利用 NC1HWC2 的 c2=16 连续布局，用 5 条 vld1q_s8 + vmaxq_s8 在寄存器内直接对 8400 个锚点做 80 类最大值归约。实测 3 核池达到 158.227 FPS（对比 9 输出 153.014 FPS），CPU 占用从 66.718% 降至 60.300%。',
+    ref: 'docs/M8_GRAPH_SURGERY_AND_VIT_NOTES.md (§1.4, §4 #4) & src/kernels/neon_postprocess.cpp'
+  },
+  {
+    id: 'q91',
+    category: 'ai',
+    tag: 'M8 CLIP-ViT INT8 坍缩',
+    question: 'CLIP-ViT-B/32 转纯 INT8 为什么精度下降明显，Simulator 表现如何？',
+    focus: '考察 Transformer LayerNorm / 残差支路动态范围与逐层误差累积分析。',
+    answer:
+      'Simulator 分析 225 层显示，误差主要来自 exNorm（pre_layrnorm single_cos=0.98727、layers.{0..4}/layer_norm2 0.99471–0.99522）和残差 Add（layers.11/Add_1_output_0-rs single_cos=0.88219），逐层放大后到末层 image_embeds 时 entire_cos 跌至 0.56074。板端 31 图实测 cos_mean=0.8179，下游 R@1_i8dot 降至 86.6667%。',
+    ref: 'docs/M8_GRAPH_SURGERY_AND_VIT_NOTES.md (§2.1, §4 #5) & scripts/export_clip_rknn.py'
+  },
+  {
+    id: 'q92',
+    category: 'ai',
+    tag: 'M8 散点 hybrid vs hyb_norm',
+    question: '为什么按 Simulator 排序做局部混合量化（hybrid）反而让余弦均值降到 0.7733？',
+    focus: '考察计算图内频繁 INT8↔FP16 重量化边界引发的额外截断误差。',
+    answer:
+      'hybrid 散点固定了 26 个高敏感 Add/SDPA/部分 LayerNorm 节点，在计算图中切出大量 INT8 ↔ FP16 重量化边界，反而在岛屿交界引入更多定标截断误差（cos_mean 从 0.8179 降至 0.7733，run_p50 增至 95.1181 ms）。改用 hyb_norm 仅系统性固定全部 LayerNorm 与末层投影（28 层）后，run_p50 降至 92.8983 ms，cos_mean 恢复至 0.8195，R@1_i8dot 提升到 73.6%（COCO 1k 校后）。',
+    ref: 'docs/M8_GRAPH_SURGERY_AND_VIT_NOTES.md (§2.2–2.3, §4 #6)'
+  },
+  {
+    id: 'q93',
+    category: 'cpp',
+    tag: 'M8 vdotq_s32 DDR Roofline',
+    question: 'ARMv8.2 vdotq_s32 在 512 维向量检索上提速 3.81× 的物理瓶颈是什么？',
+    focus: '考察低算术强度（2 FLOP/elem）算子超出 Cache 后的内存访存瓶颈与 4:2:1 字节比。',
+    answer:
+      '当库规模达到 M=10,000 ~ 50,000（FP32 占 19.53 ~ 97.66 MiB）超出 CPU Cache 后，向量点积受限于约 14.4–15.0 GB/s 的 DDR 带宽上限。INT8（每向量 512 B + 4 B scale）把单向量字节数压至 FP32 的约 1/4（24.60 MiB vs 97.66 MiB），在相同 DDR 带宽（14.39 GB/s）下直接把 M=50,000 的 p50 从 6840.28 µs 降至 1793.12 µs（相对标量 FP32 22955.60 µs 加速 12.80×）。',
+    ref: 'docs/M8_GRAPH_SURGERY_AND_VIT_NOTES.md (§3, §4 #7) & src/kernels/vector_index.cpp'
+  },
+  {
+    id: 'q94',
+    category: 'cpp',
+    tag: 'M8 VectorIndex 并发门禁',
+    question: '如何保证 VectorIndex 的跨平台行为正确且无内存/并发隐患？',
+    focus: '考察硬件指令动态探测、边界校验与 Sanitizer 并发测试设计。',
+    answer:
+      'vector_index.cpp 在每向量添加和查询时执行统一的 L2 归一化与 NaN/Inf 校验，并通过 has_native_fp16() / has_native_dotprod() 探测硬件能力（native_fp16=1, native_dotprod=1）；test_vector_index.cpp 覆盖边界输入、同分最小 ID tie-break、M=256/2048 Top-1/Top-5 一致性与 4 线程并发查询，在 Release/ASan/TSan 下全量通过，ev_clip_bench 也在板端 ASan/LSan 确认 0 泄漏。',
+    ref: 'docs/M8_GRAPH_SURGERY_AND_VIT_NOTES.md (§4 #8) & tests/test_vector_index.cpp'
+  },
+  // M9 (q95–q102)
+  {
+    id: 'q95',
+    category: 'v4l2',
+    tag: 'M9 AF_UNIX SCM_RIGHTS',
+    question: '为什么跨进程传递 dma-buf fd 需要通过 AF_UNIX SCM_RIGHTS，而不是直接把 fd 整数写进管道或共享内存？',
+    focus: '考察内核进程 fd 表隔离与 struct file / dma_buf 引用传递本质。',
+    answer:
+      '文件描述符整数仅在当前进程的内核 fd 表中有意义。只有通过 AF_UNIX 控制消息 SCM_RIGHTS（dmabuf_ipc.cpp 的 send_frame_fd / recv_frame_fd），内核才会在接收方进程分配新 fd 并使其指向同一个内核 struct file 和底层 dma_buf 物理内存，从而实现 copied_bytes=0、rtt_p50=0.393 ms 的跨进程零拷贝共享。',
+    ref: 'docs/M9_RKLLM_ROOFLINE_AND_IPC_NOTES.md (§1.1, §4 #1) & src/ipc/dmabuf_ipc.cpp'
+  },
+  {
+    id: 'q96',
+    category: 'v4l2',
+    tag: 'M9 跨进程 IOCTL_SYNC',
+    question: '消费端通过 SCM_RIGHTS 收到 dma-buf fd 并 mmap 后，为什么还要调用 DMA_BUF_IOCTL_SYNC？',
+    focus: '考察跨 IP DMA 与 CPU Cache 一致性同步区间配对。',
+    answer:
+      'MppDecoder 等硬件 IP 直接通过 DMA 写物理内存，绕过了 ARM CPU Cache。消费端若不先执行 DMA_BUF_IOCTL_SYNC（DMA_BUF_SYNC_START | DMA_BUF_SYNC_READ，见 dma_buf_sync.hpp）令对应缓存行失效，CPU 可能读到残留的陈旧缓存数据；同时读取结束后调用 DMA_BUF_SYNC_END | DMA_BUF_SYNC_READ 闭合同步区间。',
+    ref: 'docs/M9_RKLLM_ROOFLINE_AND_IPC_NOTES.md (§1.2, §4 #2) & src/common/dma_buf_sync.hpp'
+  },
+  {
+    id: 'q97',
+    category: 'cpp',
+    tag: 'M9 跨进程 FrameBuffer 生命期',
+    question: '如果生产端发送完 dma-buf fd 后立刻销毁自己的 FrameBuffer，消费端会踩到野指针吗？',
+    focus: '考察内核引用计数托管物理页与用户态 shared_ptr 解耦。',
+    answer:
+      '不会。内核通过 struct file 引用计数管理底层 dma_buf 内存生命周期：只要消费端在 recv_frame_fd() 收到新 fd 后由 import_ipc_frame() 接管进 std::shared_ptr<FrameBuffer>，即便生产端本地 close 了自己的 fd，物理页仍由消费端的 struct file 引用保持存活，直到消费端 shared_ptr 析构触发 release_cb 执行 munmap 与 close(owned_fd) 才真正归还内存。',
+    ref: 'docs/M9_RKLLM_ROOFLINE_AND_IPC_NOTES.md (§1.2, §4 #3) & src/common/frame_buffer.hpp'
+  },
+  {
+    id: 'q98',
+    category: 'debug',
+    tag: 'M9 26.5×–324.1×（HW，已复测） 与 CRC 分离',
+    question: 'ev_ipc_bench 实测 26.5×–324.1×（HW，已复测） RTT 加速是怎么测出来的？为什么把 CRC32 校验放在 warmup 帧？',
+    focus: '考察微秒级基准测量隔离原则（防止校验 CPU 淹没 IPC 延迟）。',
+    answer:
+      '在 100 帧真实 1080P NV12（4,177,920 B）测试中，zerocopy_scm_rights 实测 send_p50=0.025 ms、rtt_p50=0.393 ms、rtt_p99=0.813 ms，而走 NV12→BGR→JPEG(Q=90)→tmpfs→解码的 tmpfs_jpeg 方案（平均 JPEG 323.800 KB）rtt_p50=43.133 ms、rtt_p99=57.867 ms，加速比达 26.5×–324.1×（HW，已复测）。程序将无查表逐比特 sample_y_crc32 放在前 20 帧 warmup 验证零拷贝正确性（crc_mismatches=0），正式 100 帧仅做 IOCTL_SYNC 与页面触达，避免毫秒级 CRC 掩盖 0.393 ms 的真实 IPC 延迟。',
+    ref: 'docs/M9_RKLLM_ROOFLINE_AND_IPC_NOTES.md (§1.3, §4 #4) & src/ipc/dmabuf_ipc_bench_main.cpp'
+  },
+  {
+    id: 'q99',
+    category: 'ai',
+    tag: 'M9 W8A8 vs G128',
+    question: '同一 Qwen2.5-0.5B 模型，为什么分组量化 W8A8_G128 体积只大 9.11%，推理却慢这么多？',
+    focus: '考察分组尺度反量化对硬件大块 INT8 MAC 流水线与有效带宽的破坏。',
+    answer:
+      'W8A8_G128 将权重从 793.57 MB 增至 865.83 MB（+9.11%），但在 DMC=1848 MHz, NPU=1000 MHz 下 decode_tok_s 下降了 −24.16%..−25.80%、prefill_tok_s 下降了 −45.15%..−51.51%。原因是每 128 个权重的分组尺度引入额外元数据结构及细粒度反量化/重定标计算，破坏了硬件连续大块 INT8 MAC 流水线，使 Prefill 算力大幅折损并拉低 Decode 有效带宽（17.00 → 13.81 GB/s）。',
+    ref: 'docs/M9_RKLLM_ROOFLINE_AND_IPC_NOTES.md (§2, §4 #5) & docs/site/M7_M10_SITE_DATA.json'
+  },
+  {
+    id: 'q100',
+    category: 'ai',
+    tag: 'M9 LPDDR4X 访存瓶颈证明',
+    question: '怎么证明 RK3588 上 Qwen2.5-1.5B W8A8 的 Decode 阶段卡在 LPDDR4X 访存瓶颈而不是 NPU 算力？',
+    focus: '考察 DMC vs NPU 正交扫频归因方法与理论峰值利用率计算。',
+    answer:
+      '两项直接实验证据：① 固定 DMC=1848 MHz，将 NPU 从 700 MHz 升到 1000 MHz，decode_tok_s 仅从 9.587 升到 9.735 tok/s（+1.54%），prefill_tok_s 持平（195.061 → 194.070 tok/s），有效带宽卡在 15.84–19.91 GB/s（29.57 GB/s 理论峰值的 66.3%–67.3%）；② 固定 NPU=1000 MHz，将 DMC 从 528 MHz 升到 1848 MHz，decode_tok_s 直接从 3.814 跃升 2.54× 至 9.670 tok/s。',
+    ref: 'docs/M9_RKLLM_ROOFLINE_AND_IPC_NOTES.md (§3.2, §4 #6)'
+  },
+  {
+    id: 'q101',
+    category: 'ai',
+    tag: 'M9 0.5B vs 1.5B 反比验证',
+    question: '0.5B 与 1.5B 模型对比如何进一步验证 Roofline 带宽模型？',
+    focus: '考察 decode_tok_s ≈ BW_eff / model_bytes 第一性原理公式验证。',
+    answer:
+      '根据 decode_tok_s ≈ BW_eff / model_bytes，1.5B W8A8（2.04 GB）与 0.5B W8A8（0.79 GB）的模型字节数之比为 2.58×。在 DMC=528 MHz 极度带宽受限工况下，0.5B 实测 9.232 tok/s、1.5B 实测 3.814 tok/s，速度比为 2.42×（带宽利用率 73.2%（DMC 实测均值区间） 与 73.2%（100 Hz DMC 实测）），与重量反比高度吻合；在 DMC=1848 MHz 下速度比也维持在 2.17×–2.19×。',
+    ref: 'docs/M9_RKLLM_ROOFLINE_AND_IPC_NOTES.md (§3.1, §4 #7)'
+  },
+  {
+    id: 'q102',
+    category: 'debug',
+    tag: 'M9 NPU 300 vs 700 MHz',
+    question: '既然 NPU 700 → 1000 MHz 对 1.5B LLM 几乎没提速，那为什么不能把 NPU 一直降到 300 MHz 省电？',
+    focus: '考察 Roofline 拐点两侧算力受限与带宽受限区域的切换。',
+    answer:
+      '因为 300 MHz 会跌回算力受限区间。实测 DMC=1848 MHz 下将 NPU 降至 300 MHz 时，1.5B 的 decode_tok_s 从 9.735 骤降至 5.825 tok/s（有效带宽利用率从 67.32% 跌至 40.28%），prefill_tok_s 也从 194.070 跌至 133.489 tok/s（300 → 1000 MHz 提速 +45.38%）。实测拐点表明：700 MHz 才是兼顾饱和带宽与能效的合理工作点。',
+    ref: 'docs/M9_RKLLM_ROOFLINE_AND_IPC_NOTES.md (§3.2, §4 #8)'
+  },
+  // M10 (q103–q110)
+  {
+    id: 'q103',
+    category: 'cpp',
+    tag: 'M10 FlightRecorder & TSan',
+    question: '为什么 FlightRecorder 选择无锁 POSIX shm + CAS + 6 个 atomic<uint64_t>？TSan 测出了什么真实问题？',
+    focus: '考察无锁多生产者环形队列、伪共享消除、C++ 内存模型与 TSan 回绕竞态。',
+    answer:
+      '在多进程微秒级追踪中，互斥锁跨进程抖动会扭曲真实延迟分布。flight_recorder.hpp 采用 alignas(64) FlightSlot 与写前 CAS 抢占奇数序列号 seq（竞争失败直接丢弃并计入 dropped_events，绝不阻塞热路径）。TSan 在 test_probe_ring.cpp（4 线程 × 50,000 次写入触发 8192 槽位高频回绕）下捕获到旧版非原子结构体拷贝在套圈回绕时存在 data race；将 48 B TraceEvent 拆分为 std::atomic<uint64_t> words[6] 原子字配合 s1 == s2 seqlock 校验后，ASan/LSan 和 TSan 均 0 告警通过。',
+    ref: 'docs/M10_PERFETTO_AND_QOS_NOTES.md (§1, §5 #1) & src/probe/flight_recorder.hpp'
+  },
+  {
+    id: 'q104',
+    category: 'debug',
+    tag: 'M10 ev_probe 分频优化',
+    question: 'ev_probe 如何在 50 Hz 下将单核开销控制在 1% 以内？/proc/stat 为什么会成为最大瓶颈？',
+    focus: '考察 timerfd+epoll 零堆分配轮询与内核 procfs 节点单读成本 profiling。',
+    answer:
+      'soc_probe.cpp 通过 timerfd + epoll 驱动、启动预打开 6 个只读 FD 并反复 pread(..., 0) 到栈上缓冲区实现零堆分配轮询。逐文件实测发现 /proc/stat 单次 pread 高达 220.1 µs（内核 show_stat() 遍历全核统计与数百项中断表），占 50 Hz 总开销约 91%，远高于 rknpu/load（8.7 µs）与 dmc/load（7.2 µs）。用 slow_div 将 4 个慢变节点降至 5 Hz、保留 NPU/DMC 50 Hz 后，独立开销从 1.4224% 降至 0.6759%（3 s）/ 0.7332%（10 s），共部署线程级仅 0.461%–0.529%。',
+    ref: 'docs/M10_PERFETTO_AND_QOS_NOTES.md (§2, §5 #2) & src/probe/soc_probe.cpp'
+  },
+  {
+    id: 'q105',
+    category: 'v4l2',
+    tag: 'M10 fork() 进程隔离',
+    question: '为什么 M10 把 RKLLM 放到 fork() 子进程里，而不是直接作为主进程里的一个后台线程？',
+    focus: '考察大内存模型运行时隔离、分配器碎片与独立亲和性管理。',
+    answer:
+      'Qwen2.5-1.5B W8A8 仅模型权重与运行时内存就占用 ~2.5 GiB（VmHWM=2539.426 MiB），且 librkllmrt.so v1.2.1 内部有独立的线程池、工作队列与 CPU 亲和性配置。通过 fork() 进程隔离配合 64 B SharedQoS 匿名共享内存和 POSIX shm FlightRecorder，既能隔离堆内存碎片与库内锁竞争，又能独立管理子进程的 CPU0..3 小核绑定与生命周期。',
+    ref: 'docs/M10_PERFETTO_AND_QOS_NOTES.md (§3, §5 #3) & src/pipeline/qos_bench_main.cpp'
+  },
+  {
+    id: 'q106',
+    category: 'debug',
+    tag: 'M10 enabled_cpus_num>=3',
+    question: '为什么把实时流绑到 A76 CPU4/5 SCHED_FIFO prio 50 而把 RKLLM 放 A55 CPU0..3，却不能设 enabled_cpus_num=2？',
+    focus: '考察预编译模型属性约束与异构大小核调度分工收益。',
+    answer:
+      '实测预编译模型携带 npu_core_num=3 属性，librkllmrt v1.2.1 强制要求 enabled_cpus_num >= npu_core_num，传 2 会初始化失败。改用 4 个 A55 小核（mask=0x0f）满足需求，实时检测 NpuPool（2 worker）绑 A76 CPU4/5 + SCHED_FIFO prio 50。该隔离将实时后处理 post_p50 从 0.898 ms 压低至 0.235–0.239 ms（3.8×），而 RKLLM 仅由 6.635 降至 6.354 tok/s。',
+    ref: 'docs/M10_PERFETTO_AND_QOS_NOTES.md (§3, §5 #4) & src/inference/rkllm_runner.cpp'
+  },
+  {
+    id: 'q107',
+    category: 'cpp',
+    tag: 'M10 policy_c_adaptive 优势',
+    question: '消融实验里 policy_c_adaptive 比 policy_b 和固定 5 ms / 15 ms 限流好在哪里？',
+    focus: '考察闭环 EWMA 反馈限流 vs 开环静态休眠的尾延迟与吞吐帕累托权衡。',
+    answer:
+      'policy_b 仅做核与 CPU 分区，miss25_pct 从 89.318% 降至 26.196%；固定 5 ms / 15 ms 休眠则维持在 25.090% / 26.147%，无差别拖慢 LLM。policy_c_adaptive 根据实时 rt_ewma_us（超 12 ms 按 3× 比例退避、上限 20 ms）按需让出窗口，把 miss25_pct 进一步压低至 29.5%（policy_b，已复测）（较 policy_a 89.5%→29.5%（policy_b））、e2e_p99 降至 33.057 ms（−4.57 ms），且 llm_tok_s=6.022 tok/s 仍高于固定 5 ms 的 5.922 tok/s（保持 90.8%）。',
+    ref: 'docs/M10_PERFETTO_AND_QOS_NOTES.md (§4, §5 #5) & docs/site/M7_M10_SITE_DATA.json'
+  },
+  {
+    id: 'q108',
+    category: 'debug',
+    tag: 'M10 Perfetto 跨轨道归因',
+    question: '如何通过 Perfetto Trace 跨轨道数据证实调度策略确实改变了底层硬件行为？',
+    focus: '考察端到端软件事件与底层 NPU/DMC 硬件计数器的交叉对齐验证。',
+    answer:
+      '对比 policy_a（6284 事件）与 policy_c（5067 事件）：policy_a 下 3 核 NPU 均值拉平（C0=67.5%, C1=67.8%, C2=66.9%），DMC_Load 均值 49.9%（峰值 73%）；policy_c 下实时流退出 Core 2 且捕获 LLM_Pace_Sleep=84 次（20.00 ms），NPU_C2 均值骤降至 26.3%，DMC_Load 均值降至 42.5%（峰值 69%），对应 E2E_Frame P50 从 28.44 ms 降至 23.81 ms。',
+    ref: 'docs/M10_PERFETTO_AND_QOS_NOTES.md (§4, §5 #6) & tools/to_perfetto.py'
+  },
+  {
+    id: 'q109',
+    category: 'debug',
+    tag: 'M10 未追平 solo_rt 根因',
+    question: '为什么 policy_c_adaptive 把 miss25% 降了 4.7 倍，却仍未追平 solo_rt（miss25%=0%）？',
+    focus: '考察坦诚界定内核驱动不可抢占、模型核数写死与共享内存带宽三大硬件边界。',
+    answer:
+      '三个硬件与运行时边界叠加：① RKNPU v0.9.8 内核驱动作业队列不可抢占，单步 LLM_Decode_Step（平均 145.60 ms）一旦入队就会阻塞同核实时帧直到结束；② 现有 .rkllm 编译为 npu_core_num=3，导致 Core 0/1 依然被实时检测与 LLM 共享（policy_c 下 C0=69.71%, C1=70.35%）；③ 1.5B 每 token 搬运 ~2.04 GB 权重，与 1080P 实时流共享同一套 LPDDR4X 控制器。',
+    ref: 'docs/M10_PERFETTO_AND_QOS_NOTES.md (§4, §5 #7)'
+  },
+  {
+    id: 'q110',
+    category: 'ai',
+    tag: 'M10 下一步演进方向',
+    question: '如果要把共部署的 miss25% 继续压向 0%，下一步最根本的工程改动是什么？',
+    focus: '考察架构根因消除（空间核隔离）叠加时间带宽整形的组合思路。',
+    answer:
+      '核心是解除 NPU 物理核共享：使用 RKLLM-Toolkit 将背景 LLM 重新导出编译为 npu_core_num=1 并绑定至独占的 Core 2，实时检测 NpuPool 独占 Core 0/1，彻底消除 RKNPU 不可抢占队列的核内排队碰撞；在此基础上保留 rt_ewma_us 自适应限流即可专职控制 LPDDR4X DMC 带宽竞争。',
+    ref: 'docs/M10_PERFETTO_AND_QOS_NOTES.md (§4, §5 #8)'
+  },
+
+  // M11 (q111–q120)
+  {
+    id: 'q111',
+    category: 'ai',
+    tag: 'M11 A1/R2 精度溯源',
+    question: 'yolov8n_6out_i8 在 COCO 500 上与 9-out 精度完全一致，但为何比 M6 基线（37.498%）低了 0.153 pp？',
+    focus: '考察跨版本量化产物溯源能力与严谨的多变量归因意识。',
+    answer:
+      '逐条比对 150,000 个框证实 6-out 与 9-out 的 max_score_diff=0、max_bbox_diff=1.831e-4 px，COCOeval 有效位全等（0.37345）。与 M6 的 -0.1532 pp 差异，经核查源 ONNX SHA-256 与 20 张校准图 20/20 完全一致，差异来自 rknn-toolkit2 / librknnrt 从 1.5.0 升级至 2.3.2 后的图编译/量化产物不同；同时明确 post_p50 -43.0%（32.80→18.70 ms）是 6-out + 零拷贝 + NEON 三者组合收益。',
+    ref: 'docs/BENCHMARK_M11_M12.md (§1.2) & docs/M11_RECHECK_AND_CLOSEOUT_NOTES.md'
+  },
+  {
+    id: 'q112',
+    category: 'ai',
+    tag: 'M11 A2 CLIP 1k Bootstrap',
+    question: '为什么 CLIP 量化评估从小样本 15 query 扩到 COCO 1k 后，必须推翻 M8 的 +6.67 pp 结论？',
+    focus: '考察统计学置信区间意识与小样本过拟合识别。',
+    answer:
+      '15 条 query 时仅 1 条命中波动就是 ±6.67 pp，无法区分 hyb_norm 与纯 i8。扩至 1,000 对独立图文并做 10,000 次 Bootstrap 计算 95% CI 后，fp16 R@1=46.5% [43.4, 49.6]，hyb_norm=37.0% [34.1, 40.0]，i8=36.3% [33.3, 39.3]——两者仅差 +0.6~0.7 pp 且置信区间高度重叠；真正显著劣化的是散点 hybrid（32.5%, cos_min=0.2439）。',
+    ref: 'docs/BENCHMARK_M11_M12.md (§1.3)'
+  },
+  {
+    id: 'q113',
+    category: 'debug',
+    tag: 'M11 A3 QoS 推翻复盘',
+    question: '为什么说 M10 的 token 级限流“被推翻了”？面试中如何严谨交代？',
+    focus: '考察可重复实验设计（交错重复、多重比较校正）与诚实复盘。',
+    answer:
+      '单次 60 s 实验易受 prefill 次数与相位影响（policy_b 完成 6.0 次，policy_c_adaptive 仅 5.0 次）。扩至 5 次交错重复并做双侧 Welch t 检验 + Holm–Bonferroni 校正后：核分区 policy_b 将 miss25 从 89.52±1.85% 降至 29.49±5.59%（p_holm=3.5e-5，真正显著）；而 policy_c_adaptive（31.43±3.83%）与 policy_b 无显著差异（p_holm=1.0），反降 LLM 吞吐 -0.30 tok/s（p_holm=1.6e-4）。',
+    ref: 'docs/BENCHMARK_M11_M12.md (§1.4)'
+  },
+  {
+    id: 'q114',
+    category: 'v4l2',
+    tag: 'M11 A4/R1 IPC 校正',
+    question: '为什么作废 M9 的 26.5×–324.1×（HW，已复测）？MPP 输出缓冲为 uncached 怎么三级实证？',
+    focus: '考察公平基准设计与 DMA-BUF 缓存属性排查手段。',
+    answer:
+      'M9 对比的是跨帧来源的 tmpfs_jpeg（不同 JPEG 体积与实时解码干扰）。M11 统一以同源 8 帧池的 shm_memcpy 为基线给出双口径：硬件消费者所有权传递快 26.5×–324.1×（冷 miss 0.062 ms），CPU 全 Y 读仅快 1.27×–1.34×（3.085–3.239 vs 4.122 ms）。三级证据确认 MPP 输出是 uncached（CPU 读仅 1.355 GB/s）：① mpp_decoder.cpp:62 未设 CACHABLE；② /proc/self/smaps 含 io 标志；③ dma_buf/bufinfo 显示 exp_name=system-uncached。',
+    ref: 'docs/BENCHMARK_M11_M12.md (§1.5)'
+  },
+  {
+    id: 'q115',
+    category: 'ai',
+    tag: 'M11 A5/R3 100 Hz DMC',
+    question: '怎么证明按 .rkllm 文件大小估算的 19.95 GB/s 虚高？0.047 GB/tok 是什么？',
+    focus: '考察硬件计数器校验方法与严格区分“实测值”和“未归因残差”。',
+    answer:
+      '用 DecodeWindowHook 限定纯 decode 窗口并以 100 Hz 采 /sys/class/devfreq/dmc/load（~92% 新鲜跳变），测得 1848 MHz 实际 DRAM 流量为 15.840 GB/s（53.57% 利用率，而非 67%），即 1.624 GB/tok。二进制扫描定位 RKRK NPU 主体权重段为 1.565 GB（前置 479.66 MB 与理论 FP16 词表 466.75 MB 吻合，未逐 token 全量流式读），加 KV cache ~0.012 GB 得 1.577 GB/tok，余下 0.047 GB/tok 明确标为“未归因残差”，删去“定量闭合”表述。',
+    ref: 'docs/BENCHMARK_M11_M12.md (§1.6)'
+  },
+  {
+    id: 'q116',
+    category: 'ai',
+    tag: 'M11 B1 BLOCKED',
+    question: '在 librkllmrt v1.2.1 上为何 B1（LLM 单 NPU 核）只能标 BLOCKED，而不能靠改 CPU 掩码替代？',
+    focus: '考察运行时 API 边界与工程诚实度。',
+    answer:
+      '检查 RKLLMExtendParam 确认仅有 base_domain_id、embed_flash、enabled_cpus_num/mask 等字段，无运行时 NPU core_mask 参数。num_npu_core 是在 x86_64 rkllm-toolkit 编译期固化进 .rkllm 产物的；当前 Mac（arm64）与板端（aarch64）均无 x86_64 Linux/Docker，故如实标 BLOCKED，并备妥 export_rkllm_1core.py 与 policy_d_* 代码钩子。',
+    ref: 'docs/BENCHMARK_M11_M12.md (§2.2)'
+  },
+  {
+    id: 'q117',
+    category: 'cpp',
+    tag: 'M11 B2-1/B2-2 LRU 缓存',
+    question: 'OpenClMaskGemm 用裸 fd 号缓存 cl_mem 有什么致命 bug？如何修复并量化冷导入成本？',
+    focus: '考察 Linux fd 回收复用语义、inode 唯一标识与 OpenCL 生命周期管理。',
+    answer:
+      'Linux 会把最小可用 fd 号立即复用给新分配的 DMA-BUF：若缓冲 A 关闭后缓冲 B 拿到同一 fd 号，裸 fd key 会命中 A 的失效 cl_mem 导致读写错内存。修复方案：key 改为 fstat(fd) 得到的 (st_dev, st_ino)，升级 O(1) 有界 LRU（上限 64），暴露 release_dmabuf(fd) 显式失效接口，并新增真机 fd 复用单测通过三态 CTest；B2-2 独立测得冷 clImportMemoryARM p50/p99 = 0.2383 / 0.3077 ms。',
+    ref: 'src/kernels/opencl_mask_gemm.cpp & docs/BENCHMARK_M11_M12.md (§2.3)'
+  },
+  {
+    id: 'q118',
+    category: 'ai',
+    tag: 'M11 B3-1 带宽对照',
+    question: '如何通过实验直接证明 Qwen2.5-1.5B decode 的瓶颈不在 LPDDR4X DRAM，而在 NPU 侧访存通路？',
+    focus: '考察跨工作负载同频对照组构建能力。',
+    answer:
+      '在完全相同的 DMC=1848 MHz 锁频下，用同一个 100 Hz dmc/load 采样器测 4×A76 VectorSearchPool（M=200k）：neon_fp32 实测 24.99 GB/s（84.52%，与 eff_bw 偏差仅 0.76%），neon_dotprod_i8 实测 24.31 GB/s（82.20%，耗时 4.327 ms）。同频下全局 DRAM 稳达 24.3–25.1 GB/s，而 A5 LLM decode 仅打到 15.84 GB/s（53.57%），说明瓶颈不在 DRAM 物理带宽，而在 NPU 侧访存通路/算子串行化。',
+    ref: 'docs/BENCHMARK_M11_M12.md (§2.4)'
+  },
+  {
+    id: 'q119',
+    category: 'debug',
+    tag: 'M11 B4-1 全量 ftrace',
+    question: '为什么不能再说超时帧“excess_npu 9.261 ms（94,402 条全量 ftrace） 来自队列阻塞”？全量 ftrace 统计给出了什么修正？',
+    focus: '考察 D 态统计口径严谨性与 Trace 工具截断排查意识。',
+    answer:
+      '两个关键原因：① frame_701 的 D 态（31.911 ms）同时包含 ~16.64 ms 正常 NPU 推理执行时间，不能笼统等同于纯队列阻塞；② Perfetto JSON 因体积截断只合并了 40,000 / 94,366 条内核事件。改用 analyze_m11_b4.py 全量解析 94,402 行覆盖全部 25/25 个 miss25 帧：超额 NPU 等待（NPU_Run − 16.640）p50/p90 = 9.261 / 14.009 ms（max 15.697），而 CPU RUNNABLE 仅 p50/p90 = 0.319 / 0.393 ms。',
+    ref: 'docs/BENCHMARK_M11_M12.md (§2.5)'
+  },
+  {
+    id: 'q120',
+    category: 'v4l2',
+    tag: 'M11 B4 非 root 降级',
+    question: '非 root 用户运行 ev_probe 读不到 /sys/kernel/debug/rknpu/load 时怎么保证不写伪造数据？',
+    focus: '考察可观测性组件权限降级与故障安全设计。',
+    answer:
+      'SoCProbe 初始化打开 debugfs 失败时仅打印一次带 errno 的 WARN，将 npu_load_valid=false、npu_core*_pct=-1 并跳过向 FlightRecorder 写入 NPU_C*_Pct（杜绝写入误导性的 0%）。其余 DMC/CPU/温度/内存采样正常维持在 0.6017% 单核 CPU 开销并退出 0。',
+    ref: 'docs/BENCHMARK_M11_M12.md (§2.5)'
+  },
+
+  // M12 (q121–q130)
+  {
+    id: 'q121',
+    category: 'cpp',
+    tag: 'M12 fork 进程隔离',
+    question: '为什么不直接在一个进程里用线程池跑 YOLOv8 和多模态模型，而要 fork 独立子进程？',
+    focus: '考察边缘产品级故障域隔离、调度域划分与防孤儿机制。',
+    answer:
+      '四重工程隔离：① 故障与内存隔离（RKLLM 占用独立 NPU 上下文与大块权重，子进程崩溃不拖垮 60 FPS 主流，配合 prctl(PR_SET_PDEATHSIG, SIGTERM) 防孤儿）；② 调度域隔离（子进程绑 A55 CPU0..3，父进程 RT 绑 A76 CPU4..5 SCHED_FIFO 50，cpu_pct 仅 19.1%）；③ NPU 核隔离（Core0/1 vs Core2）；④ 运行时隔离（系统 /lib/librknnrt.so v1.5.0 全程只读未动）。',
+    ref: 'docs/M12_MULTIMODAL_GATEWAY_NOTES.md (§1, §4 Q1)'
+  },
+  {
+    id: 'q122',
+    category: 'cpp',
+    tag: 'M12 立即 ACK 归还租约',
+    question: '为什么消费端必须在裁剪完 ROI 后立即返回 LeaseReleaseAck，而不是等多模态推理完？',
+    focus: '考察缓冲池生命周期与防止慢路径反压实时流的设计。',
+    answer:
+      '若等 CLIP（~94 ms）和可选 LLM（~3.9 s）全跑完才归还租约，母进程 MppDecoder 的 DMA-BUF 缓冲池会被长时间钉死，突发 3–4 个事件即会引发丢帧或池耗尽。实现中子进程拿到 dma_fd 后立即用 RGA3 裁出 224×224 ROI 并马上发送 LeaseReleaseAck（24B POD），实测 30 分钟 494/494 事件零丢弃、零残留租约。',
+    ref: 'src/gateway/multimodal_worker.cpp & docs/M12_MULTIMODAL_GATEWAY_NOTES.md (§2.2)'
+  },
+  {
+    id: 'q123',
+    category: 'ai',
+    tag: 'M12 RGA3 ROI 裁剪',
+    question: '多模态缩略图与 CLIP 预处理如何规避 uncached NV12 整帧 CPU 读瓶颈？',
+    focus: '考察 M11 A4 发现向 M12 工程架构的闭环落地。',
+    answer:
+      'M11 A4 已实证 MPP 输出为 system-uncached，CPU 顺序读仅 1.355 GB/s。因此 M12 在 RgaProcessor 新增 crop_resize_nv12_to_rgb()，直接 wrapbuffer_fd_t 导入 NV12 DMA-BUF 交由 RGA3 硬件裁剪缩放至 224×224 RGB888；验收 23/24、30m 长测 474/494（95.95%）走硬件路径（均值 1.868–2.164 ms），仅异常边界回退 CPU。',
+    ref: 'src/preprocess/rga_processor.cpp & docs/BENCHMARK_M11_M12.md (§3.2)'
+  },
+  {
+    id: 'q124',
+    category: 'debug',
+    tag: 'M12 9 段延迟分解',
+    question: '主指标 pipe_e2e_p50 = 41.474 ms 由哪几段组成？为什么开启 dec_imm=1 改善有限？',
+    focus: '考察端到端延迟分段打点与视频编码 GOP/B 帧物理下限分析。',
+    answer:
+      '9 段实测（最终验收）：decode=16.688 + npu=18.175 + enc_pub=4.458 + rga=1.887 + osd=1.015 + post/reorder/pool_q/track_ev≈0.54 ms（分段 p50 和 42.759 ms）。因合成视频采用 -bf 0 无 B 帧，decode 16.688 ms 已触及 60 FPS 单帧物理周期下限（16.67 ms），故 MPP_DEC_SET_IMMEDIATE_OUT=1 + buffer_limit=12 仅带来 p50 -0.37 / p99 -0.70 ms 收益但零错帧；EWMA 仍反馈 infer_e2e 子指标（20.155 ms）。',
+    ref: 'docs/BENCHMARK_M11_M12.md (§3.2)'
+  },
+  {
+    id: 'q125',
+    category: 'v4l2',
+    tag: 'M12 FD 单例审计',
+    question: '进程退出快照显示 gateway_fds before=3 after=7，多出的 4 个 FD 是泄漏吗？怎么证明？',
+    focus: '考察 Linux /proc/self/fd、ss 与 strace 联合排障能力。',
+    answer:
+      '用 ss -axnp 与 strace -e trace=socket,openat -f 逐个定性：① fd=10（AF_UNIX SOCK_DGRAM，对端 /run/systemd/journal/dev-log inode 33833）是 librockchip_mpp 初始化触发的 glibc syslog() 单例；② fd=11 /dev/dma_heap/system-uncached（mpp）；③ fd=20 /dev/dri/card1（librknnrt）；④ fd=41 /dev/rga（librga）。本项目自开的 socketpair、SoCProbe、mpp_service、DMA-BUF 与 TCP socket 均已干净关闭，业务代码 0 泄漏。',
+    ref: 'docs/BENCHMARK_M11_M12.md (§3.4)'
+  },
+  {
+    id: 'q126',
+    category: 'debug',
+    tag: 'M12 4 个入侵 FP 归因',
+    question: '为什么 loitering 误报为 0%，而 intrusion 出现 4 个误报？逐条根因是什么？',
+    focus: '考察跟踪器/规则引擎联动误差分析与工程改进思路。',
+    answer:
+      '统一窗口 [start-15, end+60] 下 TP=19/FP=5（4 intrusion + 1 line_crossing）：ev=3（car）与 ev=6（bus）系目标入区边界框宽抖动触发 ByteTracker ID 切换，绕过 (track_id, rule_id) 去抖；ev=5（GT bus 误检 truck 且切 ID，CLIP 判对 bus）；ev=11（GT horse 局部细长框误检 person，CLIP 判对 horse）；ev=19（越线 car ID 切换）。改进方向：增加跨 ID 空间 IoU 短窗去抖。另注明评测视频由 COCO 静态图合成。',
+    ref: 'docs/BENCHMARK_M11_M12.md (§3.3)'
+  },
+  {
+    id: 'q127',
+    category: 'ai',
+    tag: 'M12 524 项干扰检索',
+    question: '为什么在 24 事件纯库上 Top-5 高达 87.5–91.7%，混入 500 张 COCO 干扰图后掉到 50.0%？',
+    focus: '考察检索评测防作弊意识与 INT8 量化影响隔离。',
+    answer:
+      '24 条稀疏纯库会严重高估真实检索准确率。混入 500 张与 GT 互斥的真实 COCO val2017 图片（总量 524）后，i8dot Top-1=2/24 (8.33%)、Top-5=12/24 (50.00%)，fp32 Top-5=13/24 (54.17%)，说明 INT8 量化仅差 1 条且扫库 p50/p99 仅 327.24/349.12 µs。主因是查询为泛化短语（如 "a car driving on the road"），在真图库中存在大量语义等价图片，叠加 hyb_norm 相对 fp16 约 9.5 pp 的 R@1 损失。',
+    ref: 'docs/BENCHMARK_M11_M12.md (§3.3)'
+  },
+  {
+    id: 'q128',
+    category: 'ai',
+    tag: 'M12 可选 LLM 决策',
+    question: '为什么最终把 Qwen2.5-0.5B 设为默认关闭的可选模块（llm_enabled: false）？',
+    focus: '考察大模型端侧落地的 ROI 判断与幻觉检测意识。',
+    answer:
+      '抽样 10 条并列对比 Qwen2.5-0.5B 与“模板 + CLIP top_tag”：6/10 直接复述 prompt 已知字段（3.9–4.9 s/条），其余改写中 ev=17 幻觉出“人行横道”并漏掉 person、ev=19 幻觉出“线圈”，无任何可验证的新增视觉事实。设为可选开关默认关闭后，事件处理延迟从 3,988.82 ms 骤降至 98.75 ms（快 40.4×），infer_miss25 从 6.573% 降至 0.568%。',
+    ref: 'docs/BENCHMARK_M11_M12.md (§3.3)'
+  },
+  {
+    id: 'q129',
+    category: 'debug',
+    tag: 'M12 30m 长测与 RSS 分析',
+    question: '30 分钟长测中 parent_rss 从 91.5 MiB 涨到 103.4 MiB，是内存泄漏吗？',
+    focus: '考察长测趋势判断与精确到字节的内存归因能力。',
+    answer:
+      '1,803 s 跑满 108,807 帧（60.004 FPS）、494/494 事件零丢零错、child_fds 恒 24（Δ=0）、SOAK_SIGINT_EXIT=0、shm=0。parent_rss 增长 +11.61 MiB 的主体来自 gateway_runner.cpp 保留的 11 个无界 std::vector<double> 逐帧延迟采样数组（11 × 8 B × 108,807 ≈ 9.13 MiB）；child_rss +5.94 MiB 收敛趋平（后 10 min 仅 +0.76 MiB，含 494 向量与 JSON）。长周期线上部署改为固定环形缓冲即可封顶。',
+    ref: 'docs/BENCHMARK_M11_M12.md (§3.5)'
+  },
+  {
+    id: 'q130',
+    category: 'ai',
+    tag: 'M12 下一步演进',
+    question: '基于 M11–M12 实测结果，如果给你一周继续迭代，优先级最高的三件事是什么？',
+    focus: '考察架构演进优先级排序（解封硬件边界 > 质量 > 工程健壮性）。',
+    answer:
+      '① 在 x86_64 Linux 上用 rkllm-toolkit==1.2.1 导出 num_npu_core=1 的 Qwen2.5-1.5B（解封 M11 B1，实测真正独占 Core2 的 QoS 曲线）；② 验证匹配 librkllmrt v1.2.1 的原生多模态 VLM（如 Qwen2-VL-2B）替换无增量的纯文本 0.5B；③ 在 EventEngine 增加空间 IoU/中心距离短窗跨 ID 去抖消除入侵类重复误报，并把延迟采样数组改为环形缓冲封顶 RSS。',
+    ref: 'docs/M12_MULTIMODAL_GATEWAY_NOTES.md (§4 Q10)'
   }
 ];
 
@@ -1573,7 +2208,17 @@ const chainAssignments = {
   cache: new Set(['q23', 'q24', 'q25', 'q29', 'q33', 'q34', 'q36', 'q37', 'q38', 'q54']),
   perf: new Set(['q20', 'q21', 'q22', 'q26', 'q27', 'q28', 'q39', 'q40', 'q41', 'q42', 'q43', 'q44', 'q51']),
   media: new Set(['q19', 'q45', 'q46', 'q47', 'q48', 'q50', 'q55', 'q56', 'q57', 'q58', 'q59', 'q60', 'q61', 'q62', 'q63', 'q66', 'q67', 'q68']),
-  quant: new Set(['q31', 'q32', 'q35', 'q64', 'q65', 'q69', 'q70', 'q71', 'q72', 'q73', 'q74', 'q75', 'q76', 'q77', 'q78'])
+  quant: new Set(['q31', 'q32', 'q35', 'q64', 'q65', 'q69', 'q70', 'q71', 'q72', 'q73', 'q74', 'q75', 'q76', 'q77', 'q78']),
+  singleboard: new Set([
+    'q79', 'q80', 'q81', 'q82', 'q83', 'q84', 'q85', 'q86',
+    'q87', 'q88', 'q89', 'q90', 'q91', 'q92', 'q93', 'q94',
+    'q95', 'q96', 'q97', 'q98', 'q99', 'q100', 'q101', 'q102',
+    'q103', 'q104', 'q105', 'q106', 'q107', 'q108', 'q109', 'q110'
+  ]),
+  m11m12: new Set([
+    'q111', 'q112', 'q113', 'q114', 'q115', 'q116', 'q117', 'q118', 'q119', 'q120',
+    'q121', 'q122', 'q123', 'q124', 'q125', 'q126', 'q127', 'q128', 'q129', 'q130'
+  ])
 };
 
 function getQuestionChain(id) {
@@ -1741,7 +2386,7 @@ const deepDiveChains = [
       {
         stage: '第 5 问 · 12h 零泄漏铁证',
         ask: '脱离 SSH 跑 12 小时后，怎么从内存与句柄曲线严谨证明“零泄漏”和“无热降频”？',
-        ans: '12h 累计 2,592,094 帧（60.0003 FPS，仅差 16 帧）、89,955 条 MQTT 100% 校验：4 号机 RSS 第 5–12 小时中位数严格锁死在 126,948 KiB（FD 恒 179），1N 恒 29,228 KiB（FD 恒 22），4 号机 SoC 最高 41.6°C（0 次触 75°C）；叠加双板 ASan/TSan 11/11 全绿与 live FD 3→6 溯源，形成闭合证据链。',
+        ans: '12h 累计 2,592,094 帧（60.0003 FPS，仅差 16 帧）、89,955 条 MQTT 100% 校验：4 号机 RSS 第 5–12 小时中位数严格锁死在 126,948 KiB（FD 恒 179），1N 恒 29,228 KiB（FD 恒 22），4 号机 SoC 最高 41.6°C（0 次触 75°C）；叠加双板 ASan/TSan Rel/ASan 19/19 全绿与 live FD 3→6 溯源，形成闭合证据链。',
         why: '考察长稳拷机异常排查与严谨统计口径'
       }
     ]
@@ -1777,6 +2422,98 @@ const deepDiveChains = [
         ask: '1N 上 IMX415 的实际驱动链是什么？lsmod 看不见与出图偏绿全黑怎么依次排查？',
         ans: '1N 为内置驱动（modinfo 报 builtin），live DTS 双向解析证实仅启用 2-lane CSI-2 → csi2-dphy0 → rkisp_mainpath（rkcif disabled）。排查从 I2C1(0x1a) ID 0xe0 → v4l2_async_notifier → media-ctl 链路 pad 尺寸与 RAW10 格式 → 检查 rkaiq_3A.service 加载 /etc/iqfiles/*.json 与日志 first params buf queue 确认 3A 闭环生效，最终由 V4l2Camera 导出 1-plane NV12 送 MPP。',
         why: '考察 Linux V4L2/Media Controller/ISP 3A 全栈驱动贯通能力'
+      }
+    ]
+  },
+  {
+    id: 'singleboard',
+    num: '链路 6',
+    title: '单板算子·大模型与异构QoS链',
+    subtitle: 'NC1HWC2 零拷贝 NEON → 6-out 图手术 & CLIP hyb_norm → vdotq_s32 Roofline → SCM_RIGHTS IPC → RKLLM 访存瓶颈 → Perfetto & EWMA QoS',
+    sectionTarget: 'm7-zerocopy',
+    tabTarget: 'm7-det',
+    steps: [
+      {
+        stage: '第 1 问 · NC1HWC2 零拷贝陷阱',
+        ask: 'M7 去掉 rknn_outputs_get 后为什么标量直读反而慢了 12.4 ms，NEON 如何反转？',
+        ans: 'INT8 ReduceSum 量化底噪使 8036/8400（95.7%）锚点穿透预筛，标量跨步离散读 NC1HWC2 导致 post_p50 飙至 16.717 ms；改用 vld1q_s8 抓 c2=16 连续通道块 + vmaxvq_s8 压至 1.415 ms，3 核达 152.482 FPS（CPU −33.0 pp），1080P 回放 135.354 FPS。',
+        why: '考察 NPU 原生内存排布、Cache 局部性与 ARMv8.2 SIMD 归约'
+      },
+      {
+        stage: '第 2 问 · 图手术与 ViT 量化',
+        ask: '为什么 ReduceMax 改写不能用而 6-out 最优？CLIP 散点 hybrid 为何反跌？',
+        ans: 'ReduceMax(axis=1) 触发 NPU→CPU 回退，3 核暴跌至 96.310 FPS；裁剪 3 个分支做 6 输出纯 NPU + 5×vld1q_s8 冲至 158.227 FPS（CPU 60.300%）。CLIP-ViT 散点固定 26 层切出 INT8↔FP16 重量化边界使 cos_mean 跌至 0.7733；系统锁定全部 24 个 LayerNorm + 投影（28 层 hyb_norm）恢复 R@1_i8dot=73.6%（COCO 1k 校后）。',
+        why: '考察 NPU 算子回退边界与 Transformer 混合量化拓扑规律'
+      },
+      {
+        stage: '第 3 问 · DotProd DDR Roofline',
+        ask: '512 维向量库 M=50,000 时 vdotq_s32 为何恰好快 3.81×？',
+        ans: '超出 Cache 后算术强度仅 2 FLOP/elem，卡死 ~14.4–15.0 GB/s DDR 访存瓶颈；INT8 每向量 516 B 相对 FP32 2048 B 近似 1/4（24.60 vs 97.66 MiB），同带宽下延迟从 6840.28 µs 压至 1793.12 µs（12.80× vs 标量）。',
+        why: '考察第一性原理 Roofline 访存瓶颈验证与 SIMD 定点点积'
+      },
+      {
+        stage: '第 4 问 · 跨进程 dma-buf IPC',
+        ask: '检测与 LLM 分进程时怎么做到 0.393 ms（26.5×–324.1×（HW，已复测））传 1080P NV12 且不野指针？',
+        ans: 'AF_UNIX SCM_RIGHTS 传递 dma-buf fd（配 MSG_CMSG_CLOEXEC 与 64B POD 头），内核让接收方 fd 指向同一 struct file（引用计数保活，copied_bytes=0）；读取前做 DMA_BUF_IOCTL_SYNC 失效 Cache，并把逐比特 CRC32 分离到 warmup 防止掩盖真实 IPC 延迟。',
+        why: '考察 Linux 内核句柄传递、DMA 一致性与跨进程生命周期'
+      },
+      {
+        stage: '第 5 问 · RKLLM 访存瓶颈',
+        ask: '怎么实证 Qwen2.5-1.5B Decode 卡在 LPDDR4X 而不是 NPU？G128 为何更慢？',
+        ans: 'DMC 1848 MHz 下 NPU 700→1000 MHz Decode 仅 +1.54%，实测有效带宽锁定 15.84 GB/s（100 Hz DMC 实测）（理论峰值的 67%）；NPU 300 MHz 则跌回算力受限（5.825 tok/s）。G128 体积仅 +9.11% 但细粒度反量化打断流水，Prefill 跌 45–52%、Decode 跌 24–26%。',
+        why: '考察端侧大模型能效拐点与量化算子硬件亲和性'
+      },
+      {
+        stage: '第 6 问 · 无锁观测与异构 QoS',
+        ask: '同板跑 60 FPS + 1.5B LLM 时如何做到 0 竞态观测与 3.0×（policy_b） 降超时率？',
+        ans: 'FlightRecorder 用 alignas(64) + CAS 抢占奇数写态 + 6×atomic<uint64_t> 修复 TSan 回绕竞态；ev_probe 分频把 /proc/stat（220.1 µs）降至 5 Hz，50 Hz 独立开销仅 0.7332%。初版单次测得 policy_c_adaptive 降 miss25 3.0×（policy_b），但经 M11 5×重复+Holm 校正后真正显著的是核分区 policy_b（89.5%→29.5%，p_holm=3.5e-5），token 限流无显著改善（详见链路 7）。',
+        why: '考察无锁并发原语、系统 profiling 与异构 SoC 软硬边界判断'
+      }
+    ]
+  },
+  {
+    id: 'm11m12',
+    num: '链路 7',
+    title: '科学复测·内核归因与多模态网关链',
+    subtitle: '5×重复+Holm 纠偏 → uncached 三级实证 → 100 Hz DMC 交叉 → 94k ftrace 全量归因 → YAML 多模态网关与 30m 长测',
+    sectionTarget: 'm11-closeout',
+    tabTarget: 'm11-corrections',
+    steps: [
+      {
+        stage: '第 1 问 · 统计推翻噪声',
+        ask: 'M11 扩样本和 5× 重复后，推翻了哪些 M8–M10 初版结论？',
+        ans: '① CLIP 扩至 COCO 1k + Bootstrap 后 hyb_norm 较 i8 仅 +0.6~0.7 pp（CI 重叠）；② QoS 5× 重复 + Holm 校正后真正显著的是核分区 policy_b（89.5%→29.5%, p_holm=3.5e-5），policy_c_adaptive（31.4%）无显著差异（p_holm=1.0）。',
+        why: '考察实验严谨性、多重比较校正与诚实复盘能力'
+      },
+      {
+        stage: '第 2 问 · IPC 与 uncached',
+        ask: '为什么作废 26.5×–324.1×（HW，已复测）？什么时候零拷贝快 324×、什么时候只快 1.3×？',
+        ans: '统一以同源 shm_memcpy 为基线：硬件消费者所有权传递快 26.5×–324.1×（冷 miss 0.062 ms），CPU 全 Y 读仅快 1.27×–1.34×。经源码/smaps io/bufinfo 三级实证 MPP 输出为 system-uncached（CPU 读仅 1.355 GB/s）。',
+        why: '考察消费端访存模型与 Linux DMA-BUF 缓存属性排查'
+      },
+      {
+        stage: '第 3 问 · NPU 路径 vs DRAM',
+        ask: '如何用 100 Hz DMC 采样证明 LLM decode 瓶颈在 NPU 侧访存通路而不是 DRAM？',
+        ans: '同频 DMC=1848 MHz 下 4×A76 扫库实测达 24.31–25.11 GB/s（82–85% DMC），而 A5 LLM decode 仅 15.84 GB/s（53.6% DMC）；且 .rkllm RKRK 段 1.565G + KV 0.012G 与 1.624 GB/tok 间余 0.047 GB/tok 未归因残差。',
+        why: '考察对照实验设计、硬件计数器交叉校验与边界表述严谨性'
+      },
+      {
+        stage: '第 4 问 · 全量 ftrace 与 LRU',
+        ask: '如何修复 OpenCL fd 复用 bug，并用全量 ftrace 纠正 excess_npu 9.261 ms（94,402 条全量 ftrace） 表述？',
+        ans: 'DMA-BUF 缓存 key 改 fstat (st_dev, st_ino) 有界 LRU + release_dmabuf()（冷导入 0.238 ms）；全量解析 94,402 行 ftrace（注明 Perfetto 仅合 40k/94k）覆盖 25/25 miss25 帧：超额 NPU 等待 p50/p90=9.26/14.01 ms，RUNNABLE 仅 0.32/0.39 ms。',
+        why: '考察内核 fd 语义、底层跟踪分析与严谨因果归因'
+      },
+      {
+        stage: '第 5 问 · 多模态网关架构',
+        ask: 'M12 如何串联全链路并规避 uncached 读、FD 泄漏与无增量 LLM 开销？',
+        ans: 'fork 隔离 + SCM_RIGHTS 38 µs + RGA3 ROI 裁剪（23/24）后立即发 ACK；9 段打点拆透 pipe_e2e=41.47 ms（-bf 0 单帧 16.7 + NPU 18.2 + enc_pub 4.5 ms）；ss/strace 证实退出 4 个 FD 全是进程级单例；10 条 LLM 抽样无增量且有幻觉，默认设可选（98.75 ms, 40.4×）。',
+        why: '考察端到端系统工程集成、性能拆解与 AI 落地 ROI 判断'
+      },
+      {
+        stage: '第 6 问 · 干扰检索与 30m 长测',
+        ask: '如何在真实口径下验收检索准确率与 30 分钟稳定性？',
+        ans: '混入 500 张互斥 COCO 干扰图（库总量 524）后 Top-5 为 50.00%（327.24 µs），揭示纯 24 库高估；30m 长测跑满 108,807 帧（60.004 FPS）、494/494 事件零丢零错、child_fds 恒 24（Δ=0）、parent_rss +11.6 MiB（含 9.13 MiB 延迟 vector），SOAK_SIGINT_EXIT=0、Release/ASan 19/19、TSan 11/11。',
+        why: '考察产品级验收标准、诚实披露短板与稳定性证明链'
       }
     ]
   }
@@ -1818,13 +2555,14 @@ function initDeepDiveChains() {
 
   function renderChain() {
     const chain = deepDiveChains.find((c) => c.id === activeChainId) || deepDiveChains[0];
+    const totalSteps = deepDiveChains.reduce((acc, c) => acc + c.steps.length, 0);
     container.innerHTML = `
       <div class="panel-header" style="margin-bottom: 6px;">
         <div>
-          <h3>5 条大厂“一问到底”连环追问树（按技术深挖路径记忆）</h3>
+          <h3>${deepDiveChains.length} 条大厂“一问到底”连环追问树（按技术深挖路径记忆）</h3>
           <p>面试官通常从简历一个点顺藤摸瓜连追 4–6 问；选定一条链路即可串起完整底层逻辑与应答节奏</p>
         </div>
-        <span class="status-pill status-done">5 条主链 · 24 个关键追问节点</span>
+        <span class="status-pill status-done">${deepDiveChains.length} 条主链 · ${totalSteps} 个关键追问节点</span>
       </div>
 
       <div class="chain-selector" role="tablist" aria-label="面试连环追问链切换">
@@ -2232,10 +2970,10 @@ target_link_libraries(ev_eval PRIVATE ev_preprocess ev_inference \${OpenCV_LIBS}
     cmakeDeps: ['TEST TARGET: 11 CTest (含 test_postprocess · test_stream_tuning)', 'LINK: 仅 Layer 2 + Layer 1 (无板端 SDK)'],
     files: 'tests/test_*.cpp, scripts/m5_12h_soak.py, scripts/m6_{quant_sweep,plot_pareto,run_part_c,eval_onnx,coco_score}.py',
     symbols: 'CTest 11/11 (ASan/TSan 零竞争), m5_12h_soak.py, m6_quant_sweep.py (16 组扫描), m6_run_part_c.py',
-    why: '把并发队列、保序器、字节追踪与后处理（含 M6 新增低阈值 score_sum 与 1px RGA 逆映射测试）全部收入 Layer 2/1，双板 6 轮 Release/ASan/TSan 稳定 11/11 全绿；M6 进一步自动化 16 组 Toolkit2 转换、DMC/NPU 扫频与 sysfs 恢复。',
+    why: '把并发队列、保序器、字节追踪与后处理（含 M6 新增低阈值 score_sum 与 1px RGA 逆映射测试）全部收入 Layer 2/1，双板 6 轮 Release/ASan/TSan 稳定 Rel/ASan 19/19 全绿；M6 进一步自动化 16 组 Toolkit2 转换、DMC/NPU 扫频与 sysfs 恢复。',
     snippetTitle: '离线 Sanitizers + M5/M6 全流程验证边界',
-    snippet: `# 1) 纯 C++17 核心层零硬件依赖直接跑 11/11 CTest (含 test_postprocess & test_stream_tuning)
-ctest --output-on-failure   # 双板 Release / ASan / Full TSan 全部 11/11 全绿
+    snippet: `# 1) 纯 C++17 核心层零硬件依赖直接跑 19/19 CTest (含 test_postprocess & test_stream_tuning)
+ctest --output-on-failure   # 双板 Release / ASan / Full TSan 全部 Rel/ASan 19/19 全绿
 
 # 2) M5 12h 跨夜 (2,592,094 帧 / 89,955 MQTT) + M6 量化精度/带宽 (COCO 500 图 / 16 组 / DMC-NPU 扫频)`
   },
@@ -2318,7 +3056,7 @@ target_link_libraries(ev_rtsp_publisher PUBLIC ev_common PRIVATE \${FFMPEG_PUB_L
 // RtspSource -> 仅对外吐出规范化 Annex-B 帧包并保障重连首帧为 IDR 关键帧`
   },
   ev_postprocess: {
-    layerName: 'Layer 2 · 纯 C++17 核心引擎 (11/11 CTest)',
+    layerName: 'Layer 2 · 纯 C++17 核心引擎 (19/19 CTest)',
     layerClass: 'is-pure',
     title: 'ev_postprocess — YOLOv8 NEON 定点后处理与 NMS',
     subtitle: 'CMake 静态库 · 纯 C++17 + ev_build_options，无任何板端 SDK 依赖',
@@ -2898,7 +3636,7 @@ const journeyNodes = [
       fault: '提交败→reset/重建'
     },
     modeNotes: {
-      dataflow: '把高达 373 Mbps 的 1080p@15fps NV12 裸流硬件压缩 ~76× 到 ~4.88 Mbps H.264 Annex-B。',
+      dataflow: '把高达 373 Mbps 的 1080p@15fps NV12 裸流硬件压缩 ~76× 到 4.804 Mbps H.264 Annex-B。',
       thread: '运行在 ev_ipc consumer 线程，若消费队列因异常抛错，立即调 stop() 同步唤醒 producer 退出。',
       memory: '若遇到 data_offset!=0（无 dma_fd）兼容路径，自动回退 mpp_buffer_write(virt_addr)。',
       dmabuf: '这是 1N 侧物理 DDR 零拷贝链路的最后一跳——encode() 一返回，该物理块即经 QBUF 归还摄像头。',
@@ -2916,7 +3654,7 @@ const journeyNodes = [
     process: '独立 mediamtx 进程 + （M4/M5）3 个 FFmpeg -stream_loop -1 -c:v copy 进程',
     thread: 'ev_ipc RtspPublisher + MediaMTX RTSP/TCP 会话转发协程',
     inFormat: 'H.264 Annex-B TCP 推流（GOP=15，每 IDR 附带 SPS/PPS）',
-    outFormat: 'RTSP over TCP（RTP 封装，~4.88 Mbps/路，4 路共 ~20 Mbps）',
+    outFormat: 'RTSP over TCP（RTP 封装，4.804 Mbps/路，4 路共 ~20 Mbps）',
     carrier: 'TCP Socket 字节流 / 跨板以太网 IP 包',
     owner: 'Linux 内核 TCP 发送缓冲 SKB → 网卡 DMA → 4 号机核态 Socket 接收缓冲',
     copyStatus: '跨物理板卡网络传输（脱离单机共享内存边界，但带宽比裸流压缩了 ~76×）',
@@ -3283,7 +4021,7 @@ const journeyNodes = [
       memory: '从 04 站开始流转的 FrameBuffer 至此彻底清零归还；12h 曲线证实 RSS 平坦、FD 退场 probe 严格归属。',
       dmabuf: '全链条闭环收官：1N 与 4 号机各司其职，板内全程走 dma_fd + virt_addr/SYNC 边界清晰、零冗余搬运。',
       perf: '全项目终局成绩单：12 小时 2,592,094 帧稳态 60.0003 FPS、P99 161.5 ms（Max 278.5 ms）、SoC 38.8°C。',
-      fault: '停源、停 Broker、非 root 回退 FIFO、ASan/TSan 11/11 全绿、12h 跨夜断网不断机全部实测闭环！'
+      fault: '停源、停 Broker、非 root 回退 FIFO、ASan/TSan Rel/ASan 19/19 全绿、12h 跨夜断网不断机全部实测闭环！'
     }
   }
 ];
@@ -3305,7 +4043,7 @@ const journey7Stages = [
     board: '鲁班猫 1N (RK3566)',
     nodes: '⑤ MPP H.264 Encoder',
     entryNode: 'mpp_encoder_1n',
-    desc: '零拷贝导入 dma_fd → 4.88 Mbps Annex-B 码流（GOP=15, 0 B帧），CPU 仅 14.8%。'
+    desc: '零拷贝导入 dma_fd → 4.804 Mbps Annex-B 码流（GOP=15, 0 B帧），CPU 仅 14.8%。'
   },
   {
     num: '03',
@@ -3819,7 +4557,8 @@ const DOC_INTERVIEW_MODE_KEY = 'edgevision_doc_interview_mode_v1';
 
 const docGroups = [
   { id: 'arch-core', label: '核心架构专题（P0/P1）' },
-  { id: 'project', label: '阶段实战（M0–M6）' },
+  { id: 'project', label: '双板网关实战（M0–M6）' },
+  { id: 'single-board', label: '单板端侧深化（M7–M12）' },
   { id: 'foundations', label: '基础知识体系' },
   { id: 'interview', label: '面试冲刺训练' }
 ];
@@ -3830,9 +4569,9 @@ const docChapters = [
     group: null,
     route: '#/home',
     breadcrumb: '学习首页',
-    title: '学习首页 · 双板全景与 M0–M6 演进',
+    title: '学习首页 · 双板全景与 M0–M12 演进',
     short: '学习首页',
-    goal: '总览 鲁班猫 1N (RK3566) + 鲁班猫 4 (RK3588S) 双板硬件拓扑、端到端数据流以及 M0→M6 七阶段全部交付成果。',
+    goal: '总览 鲁班猫 1N (RK3566) + 鲁班猫 4 (RK3588S) 双板网关 (M0–M6) 与单板端侧深化、复测及多模态网关 (M7–M12) 全 13 阶段交付成果。',
     sections: ['overview', 'roadmap'],
     children: []
   },
@@ -3927,7 +4666,7 @@ const docChapters = [
     breadcrumb: '核心架构专题 / 从零运行',
     title: '项目从零构建与运行手册（12 步实机操作 · 3 种实验模式）',
     short: '🚀 从零运行手册 (P0)',
-    goal: '从硬件确认、直连网络、CMake 编译与 11/11 CTest 到 MediaMTX、ev_ipc、edge_vision 与 MQTT 验收的完整实机指令链。',
+    goal: '从硬件确认、直连网络、CMake 编译与 19/19 CTest 到 MediaMTX、ev_ipc、edge_vision 与 MQTT 验收的完整实机指令链。',
     sections: ['quickstart-doc'],
     children: []
   },
@@ -4058,6 +4797,122 @@ const docChapters = [
       { route: '#/project/m6/interview', label: '04 面试关注点与 60s 口播', tab: 'm6-interview' }
     ]
   },
+  {
+    id: 'single-board-overview',
+    group: 'single-board',
+    route: '#/project/single-board-overview',
+    breadcrumb: '单板深化 / 全景流程图总览',
+    title: 'M7–M12 单板深化全景流程图 · 链路定位、复测与网关总览',
+    short: '🗺️ 单板深化全景流程图',
+    goal: '一图看清 M7–M12 分别作用于单板 RK3588S 链路的哪一段、解决了什么核心瓶颈、M11 做了哪些关键校正以及 M12 如何闭环成网关。',
+    sections: ['single-board-overview'],
+    children: [
+      { route: '#/project/single-board-overview#sb-flowchart-panel', label: '01 交互式全链路流程图', anchor: 'sb-flowchart-panel' },
+      { route: '#/project/single-board-overview#sb-mapping-table', label: '02 M7–M12 链路问题与收益总表', anchor: 'sb-mapping-table' }
+    ]
+  },
+  {
+    id: 'm7',
+    group: 'single-board',
+    route: '#/project/m7',
+    breadcrumb: '单板深化 / M7 零拷贝与掩码',
+    title: 'M7 · 原生 NC1HWC2 零拷贝 · NEON · YOLOv8n-seg 三后端',
+    short: 'M7 零拷贝 & seg 掩码',
+    goal: '破解 INT8 score_sum 8036/8400 跨步读反转慢，掌握 NEON 连续块归约（152.482 FPS / CPU −33 pp）与 Mali-G610 UMA dispatch 拐点。',
+    sections: ['m7-zerocopy'],
+    defaultTab: 'm7-overview',
+    children: [
+      { route: '#/project/m7', label: '01 全景 · 31图 Parity & 排障', tab: 'm7-overview' },
+      { route: '#/project/m7/det', label: '02 DET 单/三核 & 1080P 回放', tab: 'm7-det' },
+      { route: '#/project/m7/seg', label: '03 seg 三后端与 UMA 拐点', tab: 'm7-seg' },
+      { route: '#/project/m7/notes', label: '04 60s 口播 · 8 追问 · 锚点', tab: 'm7-notes' }
+    ]
+  },
+  {
+    id: 'm8',
+    group: 'single-board',
+    route: '#/project/m8',
+    breadcrumb: '单板深化 / M8 图手术与 ViT',
+    title: 'M8 · ONNX 图手术 · CLIP-ViT 混合量化 · vdotq_s32 检索',
+    short: 'M8 图手术 · ViT · DotProd',
+    goal: '理解 ReduceMax CPU 回退与 6 输出纯 NPU（158.227 FPS）、CLIP hyb_norm 28 层恢复（73.6%（COCO 1k 校后））与 50k 向量 DDR Roofline（1.793 ms）。',
+    sections: ['m8-surgery'],
+    defaultTab: 'm8-yolo',
+    children: [
+      { route: '#/project/m8', label: '01 YOLOv8n 四代图手术', tab: 'm8-yolo' },
+      { route: '#/project/m8/clip', label: '02 CLIP-ViT 与 225层敏感度', tab: 'm8-clip' },
+      { route: '#/project/m8/vector', label: '03 vdotq_s32 DDR Roofline', tab: 'm8-vector' },
+      { route: '#/project/m8/notes', label: '04 60s 口播 · 8 追问 · 锚点', tab: 'm8-notes' }
+    ]
+  },
+  {
+    id: 'm9',
+    group: 'single-board',
+    route: '#/project/m9',
+    breadcrumb: '单板深化 / M9 IPC 与 RKLLM',
+    title: 'M9 · SCM_RIGHTS dma-buf 零拷贝 IPC · RKLLM Roofline 访存瓶颈',
+    short: 'M9 零拷贝 IPC & RKLLM',
+    goal: '掌握跨进程 AF_UNIX SCM_RIGHTS 零拷贝（0.393 ms / 26.5×–324.1×（HW，已复测））、W8A8 vs G128 折损与 LPDDR4X 15.84 GB/s（100 Hz DMC 实测） 访存瓶颈实证。',
+    sections: ['m9-llm-ipc'],
+    defaultTab: 'm9-ipc',
+    children: [
+      { route: '#/project/m9', label: '01 SCM_RIGHTS dma-buf IPC', tab: 'm9-ipc' },
+      { route: '#/project/m9/matrix', label: '02 3模型×3长度 (W8A8 vs G128)', tab: 'm9-matrix' },
+      { route: '#/project/m9/roofline', label: '03 DMC×NPU Roofline 扫频', tab: 'm9-roofline' },
+      { route: '#/project/m9/notes', label: '04 60s 口播 · 8 追问 · 锚点', tab: 'm9-notes' }
+    ]
+  },
+  {
+    id: 'm10',
+    group: 'single-board',
+    route: '#/project/m10',
+    breadcrumb: '单板深化 / M10 Perfetto & QoS',
+    title: 'M10 · Perfetto 无锁飞行记录仪 · 单芯片异构 QoS 调度',
+    short: 'M10 Perfetto & 异构 QoS',
+    goal: '掌握 POSIX Shm CAS+seqlock 无锁环、ev_probe 分频（0.7332% CPU）、7 组 QoS 消融（miss25% 89.5%→29.5%（policy_b））与三大硬件边界。',
+    sections: ['m10-qos'],
+    defaultTab: 'm10-probe',
+    children: [
+      { route: '#/project/m10', label: '01 FlightRecorder & ev_probe', tab: 'm10-probe' },
+      { route: '#/project/m10/qos', label: '02 7组共部署 QoS 消融', tab: 'm10-qos-ablation' },
+      { route: '#/project/m10/perfetto', label: '03 Perfetto 跨轨道与边界', tab: 'm10-perfetto' },
+      { route: '#/project/m10/notes', label: '04 60s 口播 · 8 追问 · 锚点', tab: 'm10-notes' }
+    ]
+  },
+  {
+    id: 'm11',
+    group: 'single-board',
+    route: '#/project/m11',
+    breadcrumb: '单板深化 / M11 复测与收尾',
+    title: 'M11 · 科学复测校正 · OpenCL DMA-BUF · 4×A76 扫库 · 全量 ftrace',
+    short: 'M11 复测校正 & 收尾',
+    goal: '掌握 M11 Part A 复测纠偏（Holm/Bootstrap/uncached/DMC）、B2-1 (st_dev, st_ino) LRU、B3-1 4×A76 带宽对照与 B4-1 全量 94k ftrace 归因。',
+    sections: ['m11-closeout'],
+    defaultTab: 'm11-part-a',
+    children: [
+      { route: '#/project/m11', label: '01 Part A 复测校正 (A1–A6)', tab: 'm11-part-a' },
+      { route: '#/project/m11/part-b', label: '02 Part B 收尾与整改 (B1–B5)', tab: 'm11-part-b' },
+      { route: '#/project/m11/corrections', label: '03 面试红黑榜（5 大校正）', tab: 'm11-corrections' },
+      { route: '#/project/m11/notes', label: '04 60s 口播 · 10 追问 · 锚点', tab: 'm11-notes' }
+    ]
+  },
+  {
+    id: 'm12',
+    group: 'single-board',
+    route: '#/project/m12',
+    breadcrumb: '单板深化 / M12 多模态网关',
+    title: 'M12 · 事件驱动多模态网关 · 9 段分解与 30 分钟长测',
+    short: 'M12 多模态网关 & 长测',
+    goal: '掌握单命令 YAML 多模态网关、9 段延迟分解（pipe_e2e 41.47 ms）、RGA ROI 裁剪、FD 单例审计、524 项干扰检索与 30m 长测证据。',
+    sections: ['m12-gateway'],
+    defaultTab: 'm12-arch',
+    children: [
+      { route: '#/project/m12', label: '01 架构与核心模块', tab: 'm12-arch' },
+      { route: '#/project/m12/latency', label: '02 9 段延迟分解 & FD 审计', tab: 'm12-latency' },
+      { route: '#/project/m12/eval', label: '03 干扰检索 · 描述 · 误报 · 30m', tab: 'm12-eval' },
+      { route: '#/project/m12/notes', label: '04 60s 口播 · 10 追问 · 锚点', tab: 'm12-notes' }
+    ]
+  },
 
   // Foundations
   {
@@ -4178,9 +5033,9 @@ const docChapters = [
     group: 'interview',
     route: '#/interview/chains',
     breadcrumb: '面试训练 / 连环追问',
-    title: '🌳 5 条大厂“一问到底”连环追问树',
-    short: '🌳 5 条连环追问树',
-    goal: '模拟大厂技术面深挖路径：沿着因果链连串应答 4–6 问，不碎片化背题。',
+    title: '🌳 7 条大厂“一问到底”连环追问树',
+    short: '🌳 7 条连环追问树',
+    goal: '模拟大厂技术面深挖路径：沿着因果链连串应答 4–6 问（含 M7–M10 单板算子链与 M11–M12 复测·多模态网关链）。',
     sections: ['interview'],
     defaultAnchor: 'deepDiveChains',
     children: []
@@ -4189,17 +5044,23 @@ const docChapters = [
     id: 'interview-bank',
     group: 'interview',
     route: '#/interview/bank',
-    breadcrumb: '面试训练 / 76 题题库',
-    title: '📝 76 题交互式面试题库（支持单题直达 #/interview/q23）',
-    short: '📝 76 题题库 (支持单题 URL)',
-    goal: '按技术域与追问链筛选刷题并打卡，支持通过独立链接（如 #/interview/q23）直接定位展开特定高难追问。',
+    breadcrumb: '面试训练 / 去重题库',
+    title: '📝 去重交互式面试题库（支持单题直达 #/interview/q23）',
+    short: '📝 去重题库 (支持单题 URL)',
+    goal: '按技术域与 7 条追问链筛选刷题并打卡（含 M7–M12 新增 52 题），支持通过独立链接直接定位高难追问。',
     sections: ['interview'],
     defaultAnchor: 'qaList',
     children: [
-      { route: '#/interview/bank', label: '全部 76 题浏览', anchor: 'qaList' },
+      { route: '#/interview/bank', label: '全部 去重题库浏览', anchor: 'qaList' },
       { route: '#/interview/q2', label: '直达 Q2 · Aliasing 生命周期', questionId: 'q2' },
       { route: '#/interview/q23', label: '直达 Q23 · INT8 整数预过滤 ★', questionId: 'q23' },
-      { route: '#/interview/q54', label: '直达 Q54 · H1 缓存一致性', questionId: 'q54' }
+      { route: '#/interview/q54', label: '直达 Q54 · H1 缓存一致性', questionId: 'q54' },
+      { route: '#/interview/q79', label: '直达 Q79 · NC1HWC2 反转慢', questionId: 'q79' },
+      { route: '#/interview/q90', label: '直达 Q90 · 6-out 158.2 FPS', questionId: 'q90' },
+      { route: '#/interview/q113', label: '直达 Q113 · Holm 推翻限流', questionId: 'q113' },
+      { route: '#/interview/q118', label: '直达 Q118 · 4×A76 vs LLM DMC', questionId: 'q118' },
+      { route: '#/interview/q125', label: '直达 Q125 · FD 单例审计', questionId: 'q125' },
+      { route: '#/interview/q127', label: '直达 Q127 · 524 项干扰检索', questionId: 'q127' }
     ]
   }
 ];
@@ -4741,7 +5602,7 @@ function initDocPortal() {
       </div>
       <div class="doc-toc-quick-card">
         <strong>直达与检索提示</strong><br/>
-        • 按 <code>Ctrl+K</code> 全局搜索任意概念或 Q1–Q76 题号<br/>
+        • 按 <code>Ctrl+K</code> 全局搜索任意概念或 Q1–Q去重题库号<br/>
         • 悬停标题点击 <code>#</code> 可复制该小节独立 URL<br/>
         • 阅读位置与勾选状态自动保存在本地
       </div>
@@ -5212,7 +6073,7 @@ const designDecisionsData = [
     short: '压缩 76× 适配千兆网且保低延迟',
     demand: '四路 1080P15 原始 NV12 高达 1.49 Gbps，直接超过千兆以太网理论带宽，必须压缩后经网口传输。',
     options: 'A. 传原始 NV12（1.49 Gbps 爆网）；B. MJPEG；C. libx264 软编（CPU 144.2%）；D. MPP 硬编。',
-    reason: 'MPP 硬件将带宽从 373.25 Mbps 压到 ~4.88 Mbps，1N CPU 仅占 14.8%（较软编降 89.7%），无 B 帧避免重排延迟。',
+    reason: 'MPP 硬件将带宽从 373.25 Mbps 压到 4.804 Mbps，1N CPU 仅占 14.8%（较软编降 89.7%），无 B 帧避免重排延迟。',
     tradeoff: '引入单帧硬编 (~20.3ms on 1N / ~10.5ms on 4) 与硬解 (~66.5ms P50) 延迟，且需维护 Annex-B + SPS/PPS/IDR 门禁。',
     verified: 'ev_ipc 实测每帧编码 20.332 ms、码率 4.804 Mbps、CPU 14.804%。'
   },
@@ -5896,7 +6757,7 @@ const quickstartSteps12 = [
   { step: '03', title: '检查系统与硬件库依赖', board: '1N + 4', pre: '1N 装有 MPP/FFmpeg/rkaiq_3A_server；4 号机确认 librga.so.2、librknnrt.so (1.5.0)、librockchip_mpp.so.1。', cmd: 'ldconfig -p | grep -E "rga|rknn|rockchip_mpp"', log: 'librga.so.2, librknnrt.so, librockchip_mpp.so.1 均在缓存路径中', fail: '头文件与 Runtime 版本不匹配；需锁死 third_party/rknn/include。', src: 'CMakeLists.txt' },
   { step: '04', title: '确认 IMX415 /dev/video0 活体链路', board: '鲁班猫 1N', pre: 'uEnv.txt 已加载 imx415-3840x2160-15fps dtbo；rkaiq_3A_server 正在运行。', cmd: 'i2cdetect -y 1; media-ctl -p -d /dev/media0; dmesg | grep "first params"', log: '0x1a 显示 UU · IMX415→dphy0→rkisp [ENABLED] · first params buf queue', fail: '3A 服务未启动导致 RAW10 偏绿或黑屏；格式不一致触发 -EPIPE。', src: 'docs/IMX415_DRIVER_NOTES.md' },
   { step: '05', title: '核对 RKNN 模型与 SHA-256', board: '鲁班猫 4', pre: '确保 models/yolov8n_i8.rknn (3,782,484 B) 与 yolov8n_manifest.json 完整就位。', cmd: 'sha256sum models/yolov8n_i8.rknn models/yolov8n_fp16.rknn', log: '与 models/yolov8n_manifest.json 记录的 SHA-256 完全匹配', fail: '误把未截断 1 输出 ONNX 当成 9 输出分头模型传入后处理崩溃。', src: 'scripts/export_yolov8_rknn.py' },
-  { step: '06', title: 'CMake 编译与 11/11 CTest 门禁', board: '1N (rk=OFF) + 4 (rk=ON)', pre: '两板分目录 Release 编译（或开启 EV_ENABLE_ASAN=ON / EV_ENABLE_TSAN=ON 单独目录验漏）。', cmd: 'cmake -S . -B release -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS="-Wall -Wextra -Werror" -DEV_BUILD_CAPTURE=ON -DEV_BUILD_IPC=ON -DEV_BUILD_TESTS=ON -DEV_BUILD_RK3588=ON && cmake --build release --parallel 3 && (cd release && ctest --output-on-failure)', log: '100% tests passed, 0 tests failed out of 11', fail: '同时开 ASan 和 TSan 被 CMakeLists 拦截；未装 OpenCV 开发包触发 find_package 报错。', src: 'CMakeLists.txt' },
+  { step: '06', title: 'CMake 编译与 19/19 CTest 门禁', board: '1N (rk=OFF) + 4 (rk=ON)', pre: '两板分目录 Release 编译（或开启 EV_ENABLE_ASAN=ON / EV_ENABLE_TSAN=ON 单独目录验漏）。', cmd: 'cmake -S . -B release -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS="-Wall -Wextra -Werror" -DEV_BUILD_CAPTURE=ON -DEV_BUILD_IPC=ON -DEV_BUILD_TESTS=ON -DEV_BUILD_RK3588=ON && cmake --build release --parallel 3 && (cd release && ctest --output-on-failure)', log: '100% tests passed, 0 tests failed out of 11', fail: '同时开 ASan 和 TSan 被 CMakeLists 拦截；未装 OpenCV 开发包触发 find_package 报错。', src: 'CMakeLists.txt' },
   { step: '07', title: '启动 MediaMTX 分发中心', board: '1N & 4', pre: '二进制安装于 ~/.local/bin/mediamtx-v1.21.3，端口 :8554 无残留占用。', cmd: '~/.local/bin/mediamtx-v1.21.3 scripts/m4_4_mediamtx.yml', log: 'INF [RTSP] listener opened on :8554 (TCP)', fail: '旧进程未清理占住 8554 端口，需先 ss -ltnp 检查清空。', src: 'scripts/m4_4_mediamtx.yml' },
   { step: '08', title: '启动 RK3566 采集与模拟推流', board: '鲁班猫 1N', pre: '1N MediaMTX 已监听 :8554。', cmd: './release/ev_ipc --device /dev/video0 --width 1920 --height 1080 --fps 15 --bitrate 5000000 --url rtsp://127.0.0.1:8554/cam', log: 'MPP H.264 1920x1080 stride=1920x1080 fps=15 bitrate=5000000; publish_drops=0', fail: '忘记设偶数宽高或未加 rtsp:// 前缀直接抛 invalid_argument。', src: 'src/ipc/ipc_main.cpp' },
   { step: '09', title: '启动 RK3588S 多路分析网关', board: '鲁班猫 4', pre: '4 号机 Mosquitto (:1883) 与 MediaMTX (:8554) 已就绪，1N /cam 已推流。', cmd: './release/edge_vision --model models/yolov8n_i8.rknn --pool 3 --mqtt 127.0.0.1:1883 --channel 0,rtsp://192.168.10.1:8554/cam,rtsp://127.0.0.1:8554/ev0 --pin-a76 --rt-prio 20', log: 'gateway_stats input_fps=15.0 output_fps=15.0 npu_queue=0 mqtt_connected=1', fail: '非 root 运行未授权 CAP_SYS_NICE 会打印 WARN SCHED_FIFO denied 并自动回退 SCHED_OTHER。', src: 'src/pipeline/stream_main.cpp' },
@@ -5977,5 +6838,1286 @@ initDesignDecisionExplorer();
 initLifecycleExplorer();
 initObjectMapExplorer();
 initConcurrencyMapExplorer();
+
+// ============================================================================
+// M7–M10 Data-Driven Interactive SVG Charts & Tables (Synced to M7_M10_SITE_DATA.json)
+// ============================================================================
+const M7_M10_FALLBACK_DATA = null;
+
+function m710Fmt(val, digits = 2) {
+  const n = Number(val);
+  return Number.isFinite(n) ? n.toFixed(digits) : '-';
+}
+
+function m710BarChartSvg({
+  width = 760,
+  height = 270,
+  pad = { t: 28, r: 24, b: 64, l: 58 },
+  categories = [],
+  series = [],
+  yLabel = '',
+  yMax = null,
+  digits = 1,
+  refLine = null
+}) {
+  const pw = width - pad.l - pad.r;
+  const ph = height - pad.t - pad.b;
+  let maxVal = yMax;
+  if (!maxVal || maxVal <= 0) {
+    maxVal = 0;
+    series.forEach((s) => s.values.forEach((v) => { if (v > maxVal) maxVal = v; }));
+    maxVal = maxVal > 0 ? maxVal * 1.18 : 1;
+  }
+  const ticks = 4;
+  const yPos = (v) => pad.t + ph - Math.min(1, Math.max(0, v / maxVal)) * ph;
+
+  let grid = '';
+  for (let i = 0; i <= ticks; i++) {
+    const val = (maxVal / ticks) * i;
+    const y = yPos(val);
+    grid += `<line class="m710-grid" x1="${pad.l}" y1="${y.toFixed(1)}" x2="${width - pad.r}" y2="${y.toFixed(1)}" />`;
+    grid += `<text class="m710-axis-text" x="${pad.l - 8}" y="${(y + 4).toFixed(1)}" text-anchor="end">${m710Fmt(val, val >= 100 ? 0 : digits)}</text>`;
+  }
+
+  let refSvg = '';
+  if (refLine && Number.isFinite(refLine.value)) {
+    const ry = yPos(refLine.value);
+    refSvg = `<line x1="${pad.l}" y1="${ry.toFixed(1)}" x2="${width - pad.r}" y2="${ry.toFixed(1)}" stroke="${refLine.color || '#dc2626'}" stroke-width="1.6" stroke-dasharray="6 4" />` +
+      `<text x="${width - pad.r - 4}" y="${(ry - 5).toFixed(1)}" text-anchor="end" font-size="10.5" font-weight="700" fill="${refLine.color || '#dc2626'}">${escapeHtml(refLine.label)}</text>`;
+  }
+
+  const groupW = pw / Math.max(1, categories.length);
+  const innerGap = 6;
+  const usableW = groupW * 0.72;
+  const barW = Math.max(10, (usableW - innerGap * (series.length - 1)) / Math.max(1, series.length));
+
+  let bars = '';
+  categories.forEach((cat, ci) => {
+    const gx = pad.l + ci * groupW + (groupW - usableW) / 2;
+    const labelLines = String(cat).split('\n');
+    const cx = pad.l + (ci + 0.5) * groupW;
+    labelLines.forEach((line, li) => {
+      bars += `<text class="m710-axis-text" x="${cx.toFixed(1)}" y="${(pad.t + ph + 18 + li * 13).toFixed(1)}" text-anchor="middle">${escapeHtml(line)}</text>`;
+    });
+
+    series.forEach((s, si) => {
+      const v = Number(s.values[ci]) || 0;
+      const bx = gx + si * (barW + innerGap);
+      const by = yPos(v);
+      const bh = Math.max(2, pad.t + ph - by);
+      const fill = s.colors ? s.colors[ci] : s.color;
+      bars += `<rect x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${barW.toFixed(1)}" height="${bh.toFixed(1)}" rx="4" fill="${fill}" opacity="0.92">` +
+        `<title>${escapeHtml(cat.replace('\n', ' '))} · ${escapeHtml(s.name)}: ${m710Fmt(v, s.digits != null ? s.digits : digits)}</title></rect>`;
+      if (categories.length <= 7 || series.length === 1) {
+        bars += `<text class="m710-val-text" x="${(bx + barW / 2).toFixed(1)}" y="${Math.max(13, by - 5).toFixed(1)}" text-anchor="middle">${m710Fmt(v, s.digits != null ? s.digits : digits)}</text>`;
+      }
+    });
+  });
+
+  const yTitle = yLabel
+    ? `<text class="m710-axis-title" x="15" y="${(pad.t + ph / 2).toFixed(1)}" text-anchor="middle" transform="rotate(-90 15 ${(pad.t + ph / 2).toFixed(1)})">${escapeHtml(yLabel)}</text>`
+    : '';
+
+  const legend = series.length > 1
+    ? `<div class="m710-legend">${series.map((s) => `<span class="m710-legend-item"><i class="m710-legend-swatch" style="background:${s.color}"></i>${escapeHtml(s.name)}</span>`).join('')}</div>`
+    : '';
+
+  return `<div class="m710-svg-box"><svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeHtml(yLabel || 'chart')}">` +
+    `<rect class="m710-plot-bg" x="${pad.l}" y="${pad.t}" width="${pw}" height="${ph}" rx="6" />` +
+    grid + bars + refSvg + yTitle + `</svg></div>${legend}`;
+}
+
+function m710LineChartSvg({
+  width = 760,
+  height = 268,
+  pad = { t: 28, r: 28, b: 50, l: 64 },
+  xLabels = [],
+  series = [],
+  yLabel = '',
+  yMax = null,
+  digits = 2,
+  refLine = null
+}) {
+  const pw = width - pad.l - pad.r;
+  const ph = height - pad.t - pad.b;
+  let maxVal = yMax;
+  if (!maxVal || maxVal <= 0) {
+    maxVal = 0;
+    series.forEach((s) => s.values.forEach((v) => { if (v > maxVal) maxVal = v; }));
+    maxVal = maxVal > 0 ? maxVal * 1.18 : 1;
+  }
+  const ticks = 4;
+  const xPos = (i) => pad.l + (xLabels.length <= 1 ? pw / 2 : (i / (xLabels.length - 1)) * pw);
+  const yPos = (v) => pad.t + ph - Math.min(1, Math.max(0, v / maxVal)) * ph;
+
+  let grid = '';
+  for (let i = 0; i <= ticks; i++) {
+    const val = (maxVal / ticks) * i;
+    const y = yPos(val);
+    grid += `<line class="m710-grid" x1="${pad.l}" y1="${y.toFixed(1)}" x2="${width - pad.r}" y2="${y.toFixed(1)}" />`;
+    grid += `<text class="m710-axis-text" x="${pad.l - 8}" y="${(y + 4).toFixed(1)}" text-anchor="end">${m710Fmt(val, val >= 100 ? 0 : digits)}</text>`;
+  }
+
+  let xAxis = '';
+  xLabels.forEach((lbl, i) => {
+    const x = xPos(i);
+    xAxis += `<text class="m710-axis-text" x="${x.toFixed(1)}" y="${(pad.t + ph + 20).toFixed(1)}" text-anchor="middle">${escapeHtml(lbl)}</text>`;
+  });
+
+  let refSvg = '';
+  if (refLine && Number.isFinite(refLine.value)) {
+    const ry = yPos(refLine.value);
+    refSvg = `<line x1="${pad.l}" y1="${ry.toFixed(1)}" x2="${width - pad.r}" y2="${ry.toFixed(1)}" stroke="${refLine.color || '#dc2626'}" stroke-width="1.6" stroke-dasharray="6 4" />` +
+      `<text x="${pad.l + 8}" y="${Math.max(15, ry - 6).toFixed(1)}" font-size="10.5" font-weight="700" fill="${refLine.color || '#dc2626'}">${escapeHtml(refLine.label)}</text>`;
+  }
+
+  let lines = '';
+  series.forEach((s) => {
+    const pts = s.values.map((v, i) => `${xPos(i).toFixed(1)},${yPos(v).toFixed(1)}`).join(' ');
+    lines += `<polyline fill="none" stroke="${s.color}" stroke-width="${s.width || 2.5}" stroke-dasharray="${s.dash || ''}" points="${pts}" stroke-linecap="round" stroke-linejoin="round" />`;
+    s.values.forEach((v, i) => {
+      const cx = xPos(i);
+      const cy = yPos(v);
+      lines += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="4.2" fill="${s.color}" stroke="#ffffff" stroke-width="1.5">` +
+        `<title>${escapeHtml(s.name)} @ ${escapeHtml(xLabels[i])}: ${m710Fmt(v, s.digits != null ? s.digits : digits)}</title></circle>`;
+      if (s.labelAll || i === s.values.length - 1) {
+        const dy = s.labelOffset != null ? s.labelOffset : -9;
+        lines += `<text class="m710-val-text" x="${cx.toFixed(1)}" y="${Math.max(13, cy + dy).toFixed(1)}" text-anchor="${i === s.values.length - 1 && !s.labelAll ? 'end' : 'middle'}">${m710Fmt(v, s.digits != null ? s.digits : digits)}</text>`;
+      }
+    });
+  });
+
+  const yTitle = yLabel
+    ? `<text class="m710-axis-title" x="15" y="${(pad.t + ph / 2).toFixed(1)}" text-anchor="middle" transform="rotate(-90 15 ${(pad.t + ph / 2).toFixed(1)})">${escapeHtml(yLabel)}</text>`
+    : '';
+
+  const legend = `<div class="m710-legend">${series.map((s) => `<span class="m710-legend-item"><i class="m710-legend-swatch" style="background:${s.color}"></i>${escapeHtml(s.name)}</span>`).join('')}</div>`;
+
+  return `<div class="m710-svg-box"><svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeHtml(yLabel || 'line chart')}">` +
+    `<rect class="m710-plot-bg" x="${pad.l}" y="${pad.t}" width="${pw}" height="${ph}" rx="6" />` +
+    grid + xAxis + refSvg + lines + yTitle + `</svg></div>${legend}`;
+}
+
+function initM7M10Dashboard() {
+  if (typeof window === 'undefined' || !document.getElementById('m7DetChartMount')) {
+    return;
+  }
+
+  let data = M7_M10_FALLBACK_DATA;
+  const state = {
+    m7DetQuant: 'int8',
+    m7SegQuant: 'int8',
+    m7SegView: 'total',
+    m8VectorMetric: 'latency',
+    m9MatrixMetric: 'decode',
+    m10QosMetric: 'miss25'
+  };
+
+  function renderM7() {
+    const parityMount = document.getElementById('m7ParityMount');
+    if (parityMount) {
+      const rows = data.m7.parity_31_coco.map((r) => `
+        <tr class="is-best">
+          <td><code>${escapeHtml(r.model)}</code></td>
+          <td>${r.images}</td>
+          <td>${r.baseline_dets}</td>
+          <td>${r.candidate_dets}</td>
+          <td><span class="m710-badge-ok">${r.count_mismatch}</span></td>
+          <td><strong>${r.min_iou}</strong></td>
+          <td><code>${r.max_score_diff}</code></td>
+        </tr>`).join('');
+      parityMount.innerHTML = `<div class="m710-table-scroll"><table>
+        <thead><tr><th>模型</th><th>零重叠图数</th><th>基线框数</th><th>零拷贝框数</th><th>数量偏差</th><th>全局最小 IoU</th><th>最大分数差</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table></div>`;
+    }
+
+    const detMount = document.getElementById('m7DetChartMount');
+    if (detMount) {
+      const q = state.m7DetQuant;
+      const qUp = q.toUpperCase();
+      const single = q === 'int8'
+        ? data.m7.table_a_det_1core.filter((r) => r.quant === 'INT8')
+        : data.m7.table_a_det_1core.filter((r) => r.quant === 'FP16' && r.group === '--raw-fp16');
+      const pool = data.m7.table_a_pool_3core.filter((r) => r.quant === qUp);
+      const cats = single.map((r) => r.variant.replace('zerocopy_nc1hwc2_', 'zc_').replace('outputs_get_default', 'default'));
+      const singleSvg = m710BarChartSvg({
+        height: 245,
+        categories: cats,
+        yLabel: '吞吐 FPS',
+        digits: 2,
+        series: [{ name: '1-Core FPS', color: q === 'int8' ? '#059669' : '#2563eb', colors: ['#64748b', '#d97706', '#059669'], values: single.map((r) => r.fps), digits: 2 }]
+      });
+      const poolSvg = m710BarChartSvg({
+        height: 245,
+        categories: pool.map((r) => r.variant.replace('zerocopy_nc1hwc2_', 'zc_').replace('outputs_get_default', 'default')),
+        yLabel: '3-Core FPS / CPU%',
+        digits: 1,
+        series: [
+          { name: '3-Core FPS', color: '#059669', values: pool.map((r) => r.fps), digits: 1 },
+          { name: '进程 CPU (%)', color: '#2563eb', values: pool.map((r) => r.cpu_pct), digits: 1 }
+        ]
+      });
+      const tableRows = single.map((r) => `
+        <tr class="${r.variant.includes('neon') ? 'is-best' : (r.variant.includes('scalar') ? 'is-warn' : '')}">
+          <td><code>${escapeHtml(r.variant)}</code></td>
+          <td>${r.after_sum} / ${r.after_conf}</td>
+          <td>${m710Fmt(r.run_p50_ms, 3)}</td>
+          <td>${m710Fmt(r.out_p50_ms, 3)}</td>
+          <td><strong>${m710Fmt(r.post_p50_ms, 3)}</strong></td>
+          <td>${m710Fmt(r.total_p50_ms, 3)}</td>
+          <td><strong>${m710Fmt(r.fps, 3)}</strong></td>
+          <td>${m710Fmt(r.cpu_pct, 3)}%</td>
+        </tr>`).join('');
+      const poolRows = pool.map((r) => `
+        <tr class="${r.variant.includes('neon') ? 'is-best' : ''}">
+          <td><code>${escapeHtml(r.variant)}</code> (3-worker)</td>
+          <td><strong>${m710Fmt(r.fps, 3)}</strong></td>
+          <td>${m710Fmt(r.out_p50_ms, 3)}</td>
+          <td>${m710Fmt(r.post_p50_ms, 3)}</td>
+          <td>${m710Fmt(r.frame_p50_ms, 3)} / ${m710Fmt(r.frame_p99_ms, 3)}</td>
+          <td><strong>${m710Fmt(r.cpu_pct, 3)}%</strong></td>
+        </tr>`).join('');
+
+      detMount.innerHTML = `
+        <div class="m710-chart-card">
+          <div class="m710-chart-header">
+            <div>
+              <h3 class="m710-chart-title">Table A · 单核 DET 与 3-Core NPU Pool 吞吐/CPU 对比（<code>bus.jpg</code>）</h3>
+              <p class="m710-chart-sub">对比 <code>outputs_get_default</code>、<code>zerocopy_nc1hwc2_scalar</code> 与 <code>zerocopy_nc1hwc2_neon</code>，突出 INT8 标量反转慢与 3 核池省 CPU 33 pp。</p>
+            </div>
+            <div class="m710-toggle-group">
+              <button type="button" class="m710-toggle-btn ${q === 'int8' ? 'active' : ''}" data-m7-det-q="int8">INT8</button>
+              <button type="button" class="m710-toggle-btn ${q === 'fp16' ? 'active' : ''}" data-m7-det-q="fp16">FP16</button>
+            </div>
+          </div>
+          <div class="m710-dual-grid">
+            <div class="m710-chart-card"><div class="m710-chart-sub" style="margin:0 0 6px;font-weight:700;">单核 (${q.toUpperCase()}) · 吞吐 FPS</div>${singleSvg}</div>
+            <div class="m710-chart-card"><div class="m710-chart-sub" style="margin:0 0 6px;font-weight:700;">3-Core Pool (${q.toUpperCase()}) · FPS vs CPU%</div>${poolSvg}</div>
+          </div>
+          <div class="m710-table-scroll"><table>
+            <thead><tr><th>1-Core 方案 (${q.toUpperCase()})</th><th>after_sum/conf</th><th>run_p50</th><th>out_p50</th><th>post_p50</th><th>total_p50</th><th>FPS</th><th>CPU%</th></tr></thead>
+            <tbody>${tableRows}</tbody>
+          </table></div>
+          <div class="m710-table-scroll"><table>
+            <thead><tr><th>3-Core Pool (${q.toUpperCase()})</th><th>FPS</th><th>out_p50</th><th>post_p50</th><th>frame P50/P99 (ms)</th><th>CPU%</th></tr></thead>
+            <tbody>${poolRows}</tbody>
+          </table></div>
+        </div>`;
+
+      detMount.querySelectorAll('[data-m7-det-q]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.m7DetQuant = btn.dataset.m7DetQ;
+          renderM7();
+        });
+      });
+    }
+
+    const replayMount = document.getElementById('m7ReplayMount');
+    if (replayMount) {
+      const rp = data.m7.table_c_replay;
+      const rows = rp.map((r) => `
+        <tr class="${r.variant.includes('neon') ? 'is-best' : ''}">
+          <td>${r.workers} 核</td>
+          <td><code>${escapeHtml(r.variant)}</code></td>
+          <td><strong>${m710Fmt(r.fps, 3)}</strong></td>
+          <td>${m710Fmt(r.prep_p50_ms, 3)}</td>
+          <td>${m710Fmt(r.run_p50_ms, 3)}</td>
+          <td>${m710Fmt(r.out_p50_ms, 3)}</td>
+          <td>${m710Fmt(r.post_p50_ms, 3)}</td>
+          <td>${m710Fmt(r.e2e_p50_ms, 3)} / ${m710Fmt(r.e2e_p99_ms, 3)}</td>
+          <td>${m710Fmt(r.cpu_pct, 3)}%</td>
+        </tr>`).join('');
+      replayMount.innerHTML = `
+        <div class="m710-chart-card">
+          <div class="m710-chart-header">
+            <div>
+              <h3 class="m710-chart-title">Table C · 1080P 300 帧 H.264 硬解 + RGA3 + NPU 全链路回放</h3>
+              <p class="m710-chart-sub"><code>coco_real_1080p.h264</code> 确定性回放：3 核零拷贝 + NEON 提速 <strong>+12.9%</strong>、CPU 直降 <strong>−27.0 pp</strong></p>
+            </div>
+          </div>
+          <div class="m710-table-scroll"><table>
+            <thead><tr><th>Worker</th><th>变体</th><th>FPS</th><th>prep</th><th>run</th><th>out</th><th>post</th><th>E2E P50/P99 (ms)</th><th>CPU%</th></tr></thead>
+            <tbody>${rows}</tbody>
+          </table></div>
+        </div>`;
+    }
+
+    const segMount = document.getElementById('m7SegChartMount');
+    if (segMount) {
+      const q = state.m7SegQuant;
+      const list = q === 'int8' ? data.m7.table_b_seg_int8 : data.m7.table_b_seg_fp16;
+      const e2e = data.m7.seg_e2e_summary[q];
+      const ns = [...new Set(list.map((r) => r.n))].sort((a, b) => a - b);
+      const find = (n, backend, mode) => list.find((r) => r.n === n && r.backend === backend && r.mode === mode);
+      const series = state.m7SegView === 'total'
+        ? [
+            { name: 'scalar full', color: '#94a3b8', dash: '5 4', values: ns.map((n) => find(n, 'scalar', 'full')?.total_p50_ms || 0), digits: 2 },
+            { name: 'opencl total (含 dispatch)', color: '#d97706', values: ns.map((n) => find(n, 'opencl_half4', 'full')?.total_p50_ms || 0), digits: 2 },
+            { name: 'neon full', color: '#2563eb', values: ns.map((n) => find(n, 'neon', 'full')?.total_p50_ms || 0), digits: 2 },
+            { name: 'opencl compute (纯 kernel)', color: '#0d9488', dash: '4 3', values: ns.map((n) => find(n, 'opencl_half4', 'full')?.compute_p50_ms || 0), digits: 2 },
+            { name: 'neon roi', color: '#059669', values: ns.map((n) => find(n, 'neon', 'roi')?.total_p50_ms || 0), digits: 2 }
+          ]
+        : [
+            { name: 'opencl total', color: '#d97706', values: ns.map((n) => find(n, 'opencl_half4', 'full')?.total_p50_ms || 0), digits: 2, labelAll: true },
+            { name: 'opencl compute (kernel)', color: '#059669', values: ns.map((n) => find(n, 'opencl_half4', 'full')?.compute_p50_ms || 0), digits: 2, labelAll: true },
+            { name: 'opencl dispatch (map/memcpy)', color: '#dc2626', values: ns.map((n) => find(n, 'opencl_half4', 'full')?.dispatch_p50_ms || 0), digits: 2, labelAll: true },
+            { name: 'neon full (参照)', color: '#2563eb', dash: '5 4', values: ns.map((n) => find(n, 'neon', 'full')?.total_p50_ms || 0), digits: 2 }
+          ];
+      const svg = m710LineChartSvg({
+        height: 278,
+        xLabels: ns.map((n) => `N=${n}`),
+        yLabel: '耗时 P50 (ms)',
+        digits: 1,
+        series
+      });
+      const rows = ns.map((n) => {
+        const sc = find(n, 'scalar', 'full');
+        const nf = find(n, 'neon', 'full');
+        const nr = find(n, 'neon', 'roi');
+        const oc = find(n, 'opencl_half4', 'full');
+        return `<tr class="${n === 30 ? 'is-best' : ''}">
+          <td><strong>N=${n}</strong></td>
+          <td>${m710Fmt(sc?.total_p50_ms, 4)}</td>
+          <td>${m710Fmt(nf?.total_p50_ms, 4)}</td>
+          <td><strong>${m710Fmt(nr?.total_p50_ms, 4)}</strong></td>
+          <td>${m710Fmt(oc?.compute_p50_ms, 4)}</td>
+          <td>${m710Fmt(oc?.dispatch_p50_ms, 4)}</td>
+          <td>${m710Fmt(oc?.total_p50_ms, 4)}</td>
+          <td><code>${m710Fmt(oc?.cos, 4)} / ${m710Fmt(oc?.iou, 4)}</code></td>
+        </tr>`;
+      }).join('');
+      segMount.innerHTML = `
+        <div class="m710-chart-card">
+          <div class="m710-chart-header">
+            <div>
+              <h3 class="m710-chart-title">Table B · <code>YOLOv8n-seg</code> 三后端掩码延迟与 Mali-G610 UMA 拐点</h3>
+              <p class="m710-chart-sub">E2E (${q.toUpperCase()}): run_p50=<code>${e2e.run_p50_ms} ms</code> · sync_p50=<code>${e2e.sync_p50_ms} ms</code> · dets=${e2e.dets}</p>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;gap:6px;">
+              <div class="m710-toggle-group">
+                <button type="button" class="m710-toggle-btn ${q === 'int8' ? 'active' : ''}" data-m7-seg-q="int8">INT8</button>
+                <button type="button" class="m710-toggle-btn ${q === 'fp16' ? 'active' : ''}" data-m7-seg-q="fp16">FP16</button>
+              </div>
+              <div class="m710-toggle-group">
+                <button type="button" class="m710-toggle-btn ${state.m7SegView === 'total' ? 'active' : ''}" data-m7-seg-v="total">全后端对比</button>
+                <button type="button" class="m710-toggle-btn ${state.m7SegView === 'uma' ? 'active' : ''}" data-m7-seg-v="uma">OpenCL UMA 拆解</button>
+              </div>
+            </div>
+          </div>
+          ${svg}
+          <div class="m710-table-scroll"><table>
+            <thead><tr><th>目标数</th><th>scalar full</th><th>neon full</th><th>neon roi ★</th><th>opencl compute</th><th>opencl dispatch</th><th>opencl total</th><th>cos / iou</th></tr></thead>
+            <tbody>${rows}</tbody>
+          </table></div>
+        </div>`;
+
+      segMount.querySelectorAll('[data-m7-seg-q]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.m7SegQuant = btn.dataset.m7SegQ;
+          renderM7();
+        });
+      });
+      segMount.querySelectorAll('[data-m7-seg-v]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.m7SegView = btn.dataset.m7SegV;
+          renderM7();
+        });
+      });
+    }
+  }
+
+  function renderM8() {
+    const surgeryMount = document.getElementById('m8SurgeryChartMount');
+    if (surgeryMount) {
+      const mNames = ['yolov8n_i8.rknn', 'yolov8n_maxhead_i8.rknn', 'yolov8n_maxhead_hybrid_i8.rknn', 'yolov8n_6out_i8.rknn'];
+      const shortLabels = ['9-out\n(ReduceSum)', 'maxhead\n(ReduceMax)', 'maxhead_hyb\n(内部FP16)', '6-out ★\n(纯NPU+NEON)'];
+      const pick = (arr, m) => arr.find((r) => r.model === m && r.variant === 'zerocopy_nc1hwc2_neon');
+      const s1 = mNames.map((m) => pick(data.m8.yolov8n_surgery_1core, m));
+      const s3 = mNames.map((m) => pick(data.m8.yolov8n_surgery_3core, m));
+
+      const fpsSvg = m710BarChartSvg({
+        height: 256,
+        categories: shortLabels,
+        yLabel: '吞吐 FPS',
+        digits: 1,
+        series: [
+          { name: '1-Core FPS', color: '#2563eb', values: s1.map((r) => r?.fps || 0), digits: 1 },
+          { name: '3-Core FPS', color: '#059669', values: s3.map((r) => r?.fps || 0), digits: 1 }
+        ]
+      });
+      const cpuSvg = m710BarChartSvg({
+        height: 256,
+        categories: shortLabels,
+        yLabel: 'CPU 占用 (%)',
+        digits: 1,
+        series: [
+          { name: '1-Core CPU%', color: '#0d9488', values: s1.map((r) => r?.cpu_pct || 0), digits: 1 },
+          { name: '3-Core CPU%', color: '#d97706', values: s3.map((r) => r?.cpu_pct || 0), digits: 1 }
+        ]
+      });
+      const rows = mNames.map((m, i) => `
+        <tr class="${i === 3 ? 'is-best' : (i === 1 ? 'is-warn' : '')}">
+          <td><code>${escapeHtml(m)}</code></td>
+          <td>${s1[i]?.after_sum}</td>
+          <td>${m710Fmt(s1[i]?.run_p50_ms, 3)}</td>
+          <td>${m710Fmt(s1[i]?.out_p50_ms, 3)}</td>
+          <td>${m710Fmt(s1[i]?.post_p50_ms, 3)}</td>
+          <td><strong>${m710Fmt(s1[i]?.fps, 3)}</strong></td>
+          <td>${m710Fmt(s1[i]?.cpu_pct, 3)}%</td>
+          <td><strong>${m710Fmt(s3[i]?.fps, 3)}</strong></td>
+          <td>${m710Fmt(s3[i]?.cpu_pct, 3)}%</td>
+        </tr>`).join('');
+      surgeryMount.innerHTML = `
+        <div class="m710-chart-card">
+          <div class="m710-chart-header">
+            <div>
+              <h3 class="m710-chart-title">YOLOv8n 四代图手术演进（<code>zerocopy_nc1hwc2_neon</code> 实测）</h3>
+              <p class="m710-chart-sub">清晰呈现 <code>ReduceMax</code> CPU 回退陷阱 vs <code>6-out</code> 纯 NPU 裁剪 + NEON 归约的全局最优解</p>
+            </div>
+          </div>
+          <div class="m710-dual-grid">
+            <div class="m710-chart-card"><div class="m710-chart-sub" style="margin:0 0 6px;font-weight:700;">1-Core vs 3-Core 吞吐 (FPS)</div>${fpsSvg}</div>
+            <div class="m710-chart-card"><div class="m710-chart-sub" style="margin:0 0 6px;font-weight:700;">1-Core vs 3-Core CPU 占用 (%)</div>${cpuSvg}</div>
+          </div>
+          <div class="m710-table-scroll"><table>
+            <thead><tr><th>模型</th><th>after_sum</th><th>1C run</th><th>1C out</th><th>1C post</th><th>1C FPS</th><th>1C CPU%</th><th>3C FPS</th><th>3C CPU%</th></tr></thead>
+            <tbody>${rows}</tbody>
+          </table></div>
+        </div>`;
+    }
+
+    const clipMount = document.getElementById('m8ClipChartMount');
+    if (clipMount) {
+      const variants = [
+        data.m8.clip_vit_ab.find((r) => r.log === 'vit_ab_norm.log' && r.variant === 'fp16'),
+        data.m8.clip_vit_ab.find((r) => r.log === 'vit_ab_norm.log' && r.variant === 'int8'),
+        data.m8.clip_vit_ab.find((r) => r.variant === 'hybrid'),
+        data.m8.clip_vit_ab.find((r) => r.variant === 'hyb_norm')
+      ].filter(Boolean);
+      const cats = variants.map((r) => `${r.variant}\n(${r.pinned_fp16_layers}L FP16)`);
+      const recallSvg = m710BarChartSvg({
+        height: 245,
+        categories: cats,
+        yLabel: 'R@1_i8dot (%)',
+        yMax: 112,
+        digits: 1,
+        series: [{ name: 'R@1 (i8 dot)', color: '#2563eb', colors: ['#64748b', '#d97706', '#0d9488', '#059669'], values: variants.map((r) => r.r1_i8dot_pct), digits: 2 }]
+      });
+      const latSvg = m710BarChartSvg({
+        height: 245,
+        categories: cats,
+        yLabel: 'run_p50 (ms)',
+        digits: 1,
+        series: [{ name: 'run_p50 (ms)', color: '#2563eb', colors: ['#64748b', '#0d9488', '#d97706', '#059669'], values: variants.map((r) => r.run_p50_ms), digits: 1 }]
+      });
+      const abRows = variants.map((r) => `
+        <tr class="${r.variant === 'hyb_norm' ? 'is-best' : (r.variant === 'hybrid' ? 'is-warn' : '')}">
+          <td><code>clip_images_${escapeHtml(r.variant)}</code></td>
+          <td>${m710Fmt(r.bytes / (1024 * 1024), 2)} MiB</td>
+          <td>${r.pinned_fp16_layers}</td>
+          <td><strong>${m710Fmt(r.run_p50_ms, 2)}</strong></td>
+          <td>${m710Fmt(r.cos_mean, 4)} / ${m710Fmt(r.cos_min, 4)}</td>
+          <td>${m710Fmt(r.r1_fp32_pct, 2)}%</td>
+          <td><strong>${m710Fmt(r.r1_i8dot_pct, 2)}%</strong></td>
+          <td>${m710Fmt(r.r5_i8dot_pct, 2)}%</td>
+        </tr>`).join('');
+      const sensRows = data.m8.clip_sensitivity_top.layers.map((l) => `
+        <tr>
+          <td><span class="m710-badge-info">${escapeHtml(l.rank)}</span></td>
+          <td><code>${escapeHtml(l.op)}</code></td>
+          <td><code>${escapeHtml(l.tensor)}</code></td>
+          <td>${l.single_cos}</td>
+          <td>${l.entire_cos}</td>
+        </tr>`).join('');
+      clipMount.innerHTML = `
+        <div class="m710-chart-card">
+          <div class="m710-chart-header">
+            <div>
+              <h3 class="m710-chart-title"><code>CLIP-ViT-B/32</code> 量化 A/B 对比（31 图 × 15 查询）</h3>
+              <p class="m710-chart-sub"><code>clip_text_fp16</code> run_p50=<code>${data.m8.clip_text_fp16.vit_ab_norm.run_p50_ms} ms</code> · <code>hyb_norm</code> 28 层固定较 FP16 提速 <strong>1.77×</strong> 并恢复 R@1=73.6%（COCO 1k 校后）</p>
+            </div>
+          </div>
+          <div class="m710-dual-grid">
+            <div class="m710-chart-card"><div class="m710-chart-sub" style="margin:0 0 6px;font-weight:700;">下游检索精度 R@1_i8dot (%)</div>${recallSvg}</div>
+            <div class="m710-chart-card"><div class="m710-chart-sub" style="margin:0 0 6px;font-weight:700;">板端视觉编码耗时 run_p50 (ms)</div>${latSvg}</div>
+          </div>
+          <div class="m710-table-scroll"><table>
+            <thead><tr><th>变体</th><th>模型体积</th><th>FP16 固定层</th><th>run_p50 (ms)</th><th>cos mean/min</th><th>R@1 FP32</th><th>R@1 i8dot</th><th>R@5 i8dot</th></tr></thead>
+            <tbody>${abRows}</tbody>
+          </table></div>
+          <div class="m710-table-scroll"><table>
+            <thead><tr><th>排名</th><th>算子</th><th>敏感张量（共 ${data.m8.clip_sensitivity_top.total_layers_analyzed} 层，calib=${data.m8.clip_sensitivity_top.calib_count}）</th><th>single_cos</th><th>entire_cos</th></tr></thead>
+            <tbody>${sensRows}</tbody>
+          </table></div>
+        </div>`;
+    }
+
+    const vecMount = document.getElementById('m8VectorChartMount');
+    if (vecMount) {
+      const ms = [...new Set(data.m8.vector_index_roofline.map((r) => r.m))].sort((a, b) => a - b);
+      const backends = ['scalar_fp32', 'neon_fp32', 'neon_fp16', 'neon_dotprod_i8'];
+      const bColors = { scalar_fp32: '#94a3b8', neon_fp32: '#2563eb', neon_fp16: '#d97706', neon_dotprod_i8: '#059669' };
+      const pick = (m, b) => data.m8.vector_index_roofline.find((r) => r.m === m && r.backend === b);
+      const isLat = state.m8VectorMetric === 'latency';
+      const svg = isLat
+        ? m710BarChartSvg({
+            height: 265,
+            categories: ms.map((m) => `M=${m.toLocaleString()}`),
+            yLabel: '查询 P50 (µs)',
+            digits: 0,
+            series: backends.filter((b) => b !== 'scalar_fp32').map((b) => ({
+              name: b,
+              color: bColors[b],
+              values: ms.map((m) => pick(m, b)?.p50_us || 0),
+              digits: 0
+            }))
+          })
+        : m710LineChartSvg({
+            height: 265,
+            xLabels: ms.map((m) => `M=${m.toLocaleString()}`),
+            yLabel: '有效内存带宽 (GB/s)',
+            digits: 2,
+            refLine: { value: 14.97, color: '#dc2626', label: 'DDR 单核扫描上限 ~14.4–15.0 GB/s' },
+            series: backends.filter((b) => b !== 'scalar_fp32').map((b) => ({
+              name: b,
+              color: bColors[b],
+              values: ms.map((m) => pick(m, b)?.bw_gbs || 0),
+              digits: 2,
+              labelAll: true
+            }))
+          });
+      const rows = data.m8.vector_index_roofline.map((r) => `
+        <tr class="${r.backend === 'neon_dotprod_i8' ? 'is-best' : ''}">
+          <td><strong>${r.m.toLocaleString()}</strong></td>
+          <td><code>${escapeHtml(r.backend)}</code></td>
+          <td>${m710Fmt(r.mem_mib, 3)} MiB</td>
+          <td><strong>${m710Fmt(r.p50_us, 2)}</strong> / ${m710Fmt(r.p99_us, 2)}</td>
+          <td>${m710Fmt(r.bw_gbs, 2)} GB/s</td>
+          <td>${m710Fmt(r.top1_pct, 2)}% / ${m710Fmt(r.top5_pct, 2)}%</td>
+        </tr>`).join('');
+      vecMount.innerHTML = `
+        <div class="m710-chart-card">
+          <div class="m710-chart-header">
+            <div>
+              <h3 class="m710-chart-title">ARMv8.2 <code>vdotq_s32</code> 向量检索 Roofline（D=512, K=5, queries=50）</h3>
+              <p class="m710-chart-sub">M=50,000 时 <code>4:2:1</code> 字节比（<code>97.66 : 48.83 : 24.60 MiB</code>）带来 <strong>3.81×</strong> vs NEON FP32、<strong>12.80×</strong> vs 标量加速</p>
+            </div>
+            <div class="m710-toggle-group">
+              <button type="button" class="m710-toggle-btn ${isLat ? 'active' : ''}" data-m8-vec="latency">查询延迟 (µs)</button>
+              <button type="button" class="m710-toggle-btn ${!isLat ? 'active' : ''}" data-m8-vec="bw">DDR 带宽 (GB/s)</button>
+            </div>
+          </div>
+          ${svg}
+          <div class="m710-table-scroll"><table>
+            <thead><tr><th>底库 M</th><th>后端</th><th>内存占用</th><th>P50 / P99 (µs)</th><th>有效带宽</th><th>Top-1 / Top-5</th></tr></thead>
+            <tbody>${rows}</tbody>
+          </table></div>
+        </div>`;
+      vecMount.querySelectorAll('[data-m8-vec]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.m8VectorMetric = btn.dataset.m8Vec;
+          renderM8();
+        });
+      });
+    }
+  }
+
+  function renderM9() {
+    const ipcMount = document.getElementById('m9IpcMount');
+    if (ipcMount) {
+      const spec = data.m9.ipc_dmabuf_vs_tmpfs_jpeg.frame_spec;
+      const modes = data.m9.ipc_dmabuf_vs_tmpfs_jpeg.modes;
+      const svg = m710BarChartSvg({
+        height: 230,
+        categories: ['zerocopy\nSCM_RIGHTS', 'tmpfs_jpeg\n(Q=90)'],
+        yLabel: '跨进程 RTT P50 / P99 (ms)',
+        digits: 2,
+        series: [
+          { name: 'rtt_p50 (ms)', color: '#059669', values: modes.map((m) => m.rtt_p50_ms), digits: 3 },
+          { name: 'rtt_p99 (ms)', color: '#2563eb', values: modes.map((m) => m.rtt_p99_ms), digits: 3 }
+        ]
+      });
+      const rows = modes.map((m) => `
+        <tr class="${m.mode.includes('zerocopy') ? 'is-best' : 'is-warn'}">
+          <td><code>${escapeHtml(m.mode)}</code></td>
+          <td>${m.send_p50_ms != null ? m710Fmt(m.send_p50_ms, 3) : '—'}</td>
+          <td><strong>${m710Fmt(m.rtt_p50_ms, 3)}</strong></td>
+          <td>${m710Fmt(m.rtt_p99_ms, 3)}</td>
+          <td>${m.copied_bytes != null ? `${m.copied_bytes} B` : `avg ${m710Fmt(m.avg_jpg_kb, 1)} KB`}</td>
+          <td>${m.speedup_x > 1 ? `<span class="m710-badge-ok">${m710Fmt(m.speedup_x, 3)}× 提速</span>` : '基线'}</td>
+        </tr>`).join('');
+      ipcMount.innerHTML = `
+        <div class="m710-chart-card">
+          <div class="m710-chart-header">
+            <div>
+              <h3 class="m710-chart-title"><code>AF_UNIX SCM_RIGHTS</code> <code>dma-buf</code> 零拷贝 IPC vs <code>tmpfs_jpeg</code></h3>
+              <p class="m710-chart-sub">帧规格：<code>${spec.width}×${spec.height}</code> NV12 (<code>ver_stride=${spec.ver_stride}</code>, <code>${spec.dma_bytes.toLocaleString()} B</code>, <code>frames=${spec.frames}</code>, <code>warmup=${spec.warmup_frames}</code>)</p>
+            </div>
+            <span class="status-pill status-done">copied_bytes = 0 · 26.5×–324.1×（HW，已复测） 提速</span>
+          </div>
+          ${svg}
+          <div class="m710-table-scroll"><table>
+            <thead><tr><th>方案</th><th>send_p50 (ms)</th><th>rtt_p50 (ms)</th><th>rtt_p99 (ms)</th><th>传输开销</th><th>加速比</th></tr></thead>
+            <tbody>${rows}</tbody>
+          </table></div>
+        </div>`;
+    }
+
+    const matrixMount = document.getElementById('m9MatrixChartMount');
+    if (matrixMount) {
+      const m = state.m9MatrixMetric;
+      const lens = [125, 371, 699];
+      const models = ['qwen2.5-0.5b-w8a8', 'qwen2.5-0.5b-w8a8_g128', 'qwen2.5-1.5b-w8a8'];
+      const mColors = { 'qwen2.5-0.5b-w8a8': '#059669', 'qwen2.5-0.5b-w8a8_g128': '#d97706', 'qwen2.5-1.5b-w8a8': '#2563eb' };
+      const keyMap = { prefill: 'prefill_tok_s', decode: 'decode_tok_s', bw: 'eff_bw_gbs' };
+      const lblMap = { prefill: 'Prefill (tok/s)', decode: 'Decode (tok/s)', bw: '有效带宽 (GB/s)' };
+      const pick = (mod, p) => data.m9.llm_models_matrix.find((r) => r.model === mod && r.prefill_tokens === p);
+      const svg = m710BarChartSvg({
+        height: 260,
+        categories: lens.map((l) => `prefill=${l}`),
+        yLabel: lblMap[m],
+        digits: m === 'prefill' ? 0 : 2,
+        series: models.map((mod) => ({
+          name: mod,
+          color: mColors[mod],
+          values: lens.map((l) => pick(mod, l)?.[keyMap[m]] || 0),
+          digits: m === 'prefill' ? 1 : 2
+        }))
+      });
+      const rows = data.m9.llm_models_matrix.map((r) => `
+        <tr class="${r.model.includes('g128') ? 'is-warn' : ''}">
+          <td><code>${escapeHtml(r.model)}</code></td>
+          <td>${r.prefill_tokens}</td>
+          <td>${m710Fmt(r.prefill_tok_s, 3)}</td>
+          <td>${m710Fmt(r.ttft_ms, 2)} ms</td>
+          <td><strong>${m710Fmt(r.decode_tok_s, 3)}</strong></td>
+          <td>${m710Fmt(r.tpot_p50_ms, 2)} ms</td>
+          <td><strong>${m710Fmt(r.eff_bw_gbs, 3)} GB/s</strong></td>
+          <td>${m710Fmt(r.vm_hwm_mb, 1)} MiB</td>
+        </tr>`).join('');
+      matrixMount.innerHTML = `
+        <div class="m710-chart-card">
+          <div class="m710-chart-header">
+            <div>
+              <h3 class="m710-chart-title">3 模型 × 3 输入长度矩阵（<code>DMC=1848 MHz, NPU=1000 MHz, gen=63</code>）</h3>
+              <p class="m710-chart-sub"><code>W8A8_G128</code> 体积仅 +9.11%，但 Prefill 折损 <strong>−45.15%..−51.51%</strong>、Decode 折损 <strong>−24.16%..−25.80%</strong></p>
+            </div>
+            <div class="m710-toggle-group">
+              <button type="button" class="m710-toggle-btn ${m === 'decode' ? 'active' : ''}" data-m9-mat="decode">Decode tok/s</button>
+              <button type="button" class="m710-toggle-btn ${m === 'prefill' ? 'active' : ''}" data-m9-mat="prefill">Prefill tok/s</button>
+              <button type="button" class="m710-toggle-btn ${m === 'bw' ? 'active' : ''}" data-m9-mat="bw">有效带宽 GB/s</button>
+            </div>
+          </div>
+          ${svg}
+          <div class="m710-table-scroll"><table>
+            <thead><tr><th>模型</th><th>Prompt</th><th>Prefill tok/s</th><th>TTFT</th><th>Decode tok/s</th><th>TPOT P50</th><th>有效带宽</th><th>VmHWM</th></tr></thead>
+            <tbody>${rows}</tbody>
+          </table></div>
+        </div>`;
+      matrixMount.querySelectorAll('[data-m9-mat]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.m9MatrixMetric = btn.dataset.m9Mat;
+          renderM9();
+        });
+      });
+    }
+
+    const roofMount = document.getElementById('m9RooflineChartMount');
+    if (roofMount) {
+      const sweep = data.m9.llm_roofline_sweep;
+      const dmcSweep = sweep.filter((r) => r.model === 'qwen2.5-1.5b-w8a8' && r.npu_mhz === 1000 && !r.tag.endsWith('_npu_group'));
+      const npuSweep = sweep.filter((r) => r.model === 'qwen2.5-1.5b-w8a8' && r.dmc_mhz === 1848 && !r.tag.endsWith('_dmc_group'));
+      const dmcSvg = m710LineChartSvg({
+        height: 250,
+        xLabels: dmcSweep.map((r) => `DMC ${r.dmc_mhz}`),
+        yLabel: '带宽 GB/s',
+        yMax: 32,
+        digits: 1,
+        series: [
+          { name: '理论峰值 (64-bit LPDDR4X)', color: '#94a3b8', dash: '5 4', values: dmcSweep.map((r) => r.theoretical_peak_gbs), digits: 2, labelAll: true },
+          { name: '1.5B 实测有效带宽', color: '#059669', values: dmcSweep.map((r) => r.eff_bw_gbs), digits: 2, labelAll: true, labelOffset: 15 }
+        ]
+      });
+      const npuSvg = m710LineChartSvg({
+        height: 250,
+        xLabels: npuSweep.map((r) => `NPU ${r.npu_mhz}`),
+        yLabel: 'Decode tok/s',
+        yMax: 12,
+        digits: 1,
+        refLine: { value: 9.735, color: '#dc2626', label: 'LPDDR4X 硬墙 ~9.6–9.7 tok/s (15.84 GB/s（100 Hz DMC 实测）)' },
+        series: [
+          { name: '1.5B Decode (tok/s)', color: '#2563eb', values: npuSweep.map((r) => r.decode_tok_s), digits: 3, labelAll: true }
+        ]
+      });
+      const rows = sweep.map((r) => `
+        <tr class="${r.bw_utilization_pct > 85 ? 'is-best' : (r.npu_mhz === 300 ? 'is-warn' : '')}">
+          <td><code>${escapeHtml(r.tag)}</code></td>
+          <td><strong>${escapeHtml(r.model)}</strong></td>
+          <td>${r.dmc_mhz} / ${r.npu_mhz}</td>
+          <td>${m710Fmt(r.prefill_tok_s, 3)}</td>
+          <td><strong>${m710Fmt(r.decode_tok_s, 3)}</strong></td>
+          <td>${m710Fmt(r.eff_bw_gbs, 3)} / ${m710Fmt(r.theoretical_peak_gbs, 2)}</td>
+          <td><strong>${m710Fmt(r.bw_utilization_pct, 2)}%</strong></td>
+        </tr>`).join('');
+      roofMount.innerHTML = `
+        <div class="m710-chart-card">
+          <div class="m710-chart-header">
+            <div>
+              <h3 class="m710-chart-title">受控 <code>DMC × NPU</code> 扫频 Roofline（<code>decode_tok_s ≈ BW_eff / model_bytes</code>）</h3>
+              <p class="m710-chart-sub">固定 DMC 1848 MHz 扫 NPU 700→1000 MHz 仅 <strong>+1.54%</strong>（访存瓶颈）；NPU 300 MHz 跌回算力受限区</p>
+            </div>
+          </div>
+          <div class="m710-dual-grid">
+            <div class="m710-chart-card"><div class="m710-chart-sub" style="margin:0 0 6px;font-weight:700;">DMC 扫频 (NPU=1000 MHz) · 实测 vs 理论峰值</div>${dmcSvg}</div>
+            <div class="m710-chart-card"><div class="m710-chart-sub" style="margin:0 0 6px;font-weight:700;">NPU 扫频 (DMC=1848 MHz) · 700 MHz 拐点</div>${npuSvg}</div>
+          </div>
+          <div class="m710-table-scroll"><table>
+            <thead><tr><th>扫频组</th><th>模型</th><th>DMC / NPU (MHz)</th><th>Prefill tok/s</th><th>Decode tok/s</th><th>有效 / 理论 (GB/s)</th><th>利用率</th></tr></thead>
+            <tbody>${rows}</tbody>
+          </table></div>
+        </div>`;
+    }
+  }
+
+  function renderM10() {
+    const probeMount = document.getElementById('m10ProbeChartMount');
+    if (probeMount) {
+      const nodes = data.m10.ev_probe_pread_us;
+      const ov = data.m10.ev_probe_overhead_pct;
+      const maxUs = Math.max(...nodes.map((n) => n.pread_us));
+      const bars = nodes.map((n) => {
+        const pct = Math.max(2, (n.pread_us / maxUs) * 100);
+        const color = n.pread_us > 100 ? '#dc2626' : (n.freq_hz === 50 ? '#059669' : '#2563eb');
+        return `<div class="m710-track-row">
+          <div class="m710-track-label" title="${escapeHtml(n.node)}">${escapeHtml(n.node.split('/').pop())} (${n.freq_hz}Hz)</div>
+          <div class="m710-track-bg"><div class="m710-track-fill" style="width:${pct.toFixed(1)}%;background:${color};"></div></div>
+          <div class="m710-track-val">${m710Fmt(n.pread_us, 1)} µs</div>
+        </div>`;
+      }).join('');
+      const ovSvg = m710BarChartSvg({
+        height: 210,
+        categories: ['分频前\n50 Hz', '分频后\n(3 s)', '分频后\n(10 s)', '共部署\n(线程低)', '共部署\n(线程高)'],
+        yLabel: 'CPU 单核占比 (%)',
+        digits: 3,
+        refLine: { value: 1.0, color: '#dc2626', label: '1.0% 目标预算' },
+        series: [{
+          name: 'CPU%',
+          color: '#059669',
+          colors: ['#d97706', '#059669', '#059669', '#2563eb', '#2563eb'],
+          values: [ov.release_50hz_before_split_pct, ov.release_50hz_after_split_3s_pct, ov.release_50hz_after_split_10s_pct, ov.colocated_rusage_thread_min_pct, ov.colocated_rusage_thread_max_pct],
+          digits: 3
+        }]
+      });
+      probeMount.innerHTML = `
+        <div class="m710-chart-card">
+          <div class="m710-chart-header">
+            <div>
+              <h3 class="m710-chart-title"><code>ev_probe</code> 6 节点单次 <code>pread</code> 耗时分布与分频前后 CPU 开销</h3>
+              <p class="m710-chart-sub"><code>timerfd + epoll</code> 零堆分配轮询：<code>rknpu/load</code> + <code>dmc/load</code> 维持 50 Hz，其余 4 节点降为 5 Hz (<code>slow_div=10</code>)</p>
+            </div>
+            <span class="status-pill status-done">独立 10 s: ${ov.release_50hz_after_split_10s_pct}% CPU</span>
+          </div>
+          <div class="m710-dual-grid">
+            <div class="m710-chart-card">
+              <div class="m710-chart-sub" style="margin:0 0 10px;font-weight:700;">单次 <code>pread(..., 0)</code> 耗时（<code>/proc/stat</code> 占原总开销 91%）</div>
+              <div class="m710-track-bar-wrap">${bars}</div>
+            </div>
+            <div class="m710-chart-card">
+              <div class="m710-chart-sub" style="margin:0 0 6px;font-weight:700;">分频优化前后 CPU 单核开销对比 (%)</div>
+              ${ovSvg}
+            </div>
+          </div>
+        </div>`;
+    }
+
+    const qosMount = document.getElementById('m10QosChartMount');
+    if (qosMount) {
+      const m = state.m10QosMetric;
+      const list = data.m10.qos_ablation;
+      const colocated = list.filter((r) => r.mode !== 'solo_llm');
+      const labels = colocated.map((r) => r.mode.replace('policy_c_', 'c_').replace('policy_', 'p_'));
+      let svg = '';
+      if (m === 'miss25') {
+        svg = m710BarChartSvg({
+          height: 255,
+          categories: labels,
+          yLabel: '超时率 miss25 (%)',
+          digits: 1,
+          series: [{
+            name: 'miss25_pct (%)',
+            color: '#2563eb',
+            colors: ['#059669', '#dc2626', '#d97706', '#2563eb', '#2563eb', '#059669'],
+            values: colocated.map((r) => r.miss25_pct || 0),
+            digits: 2
+          }]
+        });
+      } else if (m === 'lat') {
+        svg = m710BarChartSvg({
+          height: 255,
+          categories: labels,
+          yLabel: 'E2E 延迟 (ms)',
+          digits: 1,
+          series: [
+            { name: 'E2E P50 (ms)', color: '#059669', values: colocated.map((r) => r.e2e_p50_ms || 0), digits: 2 },
+            { name: 'E2E P99 (ms)', color: '#d97706', values: colocated.map((r) => r.e2e_p99_ms || 0), digits: 2 }
+          ]
+        });
+      } else {
+        const llmList = list.filter((r) => r.mode !== 'solo_rt');
+        svg = m710BarChartSvg({
+          height: 255,
+          categories: llmList.map((r) => r.mode.replace('policy_c_', 'c_').replace('policy_', 'p_')),
+          yLabel: 'LLM Decode (tok/s)',
+          digits: 2,
+          series: [{
+            name: 'llm_tok_s',
+            color: '#2563eb',
+            colors: ['#64748b', '#2563eb', '#0d9488', '#d97706', '#d97706', '#059669'],
+            values: llmList.map((r) => r.llm_tok_s || 0),
+            digits: 3
+          }]
+        });
+      }
+
+      const rows = list.map((r) => `
+        <tr class="${r.mode === 'policy_c_adaptive' ? 'is-best' : (r.mode === 'policy_a' ? 'is-warn' : '')}">
+          <td><code>${escapeHtml(r.mode)}</code></td>
+          <td>${r.rt_fps != null ? m710Fmt(r.rt_fps, 3) : '—'}</td>
+          <td>${r.e2e_p50_ms != null ? `${m710Fmt(r.e2e_p50_ms, 3)} / ${m710Fmt(r.e2e_p99_ms, 3)}` : '—'}</td>
+          <td>${r.post_p50_ms != null ? m710Fmt(r.post_p50_ms, 3) : '—'}</td>
+          <td>${r.miss25_pct != null ? `<strong>${m710Fmt(r.miss25_pct, 3)}%</strong>` : '—'}</td>
+          <td>${r.llm_tok_s != null ? `<strong>${m710Fmt(r.llm_tok_s, 3)}</strong>` : '—'}</td>
+          <td>${r.llm_pace_ms != null ? m710Fmt(r.llm_pace_ms, 1) : '—'}</td>
+          <td>${r.probe_cpu_pct != null ? `${m710Fmt(r.probe_cpu_pct, 3)}%` : '—'}</td>
+        </tr>`).join('');
+      qosMount.innerHTML = `
+        <div class="m710-chart-card">
+          <div class="m710-chart-header">
+            <div>
+              <h3 class="m710-chart-title">7 组异构共部署 QoS 消融实验（60 FPS <code>yolov8n_6out_i8</code> + <code>Qwen2.5-1.5B</code>）</h3>
+              <p class="m710-chart-sub"><code>policy_c_adaptive</code>（<code>rt_ewma_us &gt; 12 ms</code> 按 3× 退避，上限 20 ms）：<code>miss25%</code> 降 <strong>3.0×（policy_b）</strong>、<code>rt_dropped=0</code>、保留 <strong>90.8%</strong> LLM 吞吐</p>
+            </div>
+            <div class="m710-toggle-group">
+              <button type="button" class="m710-toggle-btn ${m === 'miss25' ? 'active' : ''}" data-m10-qos="miss25">miss25%</button>
+              <button type="button" class="m710-toggle-btn ${m === 'lat' ? 'active' : ''}" data-m10-qos="lat">E2E P50/P99</button>
+              <button type="button" class="m710-toggle-btn ${m === 'llm' ? 'active' : ''}" data-m10-qos="llm">LLM tok/s</button>
+            </div>
+          </div>
+          ${svg}
+          <div class="m710-table-scroll"><table>
+            <thead><tr><th>模式</th><th>RT FPS</th><th>E2E P50 / P99 (ms)</th><th>post_p50</th><th>miss25%</th><th>LLM tok/s</th><th>pace_ms</th><th>probe CPU%</th></tr></thead>
+            <tbody>${rows}</tbody>
+          </table></div>
+        </div>`;
+      qosMount.querySelectorAll('[data-m10-qos]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.m10QosMetric = btn.dataset.m10Qos;
+          renderM10();
+        });
+      });
+    }
+
+    const pfMount = document.getElementById('m10PerfettoMount');
+    if (pfMount) {
+      const a = data.m10.perfetto_trace_stats.policy_a;
+      const c = data.m10.perfetto_trace_stats.policy_c;
+      const svg = m710BarChartSvg({
+        height: 255,
+        categories: ['NPU_C0\n均值%', 'NPU_C1\n均值%', 'NPU_C2\n均值%', 'DMC_Load\n均值%', 'DMC_Load\n峰值%'],
+        yLabel: '硬件负载 (%)',
+        yMax: 90,
+        digits: 1,
+        series: [
+          { name: 'policy_a (无隔离)', color: '#d97706', values: [a.npu_c0_mean_pct, a.npu_c1_mean_pct, a.npu_c2_mean_pct, a.dmc_load_mean_pct, a.dmc_load_peak_pct], digits: 1 },
+          { name: 'policy_c (adaptive)', color: '#059669', values: [c.npu_c0_mean_pct, c.npu_c1_mean_pct, c.npu_c2_mean_pct, c.dmc_load_mean_pct, c.dmc_load_peak_pct], digits: 1 }
+        ]
+      });
+      pfMount.innerHTML = `
+        <div class="m710-chart-card">
+          <div class="m710-chart-header">
+            <div>
+              <h3 class="m710-chart-title">Perfetto 跨轨道 Trace 对比（末尾 15 s 窗口：<code>policy_a</code> vs <code>policy_c</code>）</h3>
+              <p class="m710-chart-sub">总事件 <code>${a.total_events} → ${c.total_events}</code> · 捕获 <code>LLM_Pace_Sleep=${c.llm_pace_sleep_count}</code> 次（<code>${m710Fmt(c.llm_pace_sleep_ms, 2)} ms</code>）· <code>E2E P50 ${a.e2e_frame_p50_ms} → ${c.e2e_frame_p50_ms} ms</code></p>
+            </div>
+          </div>
+          ${svg}
+          <div class="m710-highlight-box is-amber">
+            <strong>未追平 <code>solo_rt</code>（<code>e2e_p99=23.746 ms, miss25%=0%</code>）的三大硬件边界与下一步</strong>：
+            ① <strong>RKNPU <code>v0.9.8</code> 内核队列不可微秒级抢占</strong>（单步 <code>LLM_Decode_Step</code> 均值 <code>${c.llm_decode_step_avg_ms} ms</code>）；
+            ② <strong>预编译 3 核 <code>.rkllm</code> 与实时流在 <code>Core0/1</code> 碰撞</strong>（<code>NPU_C0=${c.npu_c0_mean_pct}%</code>, <code>NPU_C1=${c.npu_c1_mean_pct}%</code>，仅 <code>Core2</code> 骤降至 <strong><code>${c.npu_c2_mean_pct}%</code></strong>）；
+            ③ <strong>1.5B 每 token ~2.04 GB 共享 LPDDR4X 带宽竞争</strong>。下一步将背景 LLM 重导出为 <strong><code>npu_core_num=1</code> 独占 <code>Core2</code></strong>，即可与独占 <code>Core0/1</code> 的实时流实现物理核彻底隔离。
+          </div>
+        </div>`;
+    }
+  }
+
+  function renderAll() {
+    renderM7();
+    renderM8();
+    renderM9();
+    renderM10();
+  }
+
+  renderAll();
+
+  if (typeof fetch === 'function' && window.location.protocol.startsWith('http')) {
+    fetch('./M7_M10_SITE_DATA.json')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        if (json && json.m7 && json.m8 && json.m9 && json.m10) {
+          data = json;
+          renderAll();
+        }
+      })
+      .catch(() => {
+        // Keep verbatim embedded fallback when offline or served from file://
+      });
+  }
+}
+
+// ============================================================================
+// Single-Board Deepening (M7–M12) Interactive Pipeline Flowchart Overview
+// ============================================================================
+function initSingleBoardFlowOverview() {
+  const chartMount = document.getElementById('sbFlowchartMount');
+  const matrixMount = document.getElementById('sbFlowMatrixMount');
+  if (!chartMount || !matrixMount) return;
+
+  const milestonesMeta = {
+    all: {
+      id: 'all',
+      label: '全部 M7–M12 全景',
+      color: '#0f172a',
+      title: 'RK3588S 单板深化全景：从「算子零拷贝」到「复测校正 & 多模态网关」全链路闭环',
+      stage: '覆盖全 3 个平面（实时视觉主进程 · 跨进程与多模态子进程 · 无锁观测/内核 ftrace 与共享硬件底盘）',
+      hw: 'Cortex-A76 (CPU4..7) · Cortex-A55 (CPU0..3) · 3-Core RKNPU v0.9.8 · Mali-G610 · 64-bit LPDDR4X',
+      problem: '单板并发演进面对 6 层问题：① NPU 输出拷贝与标量跨步读；② 算子回退 CPU、ViT 量化坍缩与高维检索带宽受限；③ 跨进程传图延迟与 LLM 访存瓶颈；④ 观测锁抖动与实时流/LLM 抢核超时；⑤ 初版小样本/单次测试偏差与缓存 fd 复用漏洞；⑥ 全链路网关集成、uncached 裁剪与长测稳定。',
+      solution: 'M7 零拷贝输出与 NEON/OpenCL 掩码 → M8 图手术/ViT/DotProd → M9 SCM_RIGHTS IPC 与 RKLLM 扫频 → M10 无锁 FlightRecorder 与 QoS 原型 → M11 科学复测、OpenCL DMA-BUF LRU、4×A76 DMC 对照与全量 ftrace → M12 单命令 YAML 多模态网关 + 30m 长测。',
+      metrics: '3C DET 158.227 FPS (COCO 500 Δ=0) | OpenCL DMA-BUF N=30 1.361 ms | 4×A76 24.3–25.1 vs LLM 15.84 GB/s | policy_b 89.5%→29.5% | M12 60.02 FPS / pipe_e2e 41.47 ms / 30m 108,807 帧 0 泄漏 | CTest 19/19, TSan 11/11',
+      route: '#/project/m12',
+      routeLabel: '直达 M12 网关总验收 ↗'
+    },
+    m7: {
+      id: 'm7',
+      label: 'M7 输出零拷贝 & 掩码',
+      color: '#059669',
+      title: 'M7 · 打通「NPU 输出侧 DMA → 后处理 / 分割掩码」链路',
+      stage: '平面 1 节点 ④ NPU 输出同步 & ⑤ NEON/GPU 后处理与掩码合成',
+      hw: 'NPU (Core 0/1/2) + Cortex-A76 NEON + Mali-G610 OpenCL half4',
+      problem: '① 默认 rknn_outputs_get() 拷贝重排耗 3.131 ms；② 直读 NC1HWC2 时 INT8 score_sum 误放行 8036/8400 (95.7%)，标量跨步读反把 post_p50 拖至 16.717 ms；③ YOLOv8n-seg 标量全图掩码 N=30 需 57.7904 ms。',
+      solution: '以 rknn_mem_sync(FROM_DEVICE) 保证 Cache 一致性（0.416 ms），用 NEON vld1q_s8 + vmaxvq_s8 连续块扫 c2=16 通道；掩码实现 Scalar / NEON 4×8 Tiled GEMM / Mali-G610 三后端（M11 B2 进一步用 OpenCL DMA-BUF 反超至 1.361 ms）。',
+      metrics: '1-Core INT8 39.420 → 45.467 FPS (out 3.131→0.249 ms) | 3-Core 132.506 → 152.482 FPS (CPU −33.0 pp) | 1080P 回放 119.879 → 135.354 FPS | seg N=30 57.7904 → 3.5588 ms (M11 DMA-BUF: 1.361 ms)',
+      route: '#/project/m7',
+      routeLabel: '进入 M7 专题详表 ↗'
+    },
+    m8: {
+      id: 'm8',
+      label: 'M8 图手术 & ViT & 检索',
+      color: '#2563eb',
+      title: 'M8 · 重构「模型计算图 · ViT 量化拓扑 · 向量检索」链路',
+      stage: '平面 1 节点 ③ NPU 计算图 & ⑤ 6-out NEON 归约 / DotProd 向量检索',
+      hw: 'NPU (Core 0/1/2) + Cortex-A76 ARMv8.2 DotProd (vdotq_s32)',
+      problem: '① 9 输出 score_sum 底噪放行 8036/8400，改 ReduceMax 又触发 NPU→CPU 回退（3 核跌至 96.310 FPS）；② CLIP-ViT 纯 INT8 余弦坍缩，散点 hybrid 切出重量化边界反降；③ 512 维 FP32 检索 M=50,000 达 22.96 ms。',
+      solution: '① 裁剪 3 个预筛分支做 6 输出纯 NPU + 5×vld1q_s8 归约；② CLIP 系统固定全部 24 个 LayerNorm + 投影共 28 层（hyb_norm）；③ 用 vdotq_s32 实现 INT8 对称量化 L2 向量库（24.60 MiB vs 97.66 MiB）。',
+      metrics: 'YOLOv8n 3-Core 153.014 → 158.227 FPS (M11 COCO 500 Δ=0) | CLIP hyb_norm 1k R@1=37.0% (M11 校正 CI 与 i8 重叠) | 50k 检索 1.793 ms (M11 4×A76 200k 4.31 ms)',
+      route: '#/project/m8',
+      routeLabel: '进入 M8 专题详表 ↗'
+    },
+    m9: {
+      id: 'm9',
+      label: 'M9 零拷贝 IPC & LLM 扫频',
+      color: '#d97706',
+      title: 'M9 · 打通「跨进程 DMA-BUF 零拷贝桥接」并测绘「LLM 扫频」',
+      stage: '平面 2 节点 ⑥ AF_UNIX SCM_RIGHTS IPC & ⑦ 隔离 RKLLM v1.2.1 推理',
+      hw: 'Linux 内核 file 表 / dma_buf + 3-Core NPU + 64-bit LPDDR4X (DMC)',
+      problem: '① 跨进程传 1080P NV12 需规避 CPU 编解码与整帧拷贝；② 缺乏对端侧 LLM（W8A8 vs G128）与 DMC×NPU 频点响应曲线的定量认知。',
+      solution: '① AF_UNIX SCM_RIGHTS 传递 dma-buf fd + POD 头 + MSG_CMSG_CLOEXEC + DMA_BUF_IOCTL_SYNC；② 隔离部署 librkllmrt v1.2.1，执行 3 模型×3 长度矩阵与 DMC×NPU 正交扫频。',
+      metrics: 'M11 统一基线 shm_memcpy：HW 所有权 26.5×–324.1× (CPU 全Y读 1.27×–1.34×；原 26.5×–324.1×（HW，已复测） 作废) | G128 Prefill −45~−52% | M11 实测 LLM 15.84 GB/s (53.6% DMC)',
+      route: '#/project/m9',
+      routeLabel: '进入 M9 专题详表 ↗'
+    },
+    m10: {
+      id: 'm10',
+      label: 'M10 无锁观测 & 异构 QoS',
+      color: '#7c3aed',
+      title: 'M10 · 补齐「全栈无锁观测」与「异构共部署 QoS 调度原型」',
+      stage: '平面 2 节点 ⑧ Token Pacing + 平面 3 节点 ⑨–⑪ FlightRecorder / ev_probe / Perfetto',
+      hw: 'A76 CPU4/5 (SCHED_FIFO 50) · A55 CPU0..3 · POSIX Shm · NPU/DMC 硬件计数器',
+      problem: '① 多进程加锁打点扭曲微秒级尾延迟；② ev_probe 全量 50 Hz 读 /proc/stat (220.1 µs) 超 1% 预算；③ 60 FPS 检测与 1.5B LLM 同板无隔离共部署时 miss25_pct 飙至 89.5%。',
+      solution: '① 无锁 POSIX Shm FlightRecorder（CAS + 6×atomic<uint64_t>）；② timerfd+epoll 分频降慢节点至 5 Hz；③ fork 隔离 RKLLM 到 A55 四核，RT 绑 A76 FIFO 50 + 2 核 NPU。',
+      metrics: 'ev_probe 50 Hz 1.4224% → 0.7332% | post_p50 0.898 → 0.235 ms | M11 5×重复+Holm：核分区 policy_b 89.5%→29.5% (p_holm=3.5e-5)，token 限流无显著改善',
+      route: '#/project/m10',
+      routeLabel: '进入 M10 专题详表 ↗'
+    },
+    m11: {
+      id: 'm11',
+      label: 'M11 科学复测 & 整改收尾',
+      color: '#0284c7',
+      title: 'M11 · 科学复测纠偏 + OpenCL DMA-BUF LRU + 4×A76 扫库 + 全量 ftrace',
+      stage: '跨 3 平面全面核验：A1–A5 复测校正 + B2 (st_dev, st_ino) LRU + B3 DMC 交叉 + B4 全量 94k ftrace',
+      hw: 'Mali-G610 cl_arm_import_memory_dma_buf · 4×A76 · DMC 100 Hz · kernel trace-cmd',
+      problem: '① M7–M10 存在小样本、单次试验、跨基线 IPC 与 Perfetto 40k/94k 截断隐患；② OpenCL DMA-BUF 裸 fd 键存在复用串缓存风险；③ 需实证 LLM decode 瓶颈在 NPU 侧而非 DRAM。',
+      solution: '① COCO 500/1k + Bootstrap CI + 5×重复 Holm + uncached 三级证据 + 100 Hz DMC 交叉；② 缓存 key 改 (st_dev, st_ino) 有界 LRU(64) + release_dmabuf()；③ analyze_m11_b4.py 全量解析 94,402 行 ftrace + 非 root rknpu 降级。',
+      metrics: 'COCO 500 Δ=0 | OpenCL DMA-BUF N=30 1.361 ms (冷导入 0.238 ms) | 4×A76 24.3–25.1 GB/s vs LLM 15.84 GB/s | 超额 NPU 等待 9.26/14.01 ms vs RUNNABLE 0.32/0.39 ms',
+      route: '#/project/m11',
+      routeLabel: '进入 M11 复测与整改详表 ↗'
+    },
+    m12: {
+      id: 'm12',
+      label: 'M12 事件驱动多模态网关',
+      color: '#e11d48',
+      title: 'M12 · 单命令 YAML 事件驱动多模态网关与 30 分钟稳定性闭环',
+      stage: '平面 1 节点 ①–⑤ + 平面 2 节点 ⑥–⑧ 融合为常驻生产服务 + 平面 3 FD/9段/30m 验收',
+      hw: 'A76 FIFO (Core0/1) + A55 fork (Core2) + RGA3 ROI 裁剪 + MediaMTX + Mosquitto + HTTP',
+      problem: '① 缺乏单命令可启动的端到端事件感知网关；② uncached NV12 上 CPU 裁剪缩略图慢；③ 需核查退出 +4 FD、评估 0.5B LLM 信息增量与 500+ 干扰图真实检索表现；④ 需完成 30m 无泄漏长测。',
+      solution: '① EventEngine + FrameLeasePool(16) + SCM_RIGHTS 立即 ACK；② RGA3 crop_resize_nv12_to_rgb (23/24)；③ 9 段打点 + MPP dec_imm=1/buf=12；④ 10 条 LLM 审计后设可选（llm_enabled=false）；⑤ 524 项干扰库 + ss/strace FD 审计 + 30m 长测。',
+      metrics: 'pipe_e2e 41.47/45.98 ms (60.02 FPS) | infer_miss25 0.568% | vlm_e2e 98.75 ms (40.4×) | 524 库 Top-5 50.0% (327 µs) | 30m 108,807 帧 494 事件 child_fds Δ=0 | CTest 19/19, TSan 11/11',
+      route: '#/project/m12',
+      routeLabel: '进入 M12 网关详表 ↗'
+    }
+  };
+
+  const nodes = [
+    // Lane 1: Real-time Vision Main Process (y=56..146, h=90)
+    { id: 'n1', tags: ['base', 'm9', 'm12'], x: 24, y: 56, w: 158, h: 90, badge: 'M9 + M12', badgeCls: 'sb-badge-m12', title: '① H.264 & MPP 硬解', sub1: 'dec_imm=1 buf=12 (-bf 0)', sub2: '1920×1088 uncached NV12', metric: 'decode 16.69 ms (1帧周期)' },
+    { id: 'n2', tags: ['base', 'm12'], x: 204, y: 56, w: 154, h: 90, badge: 'M2/M12', badgeCls: 'sb-badge-base', title: '② RGA3 预处理/OSD', sub1: '1080P→640 letterbox', sub2: 'M12 RGA3 ROI 裁剪 23/24', metric: 'rga 1.89 · osd 1.02 ms' },
+    { id: 'n3', tags: ['m8', 'm10', 'm11'], x: 380, y: 56, w: 184, h: 90, badge: 'M8/M10/M11', badgeCls: 'sb-badge-m8', title: '③ NPU 推理与计算图', sub1: '6-out 纯 NPU · Core 0/1', sub2: 'M11 COCO 500 Δ=0.00 pp', metric: 'npu 18.18 ms · 158.2 FPS' },
+    { id: 'n4', tags: ['m7', 'm11'], x: 586, y: 56, w: 180, h: 90, badge: 'M7 + M11', badgeCls: 'sb-badge-m11', title: '④ 零拷贝输出 & DMA-BUF', sub1: 'NC1HWC2 rknn_mem_sync', sub2: 'M11 (st_dev,st_ino) LRU', metric: 'seg N=30 1.361 ms (冷0.24)' },
+    { id: 'n5', tags: ['m7', 'm8', 'm11', 'm12'], x: 788, y: 56, w: 162, h: 90, badge: 'M7/M8/M11', badgeCls: 'sb-badge-m7', title: '⑤ NEON & 4×A76 检索', sub1: 'vld1q_s8 · vdotq_s32', sub2: 'M11 DMC 24.3–25.1 GB/s', metric: 'post 0.27 · 200k 4.31 ms' },
+    { id: 'n12', tags: ['m12'], x: 970, y: 56, w: 128, h: 90, badge: 'M12', badgeCls: 'sb-badge-m12', title: '⑫ 跟踪·规则·推流', sub1: 'ByteTrack+Event', sub2: 'MPP H.264 RTSP', metric: 'enc_pub 4.46 ms' },
+
+    // Lane 2: Cross-Process IPC & Forked Multimodal / RKLLM Subprocess (y=210..300, h=90)
+    { id: 'n6', tags: ['m9', 'm11', 'm12'], x: 24, y: 210, w: 238, h: 90, badge: 'M9/M11/M12', badgeCls: 'sb-badge-m9', title: '⑥ SCM_RIGHTS + FrameLeasePool', sub1: 'M11 HW 26.5–324× / Y读 1.3×', sub2: 'M12 16 槽租约 · 立即 ACK', metric: 'Event_Dispatch 38 µs' },
+    { id: 'n7', tags: ['m9', 'm10', 'm11'], x: 294, y: 210, w: 280, h: 90, badge: 'M9/M10/M11', badgeCls: 'sb-badge-m11', title: '⑦ 隔离 RKLLM (A55 · v1.2.1)', sub1: 'W8A8 vs G128 · B1 缺 x86_64 BLOCKED', sub2: 'M11 100Hz DMC vs 4×A76 24.99G', metric: '实测 15.84 GB/s (53.6%)' },
+    { id: 'n8', tags: ['m10', 'm11'], x: 606, y: 210, w: 230, h: 90, badge: 'M10 + M11', badgeCls: 'sb-badge-m10', title: '⑧ 核分区与 QoS (Holm)', sub1: 'policy_b 89.5%→29.5% (显著)', sub2: 'token 限流 p_holm=1.0 (无差)', metric: 'M11 5× 交错重复校正' },
+    { id: 'n13', tags: ['m12'], x: 868, y: 210, w: 230, h: 90, badge: 'M12', badgeCls: 'sb-badge-m12', title: '⑬ CLIP+可选LLM+Store', sub1: 'llm=false 快40.4× (98.75 ms)', sub2: '524 干扰 Top-5 50% · MQTT', metric: '30m 494/494 事件 0 错' },
+
+    // Lane 3: Global Lock-Free Observability & Audit Plane (y=350..440, h=90)
+    { id: 'n9', tags: ['m10', 'm12'], x: 24, y: 350, w: 320, h: 90, badge: 'M10 + M12', badgeCls: 'sb-badge-m10', title: '⑨ 无锁 Shm FlightRecorder', sub1: 'CAS + 6×atomic seqlock (TSan 0 race)', sub2: 'M12 9 段打点 + 4 单例 FD 审计', metric: 'pipe_e2e 41.47/45.98 ms' },
+    { id: 'n10', tags: ['m10', 'm11'], x: 382, y: 350, w: 320, h: 90, badge: 'M10 + M11', badgeCls: 'sb-badge-m11', title: '⑩ ev_probe 分频 + 非 root 降级', sub1: '/proc/stat 降 5 Hz · NPU/DMC 50 Hz', sub2: 'M11 无权限跳过伪 0% (0.60% CPU)', metric: '独立开销 0.7332% CPU' },
+    { id: 'n11', tags: ['m10', 'm11', 'm12'], x: 740, y: 350, w: 358, h: 90, badge: 'M10/M11/M12', badgeCls: 'sb-badge-m12', title: '⑪ 全量 ftrace · CI · 30m 长测验收', sub1: '94,402 行 ftrace (超额等待 9.26/14.01 ms)', sub2: 'CTest Release/ASan 19/19 · TSan 11/11', metric: '30m 108,807 帧 · 0 泄漏' }
+  ];
+
+  const edges = [
+    { id: 'e1', tags: ['base', 'm12'], d: 'M182 101 L204 101', color: '#64748b', dash: '' },
+    { id: 'e2', tags: ['base', 'm8', 'm12'], d: 'M358 101 L380 101', color: '#2563eb', dash: '' },
+    { id: 'e3', tags: ['m7', 'm8', 'm11'], d: 'M564 101 L586 101', color: '#0284c7', dash: '' },
+    { id: 'e4', tags: ['m7', 'm8', 'm11'], d: 'M766 101 L788 101', color: '#059669', dash: '' },
+    { id: 'e13', tags: ['m12'], d: 'M950 101 L970 101', color: '#e11d48', dash: '' },
+    // Vertical zero-copy bridge from MPP/Rule engine to SCM_RIGHTS IPC
+    { id: 'e5', tags: ['m9', 'm11', 'm12'], d: 'M103 146 L103 210', color: '#d97706', dash: '', label: 'dma-buf fd', lx: 111, ly: 169 },
+    { id: 'e6', tags: ['m9', 'm11'], d: 'M262 255 L294 255', color: '#d97706', dash: '' },
+    { id: 'e7', tags: ['m10', 'm11'], d: 'M574 255 L606 255', color: '#7c3aed', dash: '' },
+    { id: 'e14', tags: ['m12'], d: 'M836 255 L868 255', color: '#e11d48', dash: '' },
+    // SharedQoS / Rule feedback
+    { id: 'e8', tags: ['m10', 'm12'], d: 'M1034 146 L1034 210', color: '#e11d48', dash: '5 3', label: 'Event / EWMA', lx: 956, ly: 169 },
+    // Observability links into Lane 3
+    { id: 'e9', tags: ['m10', 'm12'], d: 'M472 146 L472 167 L184 167 L184 350', color: '#7c3aed', dash: '4 4' },
+    { id: 'e10', tags: ['m10', 'm11'], d: 'M344 395 L382 395', color: '#0284c7', dash: '4 4' },
+    { id: 'e11', tags: ['m10', 'm11', 'm12'], d: 'M702 395 L740 395', color: '#e11d48', dash: '4 4' },
+    { id: 'e12', tags: ['m10', 'm11'], d: 'M721 300 L721 350', color: '#7c3aed', dash: '4 4', label: 'ftrace', lx: 728, ly: 325 }
+  ];
+
+  const badgeStroke = {
+    'sb-badge-m7': '#059669',
+    'sb-badge-m8': '#2563eb',
+    'sb-badge-m9': '#d97706',
+    'sb-badge-m10': '#7c3aed',
+    'sb-badge-m11': '#0284c7',
+    'sb-badge-m12': '#e11d48',
+    'sb-badge-base': '#64748b'
+  };
+
+  let activeFilter = 'all';
+  let selectedNodeId = null;
+
+  function renderChart() {
+    const hasFilter = activeFilter !== 'all';
+    const meta = milestonesMeta[activeFilter] || milestonesMeta.all;
+    const selectedNode = selectedNodeId ? nodes.find((n) => n.id === selectedNodeId) : null;
+
+    const filterBtns = [
+      { id: 'all', dot: '#0f172a', text: '全部 M7–M12 全景' },
+      { id: 'm7', dot: '#059669', text: 'M7 零拷贝 & 掩码' },
+      { id: 'm8', dot: '#2563eb', text: 'M8 图手术 & ViT' },
+      { id: 'm9', dot: '#d97706', text: 'M9 IPC & LLM 扫频' },
+      { id: 'm10', dot: '#7c3aed', text: 'M10 观测 & QoS' },
+      { id: 'm11', dot: '#0284c7', text: 'M11 复测 & 整改' },
+      { id: 'm12', dot: '#e11d48', text: 'M12 多模态网关' }
+    ].map((b) => `
+      <button type="button" class="sb-flow-filter-btn ${activeFilter === b.id ? 'active' : ''}" data-sb-filter="${b.id}">
+        <i class="sb-flow-dot" style="background:${b.dot}"></i>${escapeHtml(b.text)}
+      </button>`).join('');
+
+    const edgesSvg = edges.map((e) => {
+      const hit = !hasFilter || e.tags.includes(activeFilter);
+      const markerMap = {
+        '#059669': 'sb-arr-g',
+        '#2563eb': 'sb-arr-b',
+        '#d97706': 'sb-arr-a',
+        '#7c3aed': 'sb-arr-p',
+        '#0284c7': 'sb-arr-c',
+        '#e11d48': 'sb-arr-r'
+      };
+      const markerId = markerMap[e.color] || 'sb-arr-s';
+      const lbl = e.label ? `<text class="sb-edge-label" x="${e.lx}" y="${e.ly}">${escapeHtml(e.label)}</text>` : '';
+      return `<g class="sb-edge ${hit ? 'is-hit' : ''}"><path d="${e.d}" fill="none" stroke="${e.color}" stroke-width="${hit && hasFilter ? 2.6 : 1.9}" stroke-dasharray="${e.dash}" marker-end="url(#${markerId})" />${lbl}</g>`;
+    }).join('');
+
+    const nodesSvg = nodes.map((n) => {
+      const hit = !hasFilter || n.tags.includes(activeFilter);
+      const isSel = selectedNodeId === n.id;
+      const stroke = hit && hasFilter ? badgeStroke[n.badgeCls] : (isSel ? '#2563eb' : '');
+      const bw = Math.max(46, n.badge.length * 6.2 + 12);
+      return `<g class="sb-node ${hit ? 'is-hit' : ''} ${isSel ? 'is-selected' : ''}" data-sb-node="${n.id}" role="button" tabindex="0" aria-label="${escapeHtml(n.title)}">
+        <rect class="sb-node-box" x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="10" ${stroke ? `style="stroke:${stroke}"` : ''} />
+        <rect class="${n.badgeCls}" x="${n.x + 8}" y="${n.y - 9}" width="${bw.toFixed(0)}" height="17" rx="8.5" />
+        <text class="sb-badge-text" x="${(n.x + 8 + bw / 2).toFixed(1)}" y="${n.y + 3}" text-anchor="middle">${escapeHtml(n.badge)}</text>
+        <text class="sb-node-title" x="${n.x + 9}" y="${n.y + 25}">${escapeHtml(n.title)}</text>
+        <text class="sb-node-sub" x="${n.x + 9}" y="${n.y + 44}">${escapeHtml(n.sub1)}</text>
+        <text class="sb-node-sub" x="${n.x + 9}" y="${n.y + 60}">${escapeHtml(n.sub2)}</text>
+        <text class="sb-node-metric" x="${n.x + 9}" y="${n.y + 78}">${escapeHtml(n.metric)}</text>
+      </g>`;
+    }).join('');
+
+    const nodeBanner = selectedNode
+      ? `<div style="margin-bottom:8px;font-size:12px;color:var(--muted);">当前选中节点：<strong>${escapeHtml(selectedNode.title)}</strong>（归属：${escapeHtml(selectedNode.badge)}）</div>`
+      : '';
+
+    chartMount.innerHTML = `
+      <div class="sb-flow-toolbar" role="tablist" aria-label="按里程碑高亮单板深化链路">
+        ${filterBtns}
+        <span class="sb-flow-hint">提示：点击任意节点或按钮高亮对应段</span>
+      </div>
+      <div class="sb-flow-svg-wrap">
+        <svg viewBox="0 0 1120 500" class="sb-flow-svg ${hasFilter ? 'has-filter' : ''}" role="img" aria-label="M7-M12 单板深化三平面全景流程图">
+          <defs>
+            <marker id="sb-arr-s" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9 z" fill="#64748b" /></marker>
+            <marker id="sb-arr-g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9 z" fill="#059669" /></marker>
+            <marker id="sb-arr-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9 z" fill="#2563eb" /></marker>
+            <marker id="sb-arr-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9 z" fill="#d97706" /></marker>
+            <marker id="sb-arr-p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9 z" fill="#7c3aed" /></marker>
+            <marker id="sb-arr-c" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9 z" fill="#0284c7" /></marker>
+            <marker id="sb-arr-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9 z" fill="#e11d48" /></marker>
+          </defs>
+
+          <!-- Plane 1 -->
+          <rect class="sb-lane-bg" x="12" y="14" width="1096" height="142" rx="12" />
+          <text class="sb-lane-tag" x="26" y="34">平面 1 · 实时视觉主进程（Cortex-A76 CPU4/5 · SCHED_FIFO 50 · NPU Core 0/1 · 隔离 librknnrt v2.3.2）</text>
+
+          <!-- Plane 2 -->
+          <rect class="sb-lane-bg" x="12" y="176" width="1096" height="134" rx="12" />
+          <text class="sb-lane-tag" x="120" y="193">平面 2 · 跨进程零拷贝桥接 &amp; Forked 多模态/LLM 子进程（Cortex-A55 CPU0..3 · NPU Core 2 · librkllmrt v1.2.1）</text>
+
+          <!-- Plane 3 -->
+          <rect class="sb-lane-bg" x="12" y="320" width="1096" height="130" rx="12" />
+          <text class="sb-lane-tag" x="26" y="336">平面 3 · 全局无锁观测、内核 ftrace 归因与 CI/30m 验收（POSIX Shm · timerfd+epoll · trace-cmd）</text>
+
+          <!-- Edges behind nodes -->
+          ${edgesSvg}
+
+          <!-- Nodes -->
+          ${nodesSvg}
+
+          <!-- Shared Hardware Chassis Bar -->
+          <rect class="sb-bus-bar" x="12" y="460" width="1096" height="30" rx="8" />
+          <text class="sb-bus-text" x="560" y="479" text-anchor="middle">共享硬件底盘：RK3588S（4×A76 + 4×A55） | 3-Core RKNPU v0.9.8 | LPDDR4X DMC (4×A76 24.3–25.1 GB/s vs LLM 15.84 GB/s) | Mali-G610 OpenCL</text>
+        </svg>
+      </div>
+      <div class="sb-inspector-card accent-${activeFilter}" id="sbFlowInspector">
+        ${nodeBanner}
+        <div class="sb-inspector-head">
+          <h4 class="sb-inspector-title">${escapeHtml(meta.title)}</h4>
+          <a href="${meta.route}" class="sb-jump-link ${activeFilter !== 'all' ? `is-${activeFilter}` : ''}">${escapeHtml(meta.routeLabel)}</a>
+        </div>
+        <div class="sb-inspector-grid">
+          <div class="sb-inspector-box"><div class="sb-inspector-label">作用于链路位置 / 硬件单元</div><strong>${escapeHtml(meta.stage)}</strong><br/>${escapeHtml(meta.hw)}</div>
+          <div class="sb-inspector-box"><div class="sb-inspector-label">解决的原链路核心问题</div>${escapeHtml(meta.problem)}</div>
+          <div class="sb-inspector-box"><div class="sb-inspector-label">核心优化手段</div>${escapeHtml(meta.solution)}</div>
+          <div class="sb-inspector-box"><div class="sb-inspector-label">经 M11/M12 核验的实测收益</div><strong>${escapeHtml(meta.metrics)}</strong></div>
+        </div>
+      </div>`;
+
+    chartMount.querySelectorAll('[data-sb-filter]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        activeFilter = btn.dataset.sbFilter;
+        selectedNodeId = null;
+        renderChart();
+      });
+    });
+
+    chartMount.querySelectorAll('[data-sb-node]').forEach((el) => {
+      const activate = () => {
+        const nid = el.dataset.sbNode;
+        const node = nodes.find((n) => n.id === nid);
+        if (!node) return;
+        selectedNodeId = nid;
+        const mTag = [...node.tags].reverse().find((t) => t !== 'base');
+        activeFilter = mTag || 'all';
+        renderChart();
+      };
+      el.addEventListener('click', activate);
+      el.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter' || ev.key === ' ') {
+          ev.preventDefault();
+          activate();
+        }
+      });
+    });
+  }
+
+  function renderMatrix() {
+    const items = ['m7', 'm8', 'm9', 'm10', 'm11', 'm12'].map((k) => milestonesMeta[k]);
+    const cards = items.map((m) => `
+      <div class="sb-matrix-card is-${m.id}">
+        <div class="sb-matrix-head">
+          <span class="sb-pill is-${m.id}">${m.id.toUpperCase()}</span>
+          <a href="${m.route}" class="sb-jump-link is-${m.id}">${escapeHtml(m.routeLabel)}</a>
+        </div>
+        <h4 class="sb-matrix-title">${escapeHtml(m.title)}</h4>
+        <div class="sb-matrix-stage">📍 ${escapeHtml(m.stage)}</div>
+        <div class="sb-matrix-line"><strong>原问题：</strong>${escapeHtml(m.problem)}</div>
+        <div class="sb-matrix-line"><strong>优化手段：</strong>${escapeHtml(m.solution)}</div>
+        <div class="sb-matrix-line"><strong>实测收益：</strong>${escapeHtml(m.metrics)}</div>
+      </div>`).join('');
+
+    const rows = items.map((m) => `
+      <tr>
+        <td><span class="sb-pill is-${m.id}">${m.id.toUpperCase()}</span></td>
+        <td><strong>${escapeHtml(m.stage)}</strong></td>
+        <td>${escapeHtml(m.hw)}</td>
+        <td>${escapeHtml(m.problem)}</td>
+        <td>${escapeHtml(m.solution)}</td>
+        <td><strong>${escapeHtml(m.metrics)}</strong></td>
+        <td><a href="${m.route}" class="sb-jump-link is-${m.id}">进入 ↗</a></td>
+      </tr>`).join('');
+
+    matrixMount.innerHTML = `
+      <div class="sb-matrix-grid">${cards}</div>
+      <div class="m710-table-scroll" style="margin-top:16px;">
+        <table>
+          <thead>
+            <tr>
+              <th>阶段</th>
+              <th>链路作用段</th>
+              <th>利用硬件单元</th>
+              <th>解决的原链路问题</th>
+              <th>核心优化手段</th>
+              <th>前后实测收益</th>
+              <th>详页</th>
+            </tr>
+          </thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>`;
+  }
+
+  renderChart();
+  renderMatrix();
+}
+
 initQuickstartExplorer();
-initDocPortal();
+if (!window.EV_PORTAL_V2) initM7M10Dashboard();
+initSingleBoardFlowOverview();
+if (!window.EV_PORTAL_V2) initDocPortal();

@@ -4,7 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>EdgeVision-RK · 文档型嵌入式架构与面试学习手册</title>
-  <link rel="stylesheet" href="styles.css?v=20261212v4" />
+  <link rel="stylesheet" href="styles.css?v=20261224v5" />
+  <link rel="stylesheet" href="styles-v2.css?v=20261224v5" />
 </head>
 <body>
   <!-- Fixed Doc Topbar -->
@@ -18,13 +19,13 @@
             <div class="brand-sub">RK3566 + RK3588S · 文档型学习与面试备战站</div>
           </div>
         </a>
-        <span class="doc-version-pill">M0–M6 全闭环</span>
+        <span class="doc-version-pill">M0–M12 (13 里程碑)</span>
       </div>
 
       <div class="doc-topbar-center">
         <button type="button" class="doc-search-trigger" id="docSearchOpenBtn" aria-label="打开全局搜索 (Ctrl+K)">
           <span class="doc-search-icon">🔍</span>
-          <span class="doc-search-placeholder">全局搜索知识点、模块、源码或 76 道面试题…</span>
+          <span class="doc-search-placeholder">全局搜索主题、指标、里程碑、源码或题库…</span>
           <span class="doc-search-kbd"><kbd>Ctrl</kbd><kbd>K</kbd></span>
         </button>
       </div>
@@ -65,21 +66,29 @@
       <header class="doc-page-header" id="docPageHeader"></header>
 
       <main class="doc-main" id="docMain">
+    <!-- v2 Portal Mounts -->
+    <section id="v2-home" class="v2-section" aria-label="学习首页"></section>
+    <section id="v2-path" class="v2-section" aria-label="学习路径"></section>
+    <section id="v2-arch-overview" class="v2-section" aria-label="系统全景"></section>
+    <section id="v2-topic" class="v2-section" aria-label="核心技术主题"></section>
+    <section id="v2-milestones" class="v2-section" aria-label="里程碑档案"></section>
+    <section id="v2-train" class="v2-section" aria-label="面试训练场"></section>
+    <section id="v2-ref" class="v2-section" aria-label="证据与附录"></section>
     <!-- Hero / Overview -->
     <section id="overview" class="hero">
       <div class="container">
         <div class="hero-top">
           <div class="hero-copy">
-            <p class="eyebrow">全项目正式结项 ✅ · M0–M6 全 7 阶段已验收（含 12h 跨夜拷机 + M6 量化精度与带宽画像）</p>
-            <h1>把每一行嵌入式代码，变成面试场上的硬核底气</h1>
+            <p class="eyebrow">全项目演进闭环 ✅ · M0–M6 双板网关 + M7–M12 单板 RK3588S 深化与多模态网关（13/13 全部验收）</p>
+            <h1>把每一行嵌入式代码，变成面试场上的扎实底气</h1>
             <p class="lead">
-              基于 <strong>鲁班猫 1N（RK3566 + 野火 IMX415 2-lane→rkisp）</strong> 与 <strong>鲁班猫 4（RK3588S · A76+FIFO 调度）</strong> 打造的端侧双板 AI 网关。M0→M6 全闭环收官：12h 跨夜稳态 <strong>2,592,094 帧（60.0003 FPS）</strong>、M6 冻结 COCO 500 图验证 INT8 较 FP16 仅掉 <strong>0.5625 pp</strong> 提速 <strong>9.20×</strong>（<code>channel</code> 粒度 <code>+1.015 pp</code>），完成 16 组帕累托 + DMC/NPU 双时钟归因与 <code>want_float</code> 拆解。
+              基于 <strong>鲁班猫 1N（RK3566 + 野火 IMX415 2-lane→rkisp）</strong> 与 <strong>鲁班猫 4（RK3588S · A76+FIFO 调度）</strong> 打造的端侧双板 AI 网关，并在 <code>feat/single-board-edgeinfer</code> 分支完成 <strong>M7–M12 单板深化、科学复测校正与产品级多模态网关</strong>：双板 12h 稳态 <strong>2,592,094 帧（60.0003 FPS）</strong>；M11 严格复测确认 COCO 500 <code>6-out</code> <strong>Δ=0.0000 pp</strong>、<code>OpenCL DMA-BUF</code> <strong>N=30 1.361 ms</strong>（冷导入 <code>0.238 ms</code>）、4×A76 扫库实测 <strong>24.3–25.1 GB/s</strong>（对照 LLM <code>15.84 GB/s</code> 证实瓶颈在 NPU 侧访存通路）、<code>SCM_RIGHTS</code> 相对 <code>shm_memcpy</code> <strong>26.5×–324.1×</strong>（全 Y 读 <code>1.27×–1.34×</code>）、<code>policy_b</code> 分区降 <code>miss25</code> <strong>89.5%→29.5%</strong>；M12 单命令 YAML 网关跑满 <strong>30 分钟（108,807 帧 · 494 事件 · 0 泄漏）</strong>，Release/ASan <strong>19/19</strong>、TSan <strong>11/11</strong> 全绿。
             </p>
             <div class="hero-actions">
               <a class="btn btn-primary" href="#/interview/cockpit">⚡ 面试 10 分钟速查中控台</a>
+              <a class="btn btn-ghost" href="#/project/single-board-overview">🗺️ M7–M12 单板深化全景</a>
               <a class="btn btn-ghost" href="#/project/frame-journey">🎞️ 一帧图像的旅程 (15站交互)</a>
-              <a class="btn btn-ghost" href="#/cpp/raii">现代 C++17 · RAII</a>
-              <a class="btn btn-ghost" href="#/interview/bank">5 条连环追问树（76 题）</a>
+              <a class="btn btn-ghost" href="#/interview/bank">7 条连环追问树（去重题库）</a>
             </div>
           </div>
           <div class="kpi-grid">
@@ -99,10 +108,33 @@
               <div class="kpi-note">Hour 5–12 恒定 (FD=179) · 4 号机 38.8°C (0 降频)</div>
             </div>
             <div class="kpi-card">
-              <div class="kpi-label">双板 6 轮门禁 &amp; 12h MQTT（M5 ✅）</div>
-              <div class="kpi-value">11 / 11 <span>CTest</span></div>
-              <div class="kpi-note">Release/ASan/TSan 全绿 · 89,955/89,955 JSON 零漏</div>
+              <div class="kpi-label">全项目自动化门禁 &amp; 12h MQTT（M0–M12 ✅）</div>
+              <div class="kpi-value">19 / 19 <span>CTest</span></div>
+              <div class="kpi-note">Release/ASan 19/19 · TSan 11/11 · 0 竞态 · 89,955 JSON 零漏</div>
             </div>
+          </div>
+        </div>
+
+        <div class="m3-kpi-strip m710-overview-strip" aria-label="M7-M12 单板深化关键实测指标">
+          <div class="m3-kpi-card accent-emerald">
+            <div class="m3-kpi-label">M7/M8/M11 · 6-out 纯 NPU + OpenCL DMA-BUF</div>
+            <div class="m3-kpi-val">158.227 <span>FPS</span></div>
+            <div class="m3-kpi-sub">COCO 500 mAP 37.345% (Δ=0) · seg N=30 1.361 ms (2.70× vs ROI)</div>
+          </div>
+          <div class="m3-kpi-card accent-blue">
+            <div class="m3-kpi-label">M8/M11 · 4×A76 DotProd &amp; DMC 实证</div>
+            <div class="m3-kpi-val">4.31 <span>ms</span></div>
+            <div class="m3-kpi-sub">20万向量 24.3–25.1 GB/s (85% DMC) · 对照 LLM 15.84 GB/s</div>
+          </div>
+          <div class="m3-kpi-card accent-amber">
+            <div class="m3-kpi-label">M9–M11 · 零拷贝 IPC &amp; 内核级 QoS 校正</div>
+            <div class="m3-kpi-val">324.1<span>×</span></div>
+            <div class="m3-kpi-sub">HW 所有权 vs shm_memcpy (全Y读 1.3×) · policy_b 89.5%→29.5%</div>
+          </div>
+          <div class="m3-kpi-card accent-ink">
+            <div class="m3-kpi-label">M12 · 事件驱动多模态网关 + 30m 长测</div>
+            <div class="m3-kpi-val">60.02 <span>FPS</span></div>
+            <div class="m3-kpi-sub">pipe_e2e 41.47/45.98 ms · 108,807 帧 494 事件 0 泄漏</div>
           </div>
         </div>
 
@@ -110,10 +142,10 @@
         <div class="panel topology-panel">
           <div class="panel-header">
             <div>
-              <h2>双板硬件与系统拓扑（M0–M6 全阶段已实机核验）</h2>
-              <p>模拟海康 / 大华真实“前端智能 IPC + 边缘 AI 分析盒子”生产形态 · 含活体 DTS/ISP/3A、Config C 12h 跨夜与 M6 量化画像闭环</p>
+              <h2>双板硬件与系统拓扑（M0–M6 双板 + M7–M12 单板深化与网关已实机核验）</h2>
+              <p>模拟海康 / 大华真实“前端智能 IPC + 边缘 AI 分析盒子”生产形态 · 叠加 RK3588S 算子/复测/多模态网关完整闭环</p>
             </div>
-            <span class="status-pill status-done">M0–M6 7/7 全阶段闭环 ✅ · 12h 259 万帧 · M6 9.2×</span>
+            <span class="status-pill status-done">M0–M12 13/13 全阶段闭环 ✅ · 12h 259 万帧 · M12 30m 零泄漏</span>
           </div>
           <div class="svg-wrap">
             <svg viewBox="0 0 1060 270" class="diagram-svg" role="img" aria-label="EdgeVision-RK 双板硬件拓扑图">
@@ -248,7 +280,7 @@
               <text x="266" y="112" text-anchor="middle" font-size="9.5" font-weight="700" fill="#1d4ed8">eth0</text>
               <text x="266" y="125" text-anchor="middle" font-size="8.8" fill="#1e40af">0.68 ms</text>
               <text x="266" y="156" text-anchor="middle" font-size="9" font-weight="600" fill="#475569">RTSP/TCP</text>
-              <text x="266" y="169" text-anchor="middle" font-size="8.8" fill="#64748b">4.88 Mbps</text>
+              <text x="266" y="169" text-anchor="middle" font-size="8.8" fill="#64748b">4.804 Mbps</text>
 
               <!-- Zone 2: LubanCat 4 Analysis Engine -->
               <rect x="302" y="14" width="538" height="248" rx="12" fill="#eff6ff" stroke="#2563eb" stroke-width="1.8" />
@@ -334,7 +366,7 @@
           <div class="callout-grid" style="margin-top: 14px;">
             <div class="callout">
               <h4>为什么用「MPP 硬编硬解 + RTSP/TCP」做跨板网络流？</h4>
-              <p>1080P@15fps 原始 NV12 裸流高达 <code>373 Mbps</code>（每帧 3.11 MB），跨板直接发原始帧既占满网口又吃光拷贝带宽；经 1N <strong>MPP 硬编</strong>压缩至 <code>~4.88 Mbps</code>（压缩比 ~76×，CPU 仅 <code>14.8%</code>），再经 <code>eth0</code> 千兆直连走 <strong>RTSP over TCP</strong>（避免 UDP 丢包花屏）送到 4 号机 <strong>MPP 硬解</strong>恢复出零拷贝 DRM DMA-BUF，兼顾低延迟与画质完整。</p>
+              <p>1080P@15fps 原始 NV12 裸流高达 <code>373 Mbps</code>（每帧 3.11 MB），跨板直接发原始帧既占满网口又吃光拷贝带宽；经 1N <strong>MPP 硬编</strong>压缩至 <code>4.804 Mbps</code>（压缩比 ~76×，CPU 仅 <code>14.8%</code>），再经 <code>eth0</code> 千兆直连走 <strong>RTSP over TCP</strong>（避免 UDP 丢包花屏）送到 4 号机 <strong>MPP 硬解</strong>恢复出零拷贝 DRM DMA-BUF，兼顾低延迟与画质完整。</p>
             </div>
             <div class="callout">
               <h4>为什么同板拆出 <code>MediaMTX</code> 进程，分析链路内部却坚持单进程？</h4>
@@ -453,7 +485,7 @@
                   <text x="236" y="282" text-anchor="middle" font-size="9.5" font-family="monospace" font-weight="700" fill="#b45309">06 · 独立转发</text>
                   <text x="236" y="302" text-anchor="middle" font-size="11.2" font-weight="700" fill="#0f172a">MediaMTX/RTSP</text>
                   <text x="236" y="319" text-anchor="middle" font-size="9.2" fill="#475569">/cam + /sim1..3</text>
-                  <text x="236" y="336" text-anchor="middle" font-size="9.2" font-weight="700" fill="#b45309" class="journey-node-sub">4.88Mbps TCP</text>
+                  <text x="236" y="336" text-anchor="middle" font-size="9.2" font-weight="700" fill="#b45309" class="journey-node-sub">4.804Mbps TCP</text>
                 </g>
 
                 <rect x="28" y="366" width="272" height="50" rx="8" fill="#0f172a" />
@@ -612,10 +644,10 @@
         <div class="m3-pitch-box">
           <span class="pitch-label">① 3 分钟项目全景口播稿（应对面试第一题“请介绍一下你最核心的嵌入式项目”）</span>
           <div>
-            “<strong>EdgeVision-RK</strong> 是我基于<strong>鲁班猫 1N（RK3566）+ 鲁班猫 4（RK3588S）</strong>从零主导的纯 C++17 双板端侧实时视觉分析网关，完整模拟真实‘智能 IPC 前端推流 + 边缘 AI 分析盒子’生产形态，全项目 <strong>M0–M6 七个阶段</strong>全部通过硬件实测闭环。<br/>
+            “<strong>EdgeVision-RK</strong> 是我基于<strong>鲁班猫 1N（RK3566）+ 鲁班猫 4（RK3588S）</strong>从零主导的纯 C++17 双板端侧实时视觉分析网关，完整模拟真实‘智能 IPC 前端推流 + 边缘 AI 分析盒子’生产形态，目前 <strong>M0–M6 双板网关</strong>与 <strong>M7–M10 单板 RK3588S 深化（11/11 里程碑）</strong>已全部通过硬件实测闭环。<br/>
             <strong>架构分工上</strong>，1N 采集端脱离 OpenCV，直接走 <code>V4l2Camera</code>（MPLANE 连续 <code>1-plane NV12</code>）与 <code>rkaiq_3A_server</code> 3A 闭环，通过 <code>VIDIOC_EXPBUF</code> 导出 <code>dma_fd</code> 零拷贝导入 MPP 硬编（CPU 从软编 144.2% 降至 <strong>14.8%</strong>）发布 RTSP；4 号机主网关 <code>edge_vision</code> 全程 0 OpenCV 依赖，由 4 路独立 <code>RtspSource + MppDecoder</code> 解出 DRM 帧，共享 1 个 3 核 INT8 <code>NpuPool</code> 并行推理，再分路经 <code>ReorderBuffer</code> 保序、纯 C++17 手写 <code>ByteTracker</code> 跟踪、原地 NV12 OSD（<strong>0.5 ms</strong>）与异步 POSIX MQTT 上报，并把 RTSP 分发拆至独立 MediaMTX 进程实现故障隔离。<br/>
-            <strong>硬核技术难点我重点突破了四块</strong>：第一，<strong>全链路零拷贝契约与 C++ 生命周期安全</strong>——跨硬件传 <code>dma_fd</code>、CPU 算图用 <code>virt_addr + IOCTL_SYNC</code>、同进程线程间传 <code>shared_ptr&lt;FrameBuffer&gt;</code>（靠 Aliasing <code>shared_ptr</code> 保活与 <code>list::splice</code> 锁外析构杜绝死锁与泄漏）；第二，<strong>M3 H1 硬件缓存一致性排障</strong>——三核预热偶发 3/10 失败，我用双探针 + 2×2 正交对照（43/120 &amp; 40/120 vs 0/120）定位到 RK3588S Non-coherent DMA 下的 64B 脏缓存行回写撕裂（<code>dmb ish</code> 屏障不刷 Cache），切换 <code>system-uncached-dma32 + rknn_create_mem_from_fd</code> 达成 <strong>50/50 零故障</strong>与三核 <strong>120.245 FPS（3.92×）</strong>；第三，<strong>多路高可用与大小核调度</strong>——<code>ChannelInference</code> 限制每路在途 <code>≤4</code> 且先准入后发 <code>frame_id</code> 避免假缺口，用 <code>WakePipe+poll</code> 隔离 MQTT 做到停 Broker 18.2s 零掉帧；再用 <code>perf</code> 揪出 35.37% H.264 起始码扫描热点，按 A55 收流 + A76 绑核/<code>SCHED_FIFO 20</code>（Config C）把最高路 P99 压至 <strong>161.5 ms</strong>；第四，<strong>量化精度与硬件带宽画像</strong>——冻结 COCO 500 图零泄漏评测出 INT8 仅掉 0.5625 pp（<code>per-channel +1.015 pp</code>），并实证混合精度增重输出耗时的代价后诚实保留 <strong>9.20× 加速的 M2 INT8</strong>，用 DMC/NPU 双扫频揭示 FP16 访存墙（70.7%）与并发 DDR 争用，靠 <code>want_float=0</code> 砍掉近半输出扩宽开销。<br/>
-            <strong>最终实测结果</strong>：双板脱离 SSH 跨夜跑满 <strong>12 小时（43,200 s）</strong>，稳定发布 <strong>2,592,094 帧（60.0003 FPS）</strong>、<strong>89,955 条 MQTT 100% 校验</strong>、4 号机 RSS 第 5–12 小时恒定 <strong>126,948 KiB（FD=179）</strong>零泄漏、SoC <strong>38.85°C</strong> 零降频，双板 Release/ASan/TSan <strong>11/11 CTest 全绿</strong>。”
+            <strong>M0–M6 核心突破</strong>：第一，<strong>全链路零拷贝契约与 C++ 生命周期安全</strong>（<code>dma_fd / virt_addr+IOCTL_SYNC / Aliasing shared_ptr</code> + <code>list::splice</code> 锁外析构）；第二，<strong>M3 H1 硬件缓存一致性排障</strong>（2×2 正交对照定位 Non-coherent DMA 64B 脏行撕裂，切 <code>system-uncached-dma32</code> 达成 <strong>50/50 零故障</strong>与三核 <strong>120.245 FPS</strong>）；第三，<strong>多路高可用与大小核调度</strong>（<code>in_flight≤4</code> 先准入后发 ID、MQTT <code>WakePipe</code> 隔离、<code>perf</code> 揪出 35.37% H.264 热点，Config C 压至 <strong>161.5 ms</strong>，双板 12h 跨夜跑出 <strong>2,592,094 帧 / 89,955 MQTT / 126,948 KiB 零泄漏</strong>）；第四，<strong>量化精度与硬件带宽画像</strong>（COCO 500 图 INT8 仅掉 0.5625 pp，<code>per-channel +1.015 pp</code>，保留 <strong>9.20× 加速 M2 INT8</strong>，<code>want_float=0</code> 省近半输出耗时）。<br/>
+            <strong>M7–M10 单板深化（隔离运行时 <code>librknnrt v2.3.2</code> + <code>librkllmrt v1.2.1</code>）</strong>：M7 落地原生 <code>NC1HWC2</code> 零拷贝 + NEON 后处理（3 核 <strong>152.482 FPS / CPU −33.0 pp</strong>、1080P 回放 <strong>135.354 FPS</strong>）及 <code>YOLOv8n-seg</code> 三后端掩码；M8 用 6 输出图手术剔除 <code>ReduceSum/ReduceMax</code> 推至 <strong>158.227 FPS</strong>，将 <code>CLIP-ViT-B/32</code> 以 <code>hyb_norm</code> 28 层恢复 <code>R@1_i8dot=73.6%（COCO 1k 校后）</code>，ARMv8.2 <code>vdotq_s32</code> 向量检索 <code>M=50,000</code> 仅 <strong>1.793 ms</strong>；M9 实现 <code>SCM_RIGHTS</code> <code>dma-buf</code> 跨进程零拷贝 IPC（1080P RTT <strong>0.393 ms / 26.5×–324.1×（HW，已复测）</strong>）并用 <code>DMC×NPU</code> 扫频测出 <code>Qwen2.5-1.5B</code> <strong>15.84 GB/s（100 Hz DMC 实测）</strong> LPDDR4X 访存瓶颈；M10 自研无锁 POSIX Shm <code>FlightRecorder</code>（修 TSan 回绕竞态）与 <code>0.7332%</code> CPU <code>ev_probe</code>，<code>policy_c_adaptive</code> 将共部署 <code>miss25%</code> 从 <code>89.318%</code> 压至 <strong>29.5%（policy_b，已复测）（89.5%→29.5%，Holm 校正后）</strong>、LLM 保持 <strong>90.8%</strong>，Release CTest <strong>16/16 全绿</strong>。”
           </div>
         </div>
 
@@ -623,7 +655,7 @@
         <div class="panel" style="margin-top: 16px;">
           <div class="panel-header" style="margin-bottom: 6px;">
             <div>
-              <h3>② 10 个必背“口述版”核心指标卡（严格区分离线 vs 实流 · 单核 vs 三核口径）</h3>
+              <h3>② 14 个必背“口述版”核心指标卡（严格区分离线 vs 实流 · 双板 vs 单板口径）</h3>
               <p>面试回答数据时务必主动带上测试条件口径，避免把“离线 120 FPS”与“4 路实时网关 60 FPS”混为一谈</p>
             </div>
             <span class="status-pill status-done">口径零混淆 · 随时脱口而出</span>
@@ -680,6 +712,26 @@
               <div class="cockpit-kpi-val">-49.3% <span>out</span></div>
               <div class="cockpit-kpi-scope">FP16 70.7% 偏访存；<code>want_float=0</code> 省近半输出耗时</div>
             </div>
+            <div class="cockpit-kpi-card is-emerald">
+              <div class="cockpit-kpi-tag">11. M7 原生零拷贝+NEON</div>
+              <div class="cockpit-kpi-val">152.5 <span>FPS</span></div>
+              <div class="m710-kpi-mini cockpit-kpi-scope">1-Core <strong>45.467</strong> · 3-Core CPU <strong>-33.0 pp</strong> · 1080P <strong>135.35</strong></div>
+            </div>
+            <div class="cockpit-kpi-card is-emerald">
+              <div class="cockpit-kpi-tag">12. M8 图手术+ViT+DotProd</div>
+              <div class="cockpit-kpi-val">158.2 <span>FPS</span></div>
+              <div class="cockpit-kpi-scope">6-out CPU <strong>60.3%</strong> · CLIP <strong>73.6%（COCO 1k 校后）</strong> · 50k 检索 <strong>1.793 ms</strong></div>
+            </div>
+            <div class="cockpit-kpi-card is-amber">
+              <div class="cockpit-kpi-tag">13. M9 IPC &amp; RKLLM 墙</div>
+              <div class="cockpit-kpi-val">0.393 <span>ms</span></div>
+              <div class="cockpit-kpi-scope"><code>SCM_RIGHTS</code> 快 <strong>26.5×–324.1×（HW，已复测）</strong> · 1.5B 墙 <strong>15.84 GB/s（100 Hz DMC 实测）</strong></div>
+            </div>
+            <div class="cockpit-kpi-card">
+              <div class="cockpit-kpi-tag">14. M10 Perfetto &amp; QoS</div>
+              <div class="cockpit-kpi-val">18.99% <span>miss</span></div>
+              <div class="cockpit-kpi-scope"><code>policy_c</code> 较 A 降 <strong>3.0×（policy_b）</strong> · probe <strong>0.733%</strong> · LLM <strong>90.8%</strong></div>
+            </div>
           </div>
         </div>
 
@@ -688,7 +740,7 @@
           <div class="panel-header" style="margin-bottom: 6px;">
             <div>
               <h3>③ 简历条目 ↔ 站内考点索引（点哪条简历，直接跳到对应原理图与追问）</h3>
-              <p>将简历上的每条工程亮点直接绑定到底层实现与 5 条连环追问链，临场抽查秒定位</p>
+              <p>将简历上的每条工程亮点直接绑定到底层实现与 6 条连环追问链，临场抽查秒定位</p>
             </div>
           </div>
 
@@ -749,6 +801,34 @@
               </div>
               <span class="resume-anchor-go">直达 M6 ↗</span>
             </button>
+            <button type="button" class="resume-anchor-btn" data-jump-section="m7-zerocopy" data-jump-tab="m7-det">
+              <div>
+                <div class="resume-anchor-title">9. 原生 NC1HWC2 零拷贝 + NEON 后处理与 YOLOv8n-seg 三后端掩码（M7）</div>
+                <div class="resume-anchor-sub">直达：M7 专题（3 核 152.5 FPS / CPU -33 pp、31 图 IoU 0.999998、OpenCL dispatch 拐点）</div>
+              </div>
+              <span class="resume-anchor-go">直达 M7 ↗</span>
+            </button>
+            <button type="button" class="resume-anchor-btn" data-jump-section="m8-surgery" data-jump-tab="m8-yolo">
+              <div>
+                <div class="resume-anchor-title">10. YOLOv8n 6 输出图手术 + CLIP-ViT hyb_norm + DotProd 向量检索（M8）</div>
+                <div class="resume-anchor-sub">直达：M8 专题（3 核 158.2 FPS、hyb_norm 28 层 R@1 93.3%、50k 1.79 ms）</div>
+              </div>
+              <span class="resume-anchor-go">直达 M8 ↗</span>
+            </button>
+            <button type="button" class="resume-anchor-btn" data-jump-section="m9-llm-ipc" data-jump-tab="m9-roofline">
+              <div>
+                <div class="resume-anchor-title">11. AF_UNIX SCM_RIGHTS 零拷贝 IPC 与 RKLLM LPDDR4X Roofline 访存瓶颈（M9）</div>
+                <div class="resume-anchor-sub">直达：M9 专题（0.393 ms / 26.5×–324.1×（HW，已复测）、15.84 GB/s（100 Hz DMC 实测）、W8A8 vs G128 实测）</div>
+              </div>
+              <span class="resume-anchor-go">直达 M9 ↗</span>
+            </button>
+            <button type="button" class="resume-anchor-btn" data-jump-section="m10-qos" data-jump-tab="m10-qos-ablation">
+              <div>
+                <div class="resume-anchor-title">12. 无锁 Perfetto 飞行记录仪与单芯片异构 QoS 调度（M10）</div>
+                <div class="resume-anchor-sub">直达：M10 专题（TSan 回绕修复、ev_probe 0.733%、miss25% 89.5%→29.5%（policy_b））</div>
+              </div>
+              <span class="resume-anchor-go">直达 M10 ↗</span>
+            </button>
           </div>
         </div>
       </div>
@@ -769,7 +849,7 @@
     <section id="code-arch" class="section section-alt">
       <div class="container">
         <div class="section-head">
-          <h2>项目代码总览与分层软件架构（M0–M6 全闭环终版）</h2>
+          <h2>项目代码总览与分层软件架构（M0–M12 全项目）</h2>
           <p>从 <code>CMakeLists.txt</code> 目标依赖、核心类/函数契约到关键代码片段一图打通；<strong>M0–M6 全 7 阶段已验收 ✅</strong>，所有核心引擎、调度调优、12h 监督器、COCO 量化评测 <code>ev_eval</code> 与 11 套自动化单测全部落地闭环。</p>
         </div>
 
@@ -980,7 +1060,7 @@
           <div class="callout-grid" style="margin: 14px 0 0;">
             <div class="callout">
               <h4>怎么读这张图？3 句话看透「为什么这样分层」</h4>
-              <p>① <strong>为什么蓝框（Layer 3）都要用 CMake <code>PRIVATE</code> 链接？</strong>：<code>librga</code>、<code>librknnrt</code>、<code>librockchip_mpp</code>、<code>FFmpeg</code> 全被锁在各自 <code>.cpp</code> 与 Pimpl 后，上层模块与纯算法库（绿框 Layer 2）零头文件污染，换芯片或换推理引擎只需重写对应适配层；<br/>② <strong>为什么绿框（Layer 2）敢脱离板子跑满 <code>11/11 CTest</code>？</strong>：后处理、三核调度/保序、ByteTrack、NV12 OSD 与 POSIX MQTT 全部是纯 C++17，靠 <code>FrameBuffer</code> 接口与 Mock 输入就能在主机/两板毫秒级跑通 ASan/TSan。</p>
+              <p>① <strong>为什么蓝框（Layer 3）都要用 CMake <code>PRIVATE</code> 链接？</strong>：<code>librga</code>、<code>librknnrt</code>、<code>librockchip_mpp</code>、<code>FFmpeg</code> 全被锁在各自 <code>.cpp</code> 与 Pimpl 后，上层模块与纯算法库（绿框 Layer 2）零头文件污染，换芯片或换推理引擎只需重写对应适配层；<br/>② <strong>为什么绿框（Layer 2）敢脱离板子跑满 <code>19/19 CTest</code>？</strong>：后处理、三核调度/保序、ByteTrack、NV12 OSD 与 POSIX MQTT 全部是纯 C++17，靠 <code>FrameBuffer</code> 接口与 Mock 输入就能在主机/两板毫秒级跑通 ASan/TSan。</p>
             </div>
             <div class="callout">
               <h4>CMake 构建骨架：<code>5 个可执行程序</code> 如何按需拼装 <code>13 个静态库</code>？</h4>
@@ -1035,7 +1115,7 @@
         <div class="panel" style="margin-top: 18px;">
           <div class="panel-header">
             <div>
-              <h3>工程目录树（M0–M6 全闭环实态）与 4 条架构不腐化铁律</h3>
+              <h3>工程目录树（M0–M12 项目实态）与 4 条架构不腐化铁律</h3>
               <p>所有里程碑代码严格落入对应分层目录，保持边界清晰、测试可控、零隐藏全局状态</p>
             </div>
           </div>
@@ -2192,7 +2272,7 @@ private:
           <div class="panel">
             <div class="panel-header">
               <div>
-                <h3>Aliasing <code>shared_ptr</code> + <code>weak_ptr</code> 生命周期设计（面试必杀技）</h3>
+                <h3>Aliasing <code>shared_ptr</code> + <code>weak_ptr</code> 生命周期设计（面试高频考点）</h3>
                 <p>对应源码：<code>src/capture/v4l2_camera.cpp · dequeue_locked() &amp; HeldFrame</code></p>
               </div>
             </div>
@@ -3444,7 +3524,7 @@ MODULE_DEVICE_TABLE(of, imx415_of_match);</code></pre>
       <div class="container">
         <div class="section-head">
           <h2>M2 核心架构、方案对比与性能优化闭环（RGA + RKNN INT8 + NEON）</h2>
-          <p>基于鲁班猫 4（RK3588S）已验收源码与实测日志，完整呈现 M2 <strong>干了什么、为何选这套方案、对比其他方案的实测差异</strong>，以及 5 项硬核底层优化全过程。</p>
+          <p>基于鲁班猫 4（RK3588S）已验收源码与实测日志，完整呈现 M2 <strong>干了什么、为何选这套方案、对比其他方案的实测差异</strong>，以及 5 项核心底层优化全过程。</p>
         </div>
 
         <div class="tabs" data-tab-group="m2-deep" role="tablist" aria-label="M2 架构流程图切换">
@@ -3638,7 +3718,7 @@ MODULE_DEVICE_TABLE(of, imx415_of_match);</code></pre>
               </div>
               <div class="callout">
                 <h4>优化 ②：<code>RgaRgbTarget</code> 灰边复用 + 交替帧防陈旧验证</h4>
-                <p>几何不变时上下各 140 行 <code>114</code> 灰边全程仅填 1 次（<code>padding_fills=1</code>），每帧省下无效整图填色；并通过同一共享缓冲交替写「实拍 → 灰帧 → 实拍」检出严格 <code>7 → 0 → 7</code>，硬核证明无上一帧残留。</p>
+                <p>几何不变时上下各 140 行 <code>114</code> 灰边全程仅填 1 次（<code>padding_fills=1</code>），每帧省下无效整图填色；并通过同一共享缓冲交替写「实拍 → 灰帧 → 实拍」检出严格 <code>7 → 0 → 7</code>，核心证明无上一帧残留。</p>
               </div>
               <div class="callout">
                 <h4>优化 ③：数据驱动 <code>perf</code> 剖析 → 两轮阶梯触发 NEON 向量化</h4>
@@ -3929,7 +4009,7 @@ MODULE_DEVICE_TABLE(of, imx415_of_match);</code></pre>
                 <p><code>perf</code> 揪出 <code>YoloPostProcess::run</code> 占 <strong>46.85%</strong> 用户态周期（反汇编热点在跨通道 <code>ldrsb/cmp</code>，而 DFL 只跑 41 次）。<strong>第 1 轮</strong>仅改为按通道连续扫、分数与类别分开维护，仍需 <strong><code>6.776 ms</code></strong>；<strong>第 2 轮</strong>合并成 16 位键值无分支 <code>max</code>，GCC 向量化报告确认生成 16 字节 NEON 向量循环，直接压至 <strong><code>2.100 ms</code></strong>！</p>
               </div>
               <div class="callout">
-                <h4>16 位键值打包的两个精妙技巧（面试必杀技）</h4>
+                <h4>16 位键值打包的两个精妙技巧（面试高频考点）</h4>
                 <p>① <strong><code>+ 128</code> 偏移转无符号</strong>：把有符号 <code>int8</code>（-128..127）映射到单调递增的 <code>0..255</code>，可直接拼进 <code>uint16_t</code> 做无符号大小比较；② <strong><code>rank = 127 - class_id</code> 逆序编码</strong>：当两个类别分数相同时，<code>class_id</code> 越小 <code>rank</code> 越大，<code>std::max</code> 自动保留低 ID，与原循环 <code>if (value &gt; best)</code> 严格等价！</p>
               </div>
             </div>
@@ -5376,7 +5456,7 @@ MODULE_DEVICE_TABLE(of, imx415_of_match);</code></pre>
           <div class="panel">
             <div class="panel-header">
               <div>
-                <h3>H1 顶级排障专题：<code>2×2</code> 正交实验定位 Cacheable GEM 脏缓存行 vs <code>system-uncached-dma32</code></h3>
+                <h3>H1 典型排障专题：<code>2×2</code> 正交实验定位 Cacheable GEM 脏缓存行 vs <code>system-uncached-dma32</code></h3>
                 <p>记录一次教科书级的偶发硬件缓存一致性排障：从「10 次启动偶发 3 次检测异常」到「<strong>50/50 独立启动零故障 + 10 轮启停 FD 恒定 6</strong>」</p>
               </div>
               <span class="status-pill status-done">2×2 正交定位 · 50/50 零故障</span>
@@ -5896,7 +5976,7 @@ MODULE_DEVICE_TABLE(of, imx415_of_match);</code></pre>
                 <h3>M3 全阶段 5 大核心排障案例 &amp; <code>[?]</code> 诚实证据边界</h3>
                 <p>沉淀自 <code>docs/M3_DEBUG_LESSONS.md</code>（§2–§5）：按「现象 → 定位 → 修复/处理 → 复验与 <code>[?]</code> 边界」结构化归档</p>
               </div>
-              <span class="status-pill status-done">5 大硬核案例 · 拒绝“跑通即完事”</span>
+              <span class="status-pill status-done">5 大核心案例 · 拒绝“跑通即完事”</span>
             </div>
 
             <div class="m3-case-grid">
@@ -6483,7 +6563,7 @@ MODULE_DEVICE_TABLE(of, imx415_of_match);</code></pre>
           <div class="panel">
             <div class="panel-header">
               <div>
-                <h3>21 分钟 4 路满载长测明细（<code>1,260.000 s</code> 就绪）、分段耗时图 &amp; <code>[?]</code> 诚实边界</h3>
+                <h3>21 分钟 4 路满载长测明细（<code>1,260.000 s</code> 就绪）、分段耗时图 &amp; <code>[?]</code> 局限与未做</h3>
                 <p>对应汇总：<code>outputs/edgevision-m4-part-b/summary.json</code> · <code>4/soak/edge_vision.log</code> · <code>mqtt-validation.json</code>（无人物/工位原图暴露）</p>
               </div>
               <span class="status-pill status-done">75,623 帧 · 59.9547 FPS · 0 跳过</span>
@@ -6679,7 +6759,7 @@ MODULE_DEVICE_TABLE(of, imx415_of_match);</code></pre>
 
         <div class="m5-closure-banner">
           <strong>全项目 6 阶段正式闭环（M0 ✅ · M1 ✅ · M2 ✅ · M3 ✅ · M4 ✅ · M5 ✅）</strong>：
-          双板脱离 SSH 定时跨夜跑满 <strong>43,200.0004 s（12.000 h）/ 43,500.0006 s（12h05m）</strong>，发布并标注 <strong>2,592,094 帧（60.0003 FPS，仅差 16 帧 = 0.000617%）</strong>、<strong>89,955 / 89,955（100%）</strong> MQTT 合法校验；4 号机 RSS Hour 5–12 恒定 <strong>126,948 KiB（FD=179）</strong>、1N 恒定 <strong>29,228 KiB（FD=22）</strong>，双板 6 轮 <strong>11/11 CTest 全绿</strong>并完成 IMX415 实机 DTS/ISP/3A/VB2 驱动闭环。
+          双板脱离 SSH 定时跨夜跑满 <strong>43,200.0004 s（12.000 h）/ 43,500.0006 s（12h05m）</strong>，发布并标注 <strong>2,592,094 帧（60.0003 FPS，仅差 16 帧 = 0.000617%）</strong>、<strong>89,955 / 89,955（100%）</strong> MQTT 合法校验；4 号机 RSS Hour 5–12 恒定 <strong>126,948 KiB（FD=179）</strong>、1N 恒定 <strong>29,228 KiB（FD=22）</strong>，双板 6 轮 <strong>19/19 CTest 全绿</strong>并完成 IMX415 实机 DTS/ISP/3A/VB2 驱动闭环。
         </div>
 
         <div class="m3-kpi-strip">
@@ -6701,7 +6781,7 @@ MODULE_DEVICE_TABLE(of, imx415_of_match);</code></pre>
           <div class="m3-kpi-card accent-ink">
             <div class="m3-kpi-label">12h MQTT 交付 &amp; 双板门禁</div>
             <div class="m3-kpi-val">89,955 <span>/ 89,955</span></div>
-            <div class="m3-kpi-sub">0 丢失 · 0 断连 · 0 错误 · 双板 6 轮 11/11 全绿</div>
+            <div class="m3-kpi-sub">0 丢失 · 0 断连 · 0 错误 · 双板 6 轮 Rel/ASan 19/19 全绿</div>
           </div>
         </div>
 
@@ -6710,7 +6790,7 @@ MODULE_DEVICE_TABLE(of, imx415_of_match);</code></pre>
           <button class="tab" role="tab" aria-selected="false" data-tab="m5-perf">2. perf 35.37% · A/B/C/D · 证伪 devfreq</button>
           <button class="tab" role="tab" aria-selected="false" data-tab="m5-driver">3. IMX415 驱动、DTS 与 VB2 闭环</button>
           <button class="tab" role="tab" aria-selected="false" data-tab="m5-debug">4. Part A/B/C 7 大 Debug 与 11/11 门禁</button>
-          <button class="tab" role="tab" aria-selected="false" data-tab="m5-soak">5. 12h 曲线 · 259 万帧 · [?] 诚实边界</button>
+          <button class="tab" role="tab" aria-selected="false" data-tab="m5-soak">5. 12h 曲线 · 259 万帧 · [?] 局限与未做</button>
           <button class="tab" role="tab" aria-selected="false" data-tab="m5-practice">6. 90s 口播 · DoD · 4 项练习</button>
         </div>
 
@@ -6855,7 +6935,7 @@ MODULE_DEVICE_TABLE(of, imx415_of_match);</code></pre>
             <div class="panel-header">
               <div>
                 <h3>PMU <code>perf</code> 热点（<code>35.37% h264_nal_types</code>）、A/B/C/D 调度选型 &amp; 4 大架构方案取舍</h3>
-                <p>用硬核观测数据拒绝“拍脑袋优化”：先查 PMU 热点、再用受控实验证伪 M4 <code>devfreq</code> 猜测、并用 Max 尾延迟约束选出 Config C</p>
+                <p>用核心观测数据拒绝“拍脑袋优化”：先查 PMU 热点、再用受控实验证伪 M4 <code>devfreq</code> 猜测、并用 Max 尾延迟约束选出 Config C</p>
               </div>
               <span class="status-pill status-done">Config C (--pin-a76 --rt-prio 20) 胜出 ✅</span>
             </div>
@@ -7237,7 +7317,7 @@ MODULE_DEVICE_TABLE(of, imx415_of_match);</code></pre>
           </div>
         </div>
 
-        <!-- M5 Tab 4: Part A/B/C Debug Cases & Dual-Board 11/11 CTest -->
+        <!-- M5 Tab 4: Part A/B/C Debug Cases & Dual-Board 19/19 CTest -->
         <div class="tab-panel" data-panel-group="m5-deep" id="panel-m5-debug">
           <div class="panel">
             <div class="panel-header">
@@ -7353,7 +7433,7 @@ MODULE_DEVICE_TABLE(of, imx415_of_match);</code></pre>
           <div class="panel">
             <div class="panel-header">
               <div>
-                <h3>12 小时跨夜实测（2,592,094 帧 · 60.0003 FPS）、RSS 平台期、温控曲线与 <code>[?]</code> 诚实边界</h3>
+                <h3>12 小时跨夜实测（2,592,094 帧 · 60.0003 FPS）、RSS 平台期、温控曲线与 <code>[?]</code> 局限与未做</h3>
                 <p>4 号机（Config C）实跑 <code>43,200.0004 s</code> / 1N 实跑 <code>43,500.0006 s</code>（2026-12-03 ~ 12-04）；全程脱离 SSH 自主运行并定时收尾</p>
               </div>
               <span class="status-pill status-done">Hour 1–12 稳态 60.001–60.006 FPS ✅</span>
@@ -7487,8 +7567,8 @@ MODULE_DEVICE_TABLE(of, imx415_of_match);</code></pre>
           <div class="panel">
             <div class="panel-header">
               <div>
-                <h3>M5 90 秒面试口播标准稿 · 4 个离线递进练习（全项目 68 题见下方题库）</h3>
-                <p>对应源码与复盘：<code>M5_DEBUG_LESSONS.md §6.1–§6.3</code>（12 道 M5 高频追问与 IMX415 驱动专题已收录进底部 <code>68 题</code> 题库）</p>
+                <h3>M5 90 秒面试口播标准稿 · 4 个离线递进练习（全项目 去重题库见下方题库）</h3>
+                <p>对应源码与复盘：<code>M5_DEBUG_LESSONS.md §6.1–§6.3</code>（12 道 M5 高频追问与 IMX415 驱动专题已收录进底部 <code>去重题库</code> 题库）</p>
               </div>
               <span class="status-pill status-done">EdgeVision-RK 全 6 阶段可复算结项 ✅</span>
             </div>
@@ -7496,7 +7576,7 @@ MODULE_DEVICE_TABLE(of, imx415_of_match);</code></pre>
             <div class="m3-pitch-box" style="margin-bottom: 16px;">
               <span class="pitch-label">M5 90 秒项目结项口播稿（M5_DEBUG_LESSONS.md §6.1 · 全实证数字版）</span>
               <div>
-                M5 给双板四路视觉网关做了系统调优、驱动核对和 12 小时跨夜验收。我先在 4 号机跑硬件 PMU <code>perf record -g</code>（1,820 样本），发现 CPU 自耗最高的是 MPP 输出包后扫描 Annex-B 起始码的 <code>ev::h264_nal_types</code>，占 <strong>35.37%</strong>。针对 M4 留下的 NPU 26→18 ms 猜测，我固定 1N 单路输入切换 <code>rknpu_ondemand</code> 与 <code>performance</code>，结果逐秒频率都在 <strong>1 GHz</strong>、P50 同为 ~25 ms，亲手<strong>证伪了低频驻留假设</strong>。调度上四组 180s A/B/C/D 对照选中 <strong>Config C（<code>--pin-a76 --rt-prio 20</code>）</strong>，最高通道 P99 从 170.5 降到 <strong>161.5 ms</strong> 同时避开 B/D 组半秒级尖峰；<code>MPP_DEC_SET_IMMEDIATE_OUT</code> 虽压低 ch0/1 至 2.5 ms 但恶化 ch3，留作隔离试验。1N 上沿活体 DTS、<code>media-ctl</code> 和控件推翻了四 lane/rkcif 误判，确认 <code>imx415</code> builtin 双 lane 直连 <code>rkisp</code> 并通过 <code>MPLANE</code> 输出单平面连续 <code>NV12</code>。最后脱离 SSH 跨夜跑满 <strong>12 小时（43,200 s）</strong>，发布并标注 <strong>2,592,094 帧（60.0003 FPS）</strong>、<strong>89,955 条 MQTT 100% 校验</strong>；4 号机 RSS Hour 5–12 恒定 <strong>126,948 KiB（FD=179）</strong>、SoC ≤41.6°C 零降频，同时保留 1N 高温区间 <code>[?]</code> 微降频的诚实边界。
+                M5 给双板四路视觉网关做了系统调优、驱动核对和 12 小时跨夜验收。我先在 4 号机跑硬件 PMU <code>perf record -g</code>（1,820 样本），发现 CPU 自耗最高的是 MPP 输出包后扫描 Annex-B 起始码的 <code>ev::h264_nal_types</code>，占 <strong>35.37%</strong>。针对 M4 留下的 NPU 26→18 ms 猜测，我固定 1N 单路输入切换 <code>rknpu_ondemand</code> 与 <code>performance</code>，结果逐秒频率都在 <strong>1 GHz</strong>、P50 同为 ~25 ms，亲手<strong>证伪了低频驻留假设</strong>。调度上四组 180s A/B/C/D 对照选中 <strong>Config C（<code>--pin-a76 --rt-prio 20</code>）</strong>，最高通道 P99 从 170.5 降到 <strong>161.5 ms</strong> 同时避开 B/D 组半秒级尖峰；<code>MPP_DEC_SET_IMMEDIATE_OUT</code> 虽压低 ch0/1 至 2.5 ms 但恶化 ch3，留作隔离试验。1N 上沿活体 DTS、<code>media-ctl</code> 和控件推翻了四 lane/rkcif 误判，确认 <code>imx415</code> builtin 双 lane 直连 <code>rkisp</code> 并通过 <code>MPLANE</code> 输出单平面连续 <code>NV12</code>。最后脱离 SSH 跨夜跑满 <strong>12 小时（43,200 s）</strong>，发布并标注 <strong>2,592,094 帧（60.0003 FPS）</strong>、<strong>89,955 条 MQTT 100% 校验</strong>；4 号机 RSS Hour 5–12 恒定 <strong>126,948 KiB（FD=179）</strong>、SoC ≤41.6°C 零降频，同时保留 1N 高温区间 <code>[?]</code> 微降频的局限与未做。
               </div>
             </div>
 
@@ -7537,7 +7617,7 @@ MODULE_DEVICE_TABLE(of, imx415_of_match);</code></pre>
             <!-- 模块 C：Part C 12h 跨夜长稳与 M5 60 秒面试高分口播稿 -->
             <div class="m3-pitch-box" style="margin-top: 16px;">
               <span class="pitch-label">模块 C · Part C 12h 跨夜长稳与 M5 60 秒面试高分口播稿（IMX415 驱动/3A + perf 35.37% / Config C + 12h 零泄漏铁证）</span>
-              <div>“M5 我把双板四路分析网关做到了系统级调优、驱动全栈贯通与 12 小时跨夜验证。采集端在 1N（RK3566+IMX415）上沿活体 DTS 与 <code>media-ctl</code> 打通 <code>2-lane</code> 到 <code>rkisp</code>、<code>rkaiq_3A_server</code>（验证 <code>first params buf queue</code> 闭环防 RAW10 偏绿）和连续 <code>1-plane NV12</code> 零拷贝导出——单 <code>mmap</code> + 单 <code>dma_fd</code> 直喂 MPP 硬编；4 号机先用 <code>perf record</code> 揪出 <strong>35.37%</strong> 自耗集中在 H.264 Annex-B 码流扫描热点，再结合 RK3588S 异构特征落地 <strong>Config C</strong>：让 A55（<code>CPU0–3</code>）承接收流/解包/MQTT 等 I/O，把推理与输出热线程绑到 A76 大核（<code>CPU4–7</code>）并配 <code>SCHED_FIFO 20</code>（含非 root 自动优雅回退），把最高通道 P99 从 170.5 压到 <strong>161.5 ms</strong> 并避开 B/D 组半秒级尖峰；最后通过脱离 SSH 的 <code>m5_12h_soak.py</code> 跑满 <strong>12 小时（43,200 s）</strong>，发布并标注 <strong>2,592,094 帧</strong>稳态 <strong>60.0003 FPS</strong>、<strong>89,955 条 MQTT 100% 校验</strong>、4 号机 RSS Hour 5–12 恒定 <strong>126,948 KiB（FD=179）</strong>零泄漏、SoC <strong>38.85°C</strong> 零降频，且双板 Release/ASan/TSan <strong>11/11 CTest 全绿</strong>。”</div>
+              <div>“M5 我把双板四路分析网关做到了系统级调优、驱动全栈贯通与 12 小时跨夜验证。采集端在 1N（RK3566+IMX415）上沿活体 DTS 与 <code>media-ctl</code> 打通 <code>2-lane</code> 到 <code>rkisp</code>、<code>rkaiq_3A_server</code>（验证 <code>first params buf queue</code> 闭环防 RAW10 偏绿）和连续 <code>1-plane NV12</code> 零拷贝导出——单 <code>mmap</code> + 单 <code>dma_fd</code> 直喂 MPP 硬编；4 号机先用 <code>perf record</code> 揪出 <strong>35.37%</strong> 自耗集中在 H.264 Annex-B 码流扫描热点，再结合 RK3588S 异构特征落地 <strong>Config C</strong>：让 A55（<code>CPU0–3</code>）承接收流/解包/MQTT 等 I/O，把推理与输出热线程绑到 A76 大核（<code>CPU4–7</code>）并配 <code>SCHED_FIFO 20</code>（含非 root 自动优雅回退），把最高通道 P99 从 170.5 压到 <strong>161.5 ms</strong> 并避开 B/D 组半秒级尖峰；最后通过脱离 SSH 的 <code>m5_12h_soak.py</code> 跑满 <strong>12 小时（43,200 s）</strong>，发布并标注 <strong>2,592,094 帧</strong>稳态 <strong>60.0003 FPS</strong>、<strong>89,955 条 MQTT 100% 校验</strong>、4 号机 RSS Hour 5–12 恒定 <strong>126,948 KiB（FD=179）</strong>零泄漏、SoC <strong>38.85°C</strong> 零降频，且双板 Release/ASan/TSan <strong>19/19 CTest 全绿</strong>。”</div>
             </div>
           </div>
         </div>
@@ -7599,7 +7679,7 @@ MODULE_DEVICE_TABLE(of, imx415_of_match);</code></pre>
             </div>
 
             <div class="arch-flow-strip">
-              <div class="arch-flow-title">M6 三阶段工程闭环（同一 RGA3/RKNN/后处理链 · 严格隔离校准与评测集 · 6 组双板 CTest 11/11 全绿）</div>
+              <div class="arch-flow-title">M6 三阶段工程闭环（同一 RGA3/RKNN/后处理链 · 严格隔离校准与评测集 · 6 组双板 CTest Rel/ASan 19/19 全绿）</div>
               <div class="arch-flow-steps">
                 <span class="flow-node done">Part A · 评测基线<br/><small>ev_eval · COCO 500 图零重叠 · 3 基线与 80 类 AP</small></span>
                 <span class="flow-arrow">→</span>
@@ -7659,7 +7739,7 @@ MODULE_DEVICE_TABLE(of, imx415_of_match);</code></pre>
               </div>
               <div class="callout">
                 <h4>实机排障 2 · OpenCV TBB 线程 arena 泄漏（ASan/LSan 捕获）</h4>
-                <p>在鲁班猫 4 上开启 ASan/LSan 跑 <code>ev_eval</code> 评测 <code>640×637</code> 回归图时，LSan 抓到 <strong>OpenCV 内部 TBB 线程池 arena 堆内存未释放</strong>（退出码 23）。在 <code>eval_main.cpp</code> 入口显式调用 <code>cv::setNumThreads(0)</code> 关闭内部线程池后，同一测试在 <code>ASAN_OPTIONS=detect_leaks=1:halt_on_error=1</code> 下以 <strong>exit = 0 零泄漏</strong>通过；双板 6 轮 11/11 CTest 均 0 警告全绿。</p>
+                <p>在鲁班猫 4 上开启 ASan/LSan 跑 <code>ev_eval</code> 评测 <code>640×637</code> 回归图时，LSan 抓到 <strong>OpenCV 内部 TBB 线程池 arena 堆内存未释放</strong>（退出码 23）。在 <code>eval_main.cpp</code> 入口显式调用 <code>cv::setNumThreads(0)</code> 关闭内部线程池后，同一测试在 <code>ASAN_OPTIONS=detect_leaks=1:halt_on_error=1</code> 下以 <strong>exit = 0 零泄漏</strong>通过；双板 6 轮 19/19 CTest 均 0 警告全绿。</p>
               </div>
             </div>
           </div>
@@ -7919,7 +7999,7 @@ MODULE_DEVICE_TABLE(of, imx415_of_match);</code></pre>
             <div class="panel-header">
               <div>
                 <h3>嵌入式 / 端侧 AI 面试官在 M6 最关注什么？60 秒高分口播 &amp; 10 大追问锚点</h3>
-                <p>全部 10 道 M6 高频面试追问（<code>q69–q78</code>）已同步录入页面最下方「<code>76 题</code> 交互题库」，支持展开逐项对照源码与日志演练</p>
+                <p>全部 10 道 M6 高频面试追问（<code>q69–q78</code>）已同步录入页面最下方「<code>去重题库</code> 交互题库」，支持展开逐项对照源码与日志演练</p>
               </div>
               <span class="status-pill status-done">面试聚焦 · 证据闭环</span>
             </div>
@@ -7930,7 +8010,7 @@ MODULE_DEVICE_TABLE(of, imx415_of_match);</code></pre>
                 <p><strong>1. 严守跨端评测口径对齐</strong>：不止调工具，能用 COCO 500 图零重叠校验 + RGA 1px 偏移清零让跨端 <code>IoU</code> 达 <code>0.999772</code>，还抓出 OpenCV TBB 线程泄漏；<br/><strong>2. 穿透全局 mAP 看长尾风险</strong>：不盲信“仅掉 0.56 pp”，指出 <code>parking meter −11.65 pp</code>、小目标 <code>APs</code> 主跌在 FP32→FP16（−1.76 pp）与实拍办公桌 IoU 偏移；<br/><strong>3. 分清高 ROI 优化手段</strong>：懂卷积幅值方差原理，抓住 <strong>Per-Channel (+1.015 pp)</strong> 零延迟红利，用实验推翻“KL/MMSE 必胜 MinMax”及“盲目堆校准图”迷信。</p>
               </div>
               <div class="callout">
-                <h4>面试官核心考察点 4–6（混合精度陷阱 · 硬件归因 · 诚实边界）</h4>
+                <h4>面试官核心考察点 4–6（混合精度陷阱 · 硬件归因 · 局限与未做）</h4>
                 <p><strong>4. 混合精度双杀陷阱</strong>：讲清为什么余弦最敏层升 FP16 后 AP 反降（前序累积误差 + 边界 <code>exDataConvert</code>），且输出转 FP32 让 <code>output_ms</code> 从 2.9 飙到 ~10 ms（三核 119→90 FPS）；<br/><strong>5. 硬件带宽 vs 算力定量归因</strong>：会用 DMC/NPU 双时钟扫频（<code>−54.4%</code> vs <code>−60.5%</code>）+ <code>PERF_DETAIL</code> <code>ConvExSwish</code> 融合度与 <code>ops/B</code> 算术强度拆解瓶颈；<br/><strong>6. 科学诚实分寸感</strong>：未达 50% 回收目标时敢于基于 1.3× 预算保留 M2 INT8，清楚“何时该止步 PTQ 转投 QAT”。</p>
               </div>
             </div>
@@ -7967,6 +8047,1053 @@ MODULE_DEVICE_TABLE(of, imx415_of_match);</code></pre>
                   </tr>
                 </tbody>
               </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Single-Board Deepening Overview Flowchart (M7–M12) -->
+    <section id="single-board-overview" class="section section-alt">
+      <div class="container">
+        <div class="section-head">
+          <h2>单板深化全景流程图总览（M7–M12 分别解决了链路中哪一段的问题？）</h2>
+          <p>在单块 <strong>鲁班猫 4（RK3588S，8 GB LPDDR4X，RKNPU <code>v0.9.8</code>）</strong> 上，隔离部署 <code>librknnrt v2.3.2</code> + <code>librkllmrt v1.2.1</code>（系统 <code>/lib/librknnrt.so v1.5.0</code> 未改动）。下面用一张<strong>可交互三平面架构流程图</strong>标清 M7–M12 各自作用的位置、解决的瓶颈、优化手段、审计校正与实测前后对比。</p>
+        </div>
+
+        <div class="m5-closure-banner">
+          <strong>一句话看懂 M7→M12 的正交演进分工</strong>：
+          <strong>M7</strong> 打通 <strong>「NPU 输出零拷贝 &amp; 后处理/掩码」</strong>；
+          <strong>M8</strong> 重构 <strong>「模型计算图 &amp; 向量检索」</strong>（6-out 纯 NPU <code>158.2 FPS</code> + CLIP <code>hyb_norm</code> + <code>vdotq_s32</code>）；
+          <strong>M9</strong> 攻克 <strong>「跨进程零拷贝桥接 &amp; 大模型带宽测绘」</strong>；
+          <strong>M10</strong> 补齐 <strong>「全局无锁观测 &amp; 异构调度原型」</strong>；
+          <strong>M11</strong> 完成 <strong>「科学复测校正 + OpenCL DMA-BUF / 4×A76 / 全量 ftrace 收尾」</strong>（<code>COCO 500 Δ=0</code>、<code>15.84 vs 24.99 GB/s</code>）；
+          <strong>M12</strong> 集成 <strong>「单命令 YAML 事件驱动多模态网关」</strong>（9 段延迟分解 + RGA ROI 裁剪 + FD 单例核验 + 30m <code>108,807</code> 帧零泄漏）。
+        </div>
+
+        <div class="panel" id="sb-flowchart-panel">
+          <div class="panel-header">
+            <div>
+              <h3>01. 可交互全链路优化定位图（点击里程碑筛选按钮或任意流程节点查看详情）</h3>
+              <p>实线箭头为帧/张量主数据流，虚线为跨进程控制或无锁观测流；筛选某阶段时其余无关节点会自动淡出突出对比</p>
+            </div>
+            <span class="status-pill status-done">6 大深化阶段 · 13 个核心节点 · 经 M11/M12 实证校正</span>
+          </div>
+          <div id="sbFlowchartMount"></div>
+        </div>
+
+        <div class="panel" id="sb-mapping-table" style="margin-top: 18px;">
+          <div class="panel-header">
+            <div>
+              <h3>02. M7–M12 链路问题、优化手段与前后收益对照总表</h3>
+              <p>每张卡片与表格行均对应上方流程图中的高亮区块，点击按钮可直接跳转到对应专题展开交互式详表</p>
+            </div>
+            <span class="status-pill status-done">Release/ASan 19/19 · TSan 11/11 ✅</span>
+          </div>
+          <div id="sbFlowMatrixMount"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- M7: Native NC1HWC2 Zero-Copy, ARMv8.2 NEON & YOLOv8n-seg 3-Backend Masks -->
+    <section id="m7-zerocopy" class="section">
+      <div class="container">
+        <div class="section-head">
+          <h2>M7 单板深化：原生 <code>NC1HWC2</code> 零拷贝 · ARMv8.2 NEON · <code>YOLOv8n-seg</code> 三后端掩码</h2>
+          <p>分支 <code>feat/single-board-edgeinfer</code>（<code>810aceb</code>）· 单板鲁班猫 4（RK3588S，<code>Linux 5.10.160</code>，<code>RKNPU v0.9.8</code>）· 隔离运行时 <code>librknnrt.so v2.3.2</code>（系统 <code>/lib/librknnrt.so v1.5.0</code> 未改动）。数据实时驱动自 <a href="./M7_M10_SITE_DATA.json"><code>M7_M10_SITE_DATA.json</code></a>。</p>
+        </div>
+
+        <div class="m5-closure-banner">
+          <strong>M7 核心突破（✅ 已完成 · Release / ASan <code>13/13</code> 通过 · 31 图零重叠 Parity <code>min_iou=0.999998</code>）</strong>：
+          去掉 <code>rknn_outputs_get()</code> 后，直读硬件 <code>NC1HWC2</code> 张量竟在 INT8 下遭遇标量反转慢（<code>post_p50</code> 飙至 <strong>16.717 ms</strong>）——实锤 <code>ReduceSum</code> 量化底噪让 <strong>8036/8400（95.7%）</strong> 网格通过预筛。改为 ARMv8.2 NEON <code>vld1q_s8 + vmaxvq_s8</code> 连续块扫描后，单核 INT8 提速至 <strong>45.467 FPS</strong>（<code>out_p50=0.249 ms</code>），3 核池达 <strong>152.482 FPS（CPU −33.0 pp）</strong>，1080P 300 帧回放达 <strong>135.354 FPS</strong>；<code>YOLOv8n-seg</code> <code>N=30</code> ROI NEON 仅 <strong>3.5588 ms</strong>，并定量揭示 Mali-G610 OpenCL 的 UMA <code>dispatch</code> 拐点（<code>3.3004 ms</code>）。
+        </div>
+
+        <div class="m3-kpi-strip">
+          <div class="m3-kpi-card accent-emerald">
+            <div class="m3-kpi-label">Table A · 1-Core INT8 零拷贝+NEON</div>
+            <div class="m3-kpi-val">45.467 <span>FPS</span></div>
+            <div class="m3-kpi-sub">out_p50 0.249 ms · post_p50 1.415 ms · CPU 25.675%</div>
+          </div>
+          <div class="m3-kpi-card accent-blue">
+            <div class="m3-kpi-label">Table A · 3-Core NPU Pool 提速</div>
+            <div class="m3-kpi-val">152.482 <span>FPS</span></div>
+            <div class="m3-kpi-sub">较 132.506 FPS +15.1% · CPU 99.95%→66.94% (-33.0 pp)</div>
+          </div>
+          <div class="m3-kpi-card accent-amber">
+            <div class="m3-kpi-label">Table C · 1080P 300 帧全链路回放</div>
+            <div class="m3-kpi-val">135.354 <span>FPS</span></div>
+            <div class="m3-kpi-sub">e2e_p50 21.600 ms · e2e_p99 26.621 ms · CPU −27.0 pp</div>
+          </div>
+          <div class="m3-kpi-card accent-ink">
+            <div class="m3-kpi-label">Table B · seg N=30 ROI NEON 掩码</div>
+            <div class="m3-kpi-val">3.5588 <span>ms</span></div>
+            <div class="m3-kpi-sub">scalar full 57.7904 ms · neon full 6.8327 ms (8.46×)</div>
+          </div>
+        </div>
+
+        <div class="tabs" data-tab-group="m7-deep" role="tablist" aria-label="M7 原生零拷贝与三后端掩码专题切换">
+          <button class="tab active" role="tab" aria-selected="true" data-tab="m7-overview">1. 全景流程 · 31 图 Parity · 3 处实机排障</button>
+          <button class="tab" role="tab" aria-selected="false" data-tab="m7-det">2. DET 单核/三核 &amp; 1080P 回放对比</button>
+          <button class="tab" role="tab" aria-selected="false" data-tab="m7-seg">3. YOLOv8n-seg 三后端掩码与 UMA 拐点</button>
+          <button class="tab" role="tab" aria-selected="false" data-tab="m7-notes">4. 60s 口播 · 8 追问 · 源码锚点</button>
+        </div>
+
+        <div class="tab-panel active" data-panel-group="m7-deep" id="panel-m7-overview">
+          <div class="panel">
+            <div class="panel-header">
+              <div>
+                <h3>NC1HWC2 原生内存寻址、零重叠 31 图 Parity 与 3 处实机排障</h3>
+                <p>彻底绕过 <code>rknn_outputs_get</code> 的布局重排与拷贝，严格遵守硬件对齐步长 <code>w_stride</code> 与 <code>c2</code></p>
+              </div>
+              <span class="status-pill status-done">count_mismatch = 0 · min_iou = 0.999998</span>
+            </div>
+
+            <div class="arch-flow-strip">
+              <div class="arch-flow-title">M7 零拷贝输出与异构掩码全链路</div>
+              <div class="arch-flow-steps">
+                <span class="flow-node done">1. NPU 输出 DMA<br/><small>NC1HWC2 (c2=16 对齐)</small></span>
+                <span class="flow-arrow">→</span>
+                <span class="flow-node done">2. Cache 失效同步<br/><small>rknn_mem_sync (0.416 ms)</small></span>
+                <span class="flow-arrow">→</span>
+                <span class="flow-node done">3. NEON 块归约<br/><small>vld1q_s8 + vmaxvq_s8</small></span>
+                <span class="flow-arrow">→</span>
+                <span class="flow-node wip">4. 三后端掩码合成<br/><small>Scalar / NEON / OpenCL half4</small></span>
+              </div>
+            </div>
+
+            <div class="m710-formula-box">
+              c1 = c / c2, c2_idx = c % c2 &nbsp;|&nbsp; elem_offset = (((c1 * H + h) * w_stride) + w) * c2 + c2_idx &nbsp;|&nbsp; byte_offset = elem_offset * sizeof(T)
+            </div>
+
+            <div id="m7ParityMount"></div>
+
+            <div class="callout-grid" style="margin-top: 14px;">
+              <div class="callout">
+                <h4>排障 1 · INT8 <code>score_sum</code> 误放行 8036/8400 + 标量跨步读反转慢</h4>
+                <p>去掉 <code>rknn_outputs_get</code>（<code>3.131 ms</code>）后，INT8 单核标量零拷贝总耗时反而从 <code>24.773 ms</code> 退化到 <code>37.188 ms</code>（<code>post_p50=16.717 ms</code>）。定位发现 80 类量化底噪累加使 <strong>8036/8400（95.7%）</strong> 锚点通过预筛（FP16 仅 <code>51/8400</code>），标量跨步离散读破坏缓存局部性；改用 NEON <code>vld1q_s8</code> 连续读取 <code>c2=16</code> 通道块 + <code>vmaxvq_s8</code> 后压至 <strong>1.415 ms</strong>。</p>
+              </div>
+              <div class="callout">
+                <h4>排障 2 · OpenCL UMA <code>dispatch</code> 拐点与 TSan <code>libmali</code> 误报</h4>
+                <p>Mali-G610 <code>half4</code> 在 <code>N=30</code> 下纯 kernel 仅 <strong>4.3973 ms</strong>（快于 NEON full <code>6.8327 ms</code>），但未接入 <code>cl_arm_import_memory_dma_buf</code> 前 host <code>map/memcpy</code> 占 <strong>3.3004 ms</strong>，拉升总耗时至 <code>7.7233 ms</code>。另 TSan 下 <code>test_mask_kernels</code> 断言全通过，仅闭源未插桩 <code>libmali.so.1</code> 退出时报 <code>thread leak</code>。</p>
+              </div>
+              <div class="callout">
+                <h4>排障 3 · DMA-BUF 输出 Cache 一致性同步</h4>
+                <p>NPU 通过 DMA 写回结果不会自动使全部 CPU Cache 行失效；读取零拷贝输出前必须调用 <code>rknn_mem_sync(ctx, mem, RKNN_MEMORY_SYNC_FROM_DEVICE)</code>（实测 INT8 <code>0.416 ms</code> / FP16 <code>1.051 ms</code>）。ASan/LSan 跑完 <code>det</code> 30 轮 + <code>seg</code> 20 轮确认 <strong>0 泄漏</strong>。</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="tab-panel" data-panel-group="m7-deep" id="panel-m7-det">
+          <div class="panel">
+            <div id="m7DetChartMount"></div>
+            <div id="m7ReplayMount"></div>
+          </div>
+        </div>
+
+        <div class="tab-panel" data-panel-group="m7-deep" id="panel-m7-seg">
+          <div class="panel">
+            <div id="m7SegChartMount"></div>
+          </div>
+        </div>
+
+        <div class="tab-panel" data-panel-group="m7-deep" id="panel-m7-notes">
+          <div class="panel">
+            <div class="m3-pitch-box">
+              <span class="pitch-label">M7 60 秒面试口播稿（NC1HWC2 零拷贝 + NEON + YOLOv8n-seg）</span>
+              <div>“M7 我在单块 RK3588S 上用隔离运行时 <code>librknnrt v2.3.2</code> 把输出侧也做成了零拷贝。踩的第一个深坑是：去掉 <code>rknn_outputs_get</code>（3.13 ms）后，标量直读 <code>NC1HWC2</code> 竟然把后处理从 2.21 ms 拖慢到 16.72 ms。查下来是 INT8 <code>ReduceSum</code> 量化底噪累加让 8036/8400（95.7%）个锚点穿透了预筛，标量跨步离散读打爆了 Cache。于是我改用 ARMv8.2 NEON <code>vld1q_s8</code> 一次抓连续 16 字节 <code>c2</code> 通道块配合 <code>vmaxvq_s8</code> 寄存器归约，把后处理压到 1.415 ms，单核冲到 <strong>45.467 FPS</strong>；3 核池从 132.5 升到 <strong>152.482 FPS</strong> 且整机 CPU 直降 <strong>33 个百分点</strong>（1080P 300 帧回放 <strong>135.354 FPS</strong>），31 张零重叠 COCO 图校验 <code>min_iou=0.999998</code>。分割侧我横向对比了 Scalar、NEON 4×8 Tiled GEMM 与 Mali-G610 <code>half4</code> OpenCL：<code>N=30</code> 时 GPU kernel 只要 4.40 ms，但未导入 DMA-BUF 前 <code>map/memcpy</code> dispatch 占了 3.30 ms，因此生产默认选择了 <strong>3.5588 ms</strong> 的 NEON ROI 路径。”</div>
+            </div>
+
+            <div class="m710-table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>题号</th>
+                    <th>M7 面试高频追问（共 8 题）</th>
+                    <th>关键实测锚点</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr><td><a href="#/interview/q79"><code>Q79</code></a></td><td>标量零拷贝为何反而变慢（37.19 vs 24.77 ms）？</td><td><code>8036/8400</code> + <code>NC1HWC2</code> 跨步读 → NEON <code>1.415 ms</code></td></tr>
+                  <tr><td><a href="#/interview/q80"><code>Q80</code></a></td><td>为何同一模型 FP16 几乎无 <code>score_sum</code> 预筛失效？</td><td>FP16 仅 <code>51/8400 (0.61%)</code> vs INT8 <code>8036/8400</code></td></tr>
+                  <tr><td><a href="#/interview/q81"><code>Q81</code></a></td><td>3 核 NPU 池下零拷贝 + NEON 真实收益多大？</td><td><code>132.506 → 152.482 FPS (+15.1%)</code>, CPU <code>−33.0 pp</code></td></tr>
+                  <tr><td><a href="#/interview/q82"><code>Q82</code></a></td><td>1080P H.264 硬解 + RGA3 + NPU 全链路回放指标？</td><td>300 帧 <code>135.354 FPS</code>, <code>e2e_p50=21.600 ms</code>, <code>p99=26.621 ms</code></td></tr>
+                  <tr><td><a href="#/interview/q83"><code>Q83</code></a></td><td><code>rknn_mem_sync(FROM_DEVICE)</code> 是否必需？开销多大？</td><td>必需防脏 Cache；INT8 <code>0.416 ms</code> / FP16 <code>1.051 ms</code></td></tr>
+                  <tr><td><a href="#/interview/q84"><code>Q84</code></a></td><td>Mali-G610 OpenCL <code>half4</code> 掩码精度损失多少？</td><td><code>cos=1.0000</code>, <code>iou=0.9991–0.9996</code></td></tr>
+                  <tr><td><a href="#/interview/q85"><code>Q85</code></a></td><td>GPU <code>N=30</code> kernel 更快，为何默认选 NEON ROI？</td><td><code>dispatch 3.3004 ms</code> 抵消优势；ROI NEON <code>3.5588 ms</code></td></tr>
+                  <tr><td><a href="#/interview/q86"><code>Q86</code></a></td><td>31 图 COCO Parity 如何避免“单图蒙对”？</td><td>161 / 168 框 <code>count_mismatch=0, min_iou=0.999998</code></td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="m710-anchor-bar" id="m7AnchorsBar">
+              <a class="m710-anchor-pill is-note" href="../M7_OPERATOR_AND_ZEROCOPY_NOTES.md">📄 M7_OPERATOR_AND_ZEROCOPY_NOTES.md</a>
+              <a class="m710-anchor-pill is-note" href="../BENCHMARK_M7_M10.md">📊 BENCHMARK_M7_M10.md</a>
+              <a class="m710-anchor-pill" href="../../models/m7_models_manifest.json">m7_models_manifest.json</a>
+              <a class="m710-anchor-pill" href="../../src/inference/tensor_view.hpp">tensor_view.hpp</a>
+              <a class="m710-anchor-pill" href="../../src/inference/rknn_detector.cpp">rknn_detector.cpp</a>
+              <a class="m710-anchor-pill" href="../../src/inference/rknn_segmenter.cpp">rknn_segmenter.cpp</a>
+              <a class="m710-anchor-pill" href="../../src/kernels/neon_postprocess.cpp">neon_postprocess.cpp</a>
+              <a class="m710-anchor-pill" href="../../src/kernels/mask_gemm.cpp">mask_gemm.cpp</a>
+              <a class="m710-anchor-pill" href="../../src/kernels/opencl_mask_gemm.cpp">opencl_mask_gemm.cpp</a>
+              <a class="m710-anchor-pill" href="../../src/pipeline/replay_bench_main.cpp">replay_bench_main.cpp</a>
+              <a class="m710-anchor-pill" href="../../tests/test_neon_postprocess.cpp">test_neon_postprocess.cpp</a>
+              <a class="m710-anchor-pill" href="../../tests/test_mask_kernels.cpp">test_mask_kernels.cpp</a>
+              <a class="m710-anchor-pill" href="../../scripts/check_m7_parity.py">check_m7_parity.py</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- M8: YOLOv8n Graph Surgery, CLIP-ViT-B/32 Hybrid Quantization & ARMv8.2 DotProd VectorIndex -->
+    <section id="m8-surgery" class="section section-alt">
+      <div class="container">
+        <div class="section-head">
+          <h2>M8 单板深化：ONNX 图手术 · <code>CLIP-ViT-B/32</code> 混合量化 · ARMv8.2 <code>vdotq_s32</code> 检索</h2>
+          <p>分支 <code>feat/single-board-edgeinfer</code>（<code>099cfbb</code>）· 彻底消灭 M7 遗留的 INT8 <code>score_sum</code> 底噪问题，攻克 ViT 量化坍缩，并用 <code>vdotq_s32</code> 打穿 50,000 向量 DDR Roofline。</p>
+        </div>
+
+        <div class="m5-closure-banner">
+          <strong>M8 核心突破（✅ 已完成 · ASan/TSan <code>test_vector_index</code> + 板端 <code>ev_clip_bench</code> 0 泄漏）</strong>：
+          把 <code>ReduceSum</code> 改写为 <code>ReduceMax</code> 虽压降预筛至 <code>40/8400</code>，却触发 <strong>NPU→CPU 回退</strong>使 3 核暴跌至 <code>96.310 FPS</code>；最终裁剪 3 个分支落地 <strong>6 输出纯 NPU + NEON 归约（<code>yolov8n_6out_i8.rknn</code>）</strong>，3 核冲上 <strong>158.227 FPS（CPU 60.300%）</strong>。<code>CLIP-ViT-B/32</code> 揭示散点 <code>hybrid</code> 重量化边界反降 <code>cos_mean=0.7733</code>，改为结构化 <code>hyb_norm</code>（28 层）恢复 <strong><code>R@1_i8dot=73.6%（COCO 1k 校后）</code></strong>；<code>vdotq_s32</code> 在 <code>M=50,000</code> 仅 <strong>1793.12 µs（3.81× / 12.80×）</strong>。
+        </div>
+
+        <div class="m3-kpi-strip">
+          <div class="m3-kpi-card accent-emerald">
+            <div class="m3-kpi-label">YOLOv8n 6-out 纯 NPU 3-Core</div>
+            <div class="m3-kpi-val">158.227 <span>FPS</span></div>
+            <div class="m3-kpi-sub">frame_p50 18.595 ms · p99 22.522 ms · CPU 60.300%</div>
+          </div>
+          <div class="m3-kpi-card accent-blue">
+            <div class="m3-kpi-label">CLIP-ViT hyb_norm (28 层)</div>
+            <div class="m3-kpi-val">73.6%（COCO 1k 校后） <span>R@1</span></div>
+            <div class="m3-kpi-sub">run_p50 92.8983 ms (1.77× vs FP16) · R@5 100%</div>
+          </div>
+          <div class="m3-kpi-card accent-amber">
+            <div class="m3-kpi-label">VectorIndex M=50,000 DotProd</div>
+            <div class="m3-kpi-val">1.793 <span>ms</span></div>
+            <div class="m3-kpi-sub">3.81× vs NEON FP32 · 12.80× vs 标量 · BW 14.39 GB/s</div>
+          </div>
+          <div class="m3-kpi-card accent-ink">
+            <div class="m3-kpi-label">VectorIndex INT8 内存压缩</div>
+            <div class="m3-kpi-val">24.60 <span>MiB</span></div>
+            <div class="m3-kpi-sub">FP32 97.66 MiB → 缩 3.97× · top5 96.40%</div>
+          </div>
+        </div>
+
+        <div class="tabs" data-tab-group="m8-deep" role="tablist" aria-label="M8 图手术与 ViT 及向量检索切换">
+          <button class="tab active" role="tab" aria-selected="true" data-tab="m8-yolo">1. YOLOv8n 四代图手术演进</button>
+          <button class="tab" role="tab" aria-selected="false" data-tab="m8-clip">2. CLIP-ViT 混合量化与 225 层敏感度</button>
+          <button class="tab" role="tab" aria-selected="false" data-tab="m8-vector">3. ARMv8.2 vdotq_s32 DDR Roofline</button>
+          <button class="tab" role="tab" aria-selected="false" data-tab="m8-notes">4. 60s 口播 · 8 追问 · 源码锚点</button>
+        </div>
+
+        <div class="tab-panel active" data-panel-group="m8-deep" id="panel-m8-yolo">
+          <div class="panel">
+            <div id="m8SurgeryChartMount"></div>
+            <div class="m710-highlight-box is-amber">
+              <strong>实机排障 1 · <code>ReduceMax(axis=1)</code> 触发 NPU→CPU 回退与“只锁内部 FP16”边界</strong>：把 3 组 <code>Clip(ReduceSum)</code> 改为 <code>ReduceMax</code> 后 <code>after_sum</code> 从 <code>8036</code> 降到 <code>40</code>（<code>post_p50=0.182 ms</code>），但 NPU 将 80 通道 <code>ReduceMax</code> 回退 CPU，导致 3 核吞吐暴跌至 <code>96.310 FPS</code>（CPU <code>152.670%</code>）。另验证 <code>maxhead_hybrid_i8</code> 仅内部固定 3 个 <code>cv3.{0,1,2}.1/conv</code> 为 FP16、9 输出仍保持 INT8，<code>out_p50=0.099 ms</code>，成功规避了 M6 暴露 FP16 输出导致的 <code>~10 ms</code> 惩罚。最终通过 <strong>6 输出裁剪 + NEON <code>scan_i8_nc1hwc2_c2_16_neon</code></strong> 达成全局最优 <strong>158.227 FPS</strong>。
+            </div>
+          </div>
+        </div>
+
+        <div class="tab-panel" data-panel-group="m8-deep" id="panel-m8-clip">
+          <div class="panel">
+            <div id="m8ClipChartMount"></div>
+            <div class="m710-highlight-box is-emerald">
+              <strong>实机排障 2 · ViT 散点 <code>hybrid</code> 为何反降余弦均值至 0.7733？</strong>：Simulator 225 层分析显示纯 INT8 到 <code>image_embeds</code> 的 <code>entire_cos=0.56074</code>。初版 <code>hybrid</code> 按单层排名前 26 位散点固定，在计算图内切出大量 <code>INT8↔FP16</code> 重量化边界，反而引入额外截断误差（<code>cos_mean 0.8179→0.7733</code>，耗时升至 <code>95.1181 ms</code>）；改为 <code>hyb_norm</code> 系统性固定全部 24 个 <code>LayerNorm</code> + 首尾归一化与投影（28 层）后，<code>run_p50</code> 降至 <strong>92.8983 ms</strong>，<code>cos_mean</code> 回升至 <strong>0.8195</strong>，<code>R@1_i8dot</code> 恢复至 <strong>73.6%（COCO 1k 校后）</strong>。
+            </div>
+          </div>
+        </div>
+
+        <div class="tab-panel" data-panel-group="m8-deep" id="panel-m8-vector">
+          <div class="panel">
+            <div id="m8VectorChartMount"></div>
+          </div>
+        </div>
+
+        <div class="tab-panel" data-panel-group="m8-deep" id="panel-m8-notes">
+          <div class="panel">
+            <div class="m3-pitch-box">
+              <span class="pitch-label">M8 60 秒面试口播稿（图手术 + CLIP-ViT hyb_norm + DotProd Roofline）</span>
+              <div>“M8 完成了三条端侧核心链路。第一是 <strong>YOLOv8n 图手术</strong>：我们想消灭 <code>ReduceSum</code> 的 8036/8400 误放行，先试了 <code>ReduceMax</code>，虽然预筛降到 40 但触发 NPU→CPU 回退，3 核掉到 96 FPS；随后证伪了内部 FP16 不会引起 M6 那种 +10 ms 输出惩罚（<code>out_p50</code> 仅 0.099 ms）；最终干脆裁剪掉 3 个预筛分支做成 <strong>6 输出纯 NPU</strong>，用 NEON 5 条 <code>vld1q_s8</code> 直接在 <code>NC1HWC2</code> 上做寄存器归约，3 核推至 <strong>158.227 FPS</strong>、CPU 降到 60.3%。第二是 <strong>CLIP-ViT-B/32</strong> 混合量化，避开散点固定制造重量化边界的坑，结构化锁住全部 24 个 LayerNorm 与投影共 28 层，把 <code>R@1_i8dot</code> 从 86.67% 恢复到 <strong>73.6%（COCO 1k 校后）</strong>（92.9 ms）。第三是用 ARMv8.2 <code>vdotq_s32</code> 实现 512 维 L2 归一化向量库，在 50,000 向量 DDR Roofline 区（~14.4–15.0 GB/s）靠 4:2:1 字节比实现 <strong>3.81×（1.793 ms，相对标量 12.80×）</strong>。”</div>
+            </div>
+
+            <div class="m710-table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>题号</th>
+                    <th>M8 面试高频追问（共 8 题）</th>
+                    <th>关键实测锚点</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr><td><a href="#/interview/q87"><code>Q87</code></a></td><td>YOLOv8n INT8 <code>score_sum</code> 为何放行 8036/8400？</td><td>80 通道低分零点与舍入误差线性累加越阈</td></tr>
+                  <tr><td><a href="#/interview/q88"><code>Q88</code></a></td><td><code>ReduceMax</code> 把预筛压到 40 为何反而不能用？</td><td>NPU→CPU 回退，3 核 <code>153.014→96.310 FPS</code>, CPU <code>152.67%</code></td></tr>
+                  <tr><td><a href="#/interview/q89"><code>Q89</code></a></td><td><code>maxhead_hybrid_i8</code> 为何没触发 +10 ms 输出惩罚？</td><td>仅锁 3 个内部卷积 FP16，9 输出保持 INT8 (<code>out=0.099 ms</code>)</td></tr>
+                  <tr><td><a href="#/interview/q90"><code>Q90</code></a></td><td>最终 <code>yolov8n_6out_i8</code> 为何更快、CPU 更省？</td><td>纯 NPU 无回退 + <code>5×vld1q_s8</code> 归约，<strong>158.227 FPS / 60.3%</strong></td></tr>
+                  <tr><td><a href="#/interview/q91"><code>Q91</code></a></td><td><code>CLIP-ViT-B/32</code> 纯 INT8 坍缩根因是什么？</td><td><code>exNorm</code> + 残差 <code>Add</code>，Simulator <code>entire_cos=0.56074</code></td></tr>
+                  <tr><td><a href="#/interview/q92"><code>Q92</code></a></td><td>为何散点 <code>hybrid</code> 反而把余弦拉到 0.7733？</td><td>频繁 <code>INT8↔FP16</code> 边界截断；<code>hyb_norm</code> 28 层恢复 <code>73.6%（COCO 1k 校后）</code></td></tr>
+                  <tr><td><a href="#/interview/q93"><code>Q93</code></a></td><td><code>vdotq_s32</code> 检索提速 3.81× 的物理瓶颈是什么？</td><td>DDR <code>14.4–15.0 GB/s</code> 上限 + 4:2:1 字节比（<code>97.66→24.60 MiB</code>）</td></tr>
+                  <tr><td><a href="#/interview/q94"><code>Q94</code></a></td><td><code>VectorIndex</code> 如何保证跨平台与并发安全？</td><td>L2 归一化 + NaN/Inf + HWCAP 探测 + Release/ASan/TSan 全过</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="m710-anchor-bar">
+              <a class="m710-anchor-pill is-note" href="../M8_GRAPH_SURGERY_AND_VIT_NOTES.md">📄 M8_GRAPH_SURGERY_AND_VIT_NOTES.md</a>
+              <a class="m710-anchor-pill" href="../../models/m8_models_manifest.json">m8_models_manifest.json</a>
+              <a class="m710-anchor-pill" href="../../scripts/onnx_surgery_yolov8.py">onnx_surgery_yolov8.py</a>
+              <a class="m710-anchor-pill" href="../../scripts/export_clip_rknn.py">export_clip_rknn.py</a>
+              <a class="m710-anchor-pill" href="../../scripts/prepare_clip_queries.py">prepare_clip_queries.py</a>
+              <a class="m710-anchor-pill" href="../../src/kernels/neon_postprocess.cpp">neon_postprocess.cpp</a>
+              <a class="m710-anchor-pill" href="../../src/kernels/vector_index.cpp">vector_index.cpp</a>
+              <a class="m710-anchor-pill" href="../../src/inference/rknn_clip.cpp">rknn_clip.cpp</a>
+              <a class="m710-anchor-pill" href="../../src/inference/clip_bench_main.cpp">clip_bench_main.cpp</a>
+              <a class="m710-anchor-pill" href="../../tests/test_vector_index.cpp">test_vector_index.cpp</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- M9: SCM_RIGHTS dma-buf Zero-Copy IPC & RKLLM LPDDR4X Roofline Bandwidth Wall -->
+    <section id="m9-llm-ipc" class="section">
+      <div class="container">
+        <div class="section-head">
+          <h2>M9 单板深化：<code>SCM_RIGHTS</code> <code>dma-buf</code> 零拷贝 IPC 与 RKLLM Roofline 访存瓶颈</h2>
+          <p>分支 <code>feat/single-board-edgeinfer</code>（<code>b22d22e</code>）· 隔离运行时 <code>librkllmrt.so v1.2.1</code>（<code>EV_RKLLM_ROOT + RPATH</code>）· 用跨进程零拷贝连接检测与大模型，用 <code>DMC × NPU</code> 交叉扫频实证端侧 LLM 物理访存瓶颈。</p>
+        </div>
+
+        <div class="m5-closure-banner">
+          <strong>M9 核心突破（✅ 已完成 · <code>test_dmabuf_ipc</code> Release / ASan+LSan / TSan 1000 轮 0 泄漏）</strong>：
+          1080P NV12 帧（<code>4,177,920 B</code>）经 <code>AF_UNIX SCM_RIGHTS</code> 跨进程零拷贝传递，实测 <strong><code>rtt_p50=0.393 ms</code></strong>（<code>copied_bytes=0</code>，较 <code>tmpfs_jpeg 43.133 ms</code> 提速 <strong>26.5×–324.1×（HW，已复测）</strong>）；隔离部署 <code>Qwen2.5-0.5B/1.5B</code> 测得 <code>W8A8_G128</code> Prefill 折损 <code>−45.15%..−51.51%</code>，并通过受控 <code>DMC × NPU</code> 扫频精准锁死 <code>1.5B W8A8</code> 的 LPDDR4X 硬访存瓶颈 <strong><code>15.84 GB/s（100 Hz DMC 实测）</code></strong>（<code>NPU 700→1000 MHz</code> 仅 <code>+1.54%</code>）。
+        </div>
+
+        <div class="m3-kpi-strip">
+          <div class="m3-kpi-card accent-emerald">
+            <div class="m3-kpi-label">1080P NV12 跨进程 RTT</div>
+            <div class="m3-kpi-val">0.393 <span>ms</span></div>
+            <div class="m3-kpi-sub">send_p50 0.025 ms · 快 26.5×–324.1×（HW，已复测） vs tmpfs_jpeg (43.133 ms)</div>
+          </div>
+          <div class="m3-kpi-card accent-blue">
+            <div class="m3-kpi-label">Qwen2.5-1.5B LPDDR4X 访存瓶颈</div>
+            <div class="m3-kpi-val">19.91 <span>GB/s</span></div>
+            <div class="m3-kpi-sub">范围 15.84 GB/s（100 Hz DMC 实测） · 理论 29.57 GB/s 的 66%–68%</div>
+          </div>
+          <div class="m3-kpi-card accent-amber">
+            <div class="m3-kpi-label">DMC=528 MHz 带宽利用率</div>
+            <div class="m3-kpi-val">73.2<span>%</span></div>
+            <div class="m3-kpi-sub">1.5B 3.814 tok/s · 0.5B 9.232 tok/s (2.42× ≈ 重量比 2.58×)</div>
+          </div>
+          <div class="m3-kpi-card accent-ink">
+            <div class="m3-kpi-label">W8A8_G128 vs W8A8 折损</div>
+            <div class="m3-kpi-val">-51.5<span>%</span></div>
+            <div class="m3-kpi-sub">体积仅 +9.11% · Prefill -45%~-52% · Decode -24%~-26%</div>
+          </div>
+        </div>
+
+        <div class="tabs" data-tab-group="m9-deep" role="tablist" aria-label="M9 零拷贝 IPC 与 RKLLM Roofline 切换">
+          <button class="tab active" role="tab" aria-selected="true" data-tab="m9-ipc">1. SCM_RIGHTS dma-buf 零拷贝 IPC</button>
+          <button class="tab" role="tab" aria-selected="false" data-tab="m9-matrix">2. 3 模型 × 3 长度矩阵 (W8A8 vs G128)</button>
+          <button class="tab" role="tab" aria-selected="false" data-tab="m9-roofline">3. DMC × NPU Roofline 扫频与访存瓶颈</button>
+          <button class="tab" role="tab" aria-selected="false" data-tab="m9-notes">4. 60s 口播 · 8 追问 · 源码锚点</button>
+        </div>
+
+        <div class="tab-panel active" data-panel-group="m9-deep" id="panel-m9-ipc">
+          <div class="panel">
+            <div id="m9IpcMount"></div>
+            <div class="callout-grid" style="margin-top: 14px;">
+              <div class="callout">
+                <h4>排障 1 · 分离逐比特 CRC32，避免淹没 0.393 ms IPC 延迟</h4>
+                <p>朴素无查表逐比特 <code>sample_y_crc32()</code> 在 1080P 上会产生毫秒级 CPU 计算耗时。<code>dmabuf_ipc_bench_main.cpp</code> 仅在前 <code>warmup=20</code> 帧开启全校验确认 <strong><code>crc_mismatches=0</code></strong>，正式 100 帧仅执行 <code>DMA_BUF_IOCTL_SYNC</code> 与首字/中心页触达，测得真实 IPC 通道开销；接收端配 <code>MSG_CMSG_CLOEXEC</code> 并即时回收异常 fd，1000 轮 0 泄漏。</p>
+              </div>
+              <div class="callout">
+                <h4>排障 2 · 隔离运行时保护系统 <code>librknnrt.so v1.5.0</code></h4>
+                <p>通过 CMake <code>EV_RKLLM_ROOT</code> + <code>RPATH</code> 隔离部署 <code>librkllmrt.so v1.2.1</code>，每次扫频脚本前后自动核对系统 <code>/lib/librknnrt.so v1.5.0</code> SHA-256（<code>c525301f...</code>）与 <code>devfreq</code> 频率恢复日志，确保双轨工程互不污染。</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="tab-panel" data-panel-group="m9-deep" id="panel-m9-matrix">
+          <div class="panel">
+            <div id="m9MatrixChartMount"></div>
+          </div>
+        </div>
+
+        <div class="tab-panel" data-panel-group="m9-deep" id="panel-m9-roofline">
+          <div class="panel">
+            <div id="m9RooflineChartMount"></div>
+          </div>
+        </div>
+
+        <div class="tab-panel" data-panel-group="m9-deep" id="panel-m9-notes">
+          <div class="panel">
+            <div class="m3-pitch-box">
+              <span class="pitch-label">M9 60 秒面试口播稿（SCM_RIGHTS 零拷贝 IPC + RKLLM Roofline 访存瓶颈）</span>
+              <div>“M9 解决检测进程和大模型进程间如何零拷贝传图，以及 RK3588 跑端侧 LLM 到底卡在哪。进程通信侧我写了 <code>AF_UNIX SCM_RIGHTS</code> 传 <code>dma-buf fd</code> 配 64B POD 头和 <code>DMA_BUF_IOCTL_SYNC</code>，内核只把接收方 fd 指向同一个 <code>struct file</code>，1080P <code>4.18 MB</code> 帧往返 <strong>0.393 ms（0 B 拷贝）</strong>，比走 <code>/tmp</code> JPEG 快了 <strong>26.5–324.1 倍</strong>，1000 轮 ASan/TSan 0 泄漏。大模型侧我隔离部署了 <code>librkllmrt v1.2.1</code> 测出两个反直觉结论：一是 <code>W8A8_G128</code> 体积只大 9.1%，但细粒度反量化打断了矩阵流水，Prefill 暴跌 45–52%、Decode 跌 24–26%；二是受控 <code>DMC×NPU</code> 扫频下，<code>Qwen2.5-1.5B</code> 在 DMC 1848 MHz 时把 NPU 从 700 拉到 1000 MHz 仅提速 <strong>1.54%</strong>，实测有效带宽锁定在 <strong>15.84 GB/s（100 Hz DMC 实测）</strong>（64-bit LPDDR4X 理论峰值的 67%），说明 Decode 完全是访存瓶颈；而在 NPU 300 MHz 会掉回算力墙（5.825 tok/s），所以 <strong>700 MHz 才是最佳能效拐点</strong>。”</div>
+            </div>
+
+            <div class="m710-table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>题号</th>
+                    <th>M9 面试高频追问（共 8 题）</th>
+                    <th>关键实测锚点</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr><td><a href="#/interview/q95"><code>Q95</code></a></td><td>为何必须用 <code>SCM_RIGHTS</code> 而非直接传 fd 整数？</td><td>内核复制指向同一 <code>struct file</code>，<code>copied_bytes=0</code></td></tr>
+                  <tr><td><a href="#/interview/q96"><code>Q96</code></a></td><td>收到 <code>dma-buf fd</code> 并 <code>mmap</code> 后为何要 <code>IOCTL_SYNC</code>？</td><td>硬件 DMA 绕过 CPU Cache，需先失效再读</td></tr>
+                  <tr><td><a href="#/interview/q97"><code>Q97</code></a></td><td>生产端立刻销毁 <code>FrameBuffer</code> 会让消费端野指针吗？</td><td>内核 <code>struct file</code> 引用计数保活物理页</td></tr>
+                  <tr><td><a href="#/interview/q98"><code>Q98</code></a></td><td><code>26.5×–324.1×（HW，已复测）</code> RTT 加速怎么测？CRC 为何放 <code>warmup</code>？</td><td><code>0.393 ms vs 43.133 ms</code>；避免逐比特 CRC 淹没 IPC</td></tr>
+                  <tr><td><a href="#/interview/q99"><code>Q99</code></a></td><td><code>W8A8_G128</code> 体积仅 +9.11% 为何推理慢这么多？</td><td>Prefill <code>−45%..−52%</code>, Decode <code>−24%..−26%</code></td></tr>
+                  <tr><td><a href="#/interview/q100"><code>Q100</code></a></td><td>怎么证明 1.5B Decode 卡在 LPDDR4X 访存瓶颈？</td><td>NPU 700→1000 MHz 仅 <code>+1.54%</code>; DMC 528→1848 <code>2.54×</code></td></tr>
+                  <tr><td><a href="#/interview/q101"><code>Q101</code></a></td><td>0.5B vs 1.5B 如何验证 Roofline 模型？</td><td>重量比 <code>2.58×</code> vs DMC 528 速度比 <code>2.42×</code></td></tr>
+                  <tr><td><a href="#/interview/q102"><code>Q102</code></a></td><td>既然 700→1000 无增益，为何不能降到 300 MHz？</td><td>300 MHz 退回算力受限（<code>5.825 tok/s, 40.28%</code>）</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="m710-anchor-bar">
+              <a class="m710-anchor-pill is-note" href="../M9_RKLLM_ROOFLINE_AND_IPC_NOTES.md">📄 M9_RKLLM_ROOFLINE_AND_IPC_NOTES.md</a>
+              <a class="m710-anchor-pill" href="../../models/m9_models_manifest.json">m9_models_manifest.json</a>
+              <a class="m710-anchor-pill" href="../../src/common/dma_buf_sync.hpp">dma_buf_sync.hpp</a>
+              <a class="m710-anchor-pill" href="../../src/common/frame_buffer.hpp">frame_buffer.hpp</a>
+              <a class="m710-anchor-pill" href="../../src/ipc/dmabuf_ipc.hpp">dmabuf_ipc.hpp</a>
+              <a class="m710-anchor-pill" href="../../src/ipc/dmabuf_ipc.cpp">dmabuf_ipc.cpp</a>
+              <a class="m710-anchor-pill" href="../../src/ipc/dmabuf_ipc_bench_main.cpp">dmabuf_ipc_bench_main.cpp</a>
+              <a class="m710-anchor-pill" href="../../src/inference/rkllm_runner.hpp">rkllm_runner.hpp</a>
+              <a class="m710-anchor-pill" href="../../src/inference/rkllm_runner.cpp">rkllm_runner.cpp</a>
+              <a class="m710-anchor-pill" href="../../src/inference/rkllm_bench_main.cpp">rkllm_bench_main.cpp</a>
+              <a class="m710-anchor-pill" href="../../tests/test_dmabuf_ipc.cpp">test_dmabuf_ipc.cpp</a>
+              <a class="m710-anchor-pill" href="../../scripts/run_m9_benchmarks.sh">run_m9_benchmarks.sh</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- M10: Perfetto Full-Stack Flight Recorder & Heterogeneous NPU/DMC QoS Scheduler -->
+    <section id="m10-qos" class="section section-alt">
+      <div class="container">
+        <div class="section-head">
+          <h2>M10 单板深化：Perfetto 全栈飞行记录仪与单芯片异构 QoS 调度</h2>
+          <p>分支 <code>feat/single-board-edgeinfer</code>（<code>71aa7e6</code>）· 将 60 FPS 1080P 实时检测与 <code>Qwen2.5-1.5B</code> 同板共部署，打造无锁跨进程观测系统并量化调度收益与硬件边界。</p>
+        </div>
+
+        <div class="m5-closure-banner">
+          <strong>M10 核心突破（✅ 已完成 · Release / ASan / TSan <code>19/19 CTest</code> 全通过，0 竞态 0 泄漏）</strong>：
+          自研无锁 POSIX Shm <code>FlightRecorder</code>（<code>alignas(64)</code> + <code>CAS</code> + 6×<code>atomic&lt;uint64_t&gt;</code> seqlock）并修复 TSan 4×50k 回绕竞态；<code>ev_probe</code> 揪出 <code>/proc/stat 220.1 µs</code> 瓶颈并分频降至 <strong><code>0.7332%</code></strong> 单核（共部署线程级 <code>0.461%–0.529%</code>）；在 7 组共部署消融中，<strong><code>policy_c_adaptive</code></strong> 将 <code>miss25_pct</code> 从 <code>89.318%</code> 压至 <strong><code>29.5%（policy_b，已复测）</code>（89.5%→29.5%，Holm 校正后）</strong>、<code>e2e_p99</code> 降 <code>4.57 ms</code>，同时保留 <code>6.022 tok/s</code>（<strong>90.8%</strong> LLM 吞吐）。
+        </div>
+
+        <div class="m3-kpi-strip">
+          <div class="m3-kpi-card accent-emerald">
+            <div class="m3-kpi-label">ev_probe 50 Hz 独立开销</div>
+            <div class="m3-kpi-val">0.7332<span>%</span></div>
+            <div class="m3-kpi-sub">分频前 1.4224% · 共部署线程级 0.461%–0.529%</div>
+          </div>
+          <div class="m3-kpi-card accent-blue">
+            <div class="m3-kpi-label">policy_c_adaptive 超时率</div>
+            <div class="m3-kpi-val">29.5<span>%</span></div>
+            <div class="m3-kpi-sub">policy_a 89.318% → 89.5%→29.5%（policy_b） · rt_dropped = 0</div>
+          </div>
+          <div class="m3-kpi-card accent-amber">
+            <div class="m3-kpi-label">共部署 LLM 吞吐保留率</div>
+            <div class="m3-kpi-val">90.8<span>%</span></div>
+            <div class="m3-kpi-sub">6.022 tok/s (policy_a 6.635) · e2e_p99 −4.57 ms</div>
+          </div>
+          <div class="m3-kpi-card accent-ink">
+            <div class="m3-kpi-label">全项目 CTest / Sanitizer</div>
+            <div class="m3-kpi-val">16 / 16 <span>PASS</span></div>
+            <div class="m3-kpi-sub">Release 0 警告 · ASan 0 泄漏 · TSan 0 data race</div>
+          </div>
+        </div>
+
+        <div class="tabs" data-tab-group="m10-deep" role="tablist" aria-label="M10 飞行记录仪与异构 QoS 调度切换">
+          <button class="tab active" role="tab" aria-selected="true" data-tab="m10-probe">1. FlightRecorder 无锁环与 ev_probe 开销</button>
+          <button class="tab" role="tab" aria-selected="false" data-tab="m10-qos-ablation">2. 7 组异构共部署 QoS 消融实验</button>
+          <button class="tab" role="tab" aria-selected="false" data-tab="m10-perfetto">3. Perfetto 跨轨道归因与硬件边界</button>
+          <button class="tab" role="tab" aria-selected="false" data-tab="m10-notes">4. 60s 口播 · 8 追问 · 源码锚点</button>
+        </div>
+
+        <div class="tab-panel active" data-panel-group="m10-deep" id="panel-m10-probe">
+          <div class="panel">
+            <div id="m10ProbeChartMount"></div>
+            <div class="callout-grid" style="margin-top: 14px;">
+              <div class="callout">
+                <h4>排障 1 · TSan 4×50k 高速回绕 data race 修复</h4>
+                <p>8192 槽位、4 线程各写 50,000 条触发高频套圈回绕时，旧版非原子结构体 <code>payload</code> + 仅累加 <code>seq</code> 导致竞争与 TSan 告警。改为 <code>alignas(64)</code> 防伪共享 + <strong><code>CAS</code> 排他抢占奇数写态</strong>（失败即丢弃绝不阻塞）+ <strong><code>6 × std::atomic&lt;uint64_t&gt;</code></strong> seqlock 后，ASan/LSan 与 TSan 均 0 告警通过（<strong>16/16</strong> CTest）。</p>
+              </div>
+              <div class="callout">
+                <h4>排障 2 · 为何 <code>/proc/stat</code> 吃掉原 50 Hz 开销的 91%？</h4>
+                <p>逐节点实测 <code>pread(..., 0)</code> 耗时：<code>/proc/stat</code> 达 <strong><code>220.1 µs</code></strong>（内核每次遍历全核统计与数百项中断表），远高于 <code>rknpu/load</code>（<code>8.7 µs</code>）与 <code>dmc/load</code>（<code>7.2 µs</code>）。用 <code>slow_div=10</code> 将 4 个慢变节点降至 5 Hz、保留 NPU/DMC 50 Hz 后，独立开销直接减半至 <strong><code>0.7332%</code></strong>。</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="tab-panel" data-panel-group="m10-deep" id="panel-m10-qos-ablation">
+          <div class="panel">
+            <div id="m10QosChartMount"></div>
+            <div class="m710-highlight-box is-amber">
+              <strong>排障 3 · RKLLM <code>enabled_cpus_num &gt;= npu_core_num</code> 硬约束</strong>：预编译 <code>Qwen2.5-1.5B</code> 写死 <code>npu_core_num=3</code>，尝试传 <code>enabled_cpus_num=2</code> 会让 <code>rkllm_init()</code> 直接失败。因此 M10 采用 <code>fork()</code> 进程隔离：实时检测 2-worker 固定 NPU <code>Core0/1</code> + A76 <code>CPU4/5 SCHED_FIFO prio 50</code>（<code>post_p50</code> 骤降至 <strong>0.235 ms</strong>，快 <code>3.8×</code>），RKLLM 子进程全量绑至 A55 <code>CPU0..3</code>（4 核）。
+            </div>
+          </div>
+        </div>
+
+        <div class="tab-panel" data-panel-group="m10-deep" id="panel-m10-perfetto">
+          <div class="panel">
+            <div id="m10PerfettoMount"></div>
+          </div>
+        </div>
+
+        <div class="tab-panel" data-panel-group="m10-deep" id="panel-m10-notes">
+          <div class="panel">
+            <div class="m3-pitch-box">
+              <span class="pitch-label">M10 60 秒面试口播稿（Perfetto 无锁飞行记录仪 + 异构 QoS 调度）</span>
+              <div>“M10 解决单颗 RK3588 上 60 FPS 实时检测和 1.5B 大模型共部署的抖动问题。观测侧我写了基于 POSIX 共享内存的无锁 <code>FlightRecorder</code>——TSan 4×50k 回绕压测真抓到了非原子 payload 竞态，我用 <code>CAS</code> 抢占奇数写态加 6 个 <code>atomic&lt;uint64_t&gt;</code> 修成 0 竞态。配合 <code>timerfd+epoll</code> 零堆分配 <code>ev_probe</code>，定位出 <code>/proc/stat</code> 单读 220.1 µs 占 91% 开销，分频后 50 Hz 独立单核开销仅 <strong>0.7332%</strong>。调度侧通过 <code>fork()</code> 隔离 RKLLM 放 A55 四核（避开 <code>enabled_cpus_num&gt;=3</code> 硬校验），实时流放 A76 <code>CPU4/5 SCHED_FIFO 50</code> + 2 核 NPU，并加 <code>rt_ewma_us&gt;12ms</code> 自适应退避（上限 20 ms），把 <code>miss25%</code> 从 <strong>89.32% 压到 18.99%（89.5%→29.5%，Holm 校正后）</strong>、P99 降 4.57 ms，同时保持 <strong>90.8%</strong> LLM 吞吐；最后坦诚通过 Perfetto 定位了未能追平 <code>solo_rt</code> 的三个硬边界：RKNPU 不可抢占、3 核 <code>.rkllm</code> 与 RT 在 <code>Core0/1</code> 碰撞、以及共享 LPDDR4X 带宽。”</div>
+            </div>
+
+            <div class="m710-table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>题号</th>
+                    <th>M10 面试高频追问（共 8 题）</th>
+                    <th>关键实测锚点</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr><td><a href="#/interview/q103"><code>Q103</code></a></td><td><code>FlightRecorder</code> 为何用 CAS+6×<code>atomic&lt;uint64_t&gt;</code>？TSan 抓到什么？</td><td>4×50k 套圈回绕非原子 data race，修复后 <code>16/16</code> 全过</td></tr>
+                  <tr><td><a href="#/interview/q104"><code>Q104</code></a></td><td><code>ev_probe</code> 50 Hz 如何控到 &lt;1%？谁是最大瓶颈？</td><td><code>/proc/stat 220.1 µs</code> 占 91%；分频后独立 <code>0.7332%</code></td></tr>
+                  <tr><td><a href="#/interview/q105"><code>Q105</code></a></td><td>为何把 RKLLM 放 <code>fork()</code> 子进程而非后台线程？</td><td>隔离 <code>2.5 GiB</code> 内存碎片/库锁，独立管理 A55 绑核</td></tr>
+                  <tr><td><a href="#/interview/q106"><code>Q106</code></a></td><td>为何不能给 RKLLM 设 <code>enabled_cpus_num=2</code>？</td><td>模型 <code>npu_core_num=3</code> 硬校验；<code>post_p50 0.898→0.235 ms</code></td></tr>
+                  <tr><td><a href="#/interview/q107"><code>Q107</code></a></td><td><code>policy_c_adaptive</code> 比 <code>policy_b</code> 与固定限流强在哪？</td><td>按 <code>rt_ewma_us</code> 退避：<code>miss25 29.5%（policy_b，已复测）</code>, LLM <code>6.022 tok/s</code></td></tr>
+                  <tr><td><a href="#/interview/q108"><code>Q108</code></a></td><td>如何用 Perfetto 跨轨道证实调度改变了硬件行为？</td><td><code>NPU_C2 66.9%→26.3%</code>, <code>DMC 49.9%→42.5%</code>, <code>Pace_Sleep=84</code></td></tr>
+                  <tr><td><a href="#/interview/q109"><code>Q109</code></a></td><td>为何仍未追平 <code>solo_rt</code>（<code>miss25%=0%</code>）？</td><td>RKNPU 不可抢占 + 3 核碰撞 <code>Core0/1</code> + LPDDR4X 争用</td></tr>
+                  <tr><td><a href="#/interview/q110"><code>Q110</code></a></td><td>把 <code>miss25%</code> 继续压向 0% 的根本改动是什么？</td><td>重编译 <code>npu_core_num=1</code> 独占 <code>Core2</code> + RT 独占 <code>Core0/1</code></td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="m710-anchor-bar">
+              <a class="m710-anchor-pill is-note" href="../M10_PERFETTO_AND_QOS_NOTES.md">📄 M10_PERFETTO_AND_QOS_NOTES.md</a>
+              <a class="m710-anchor-pill" href="../../src/probe/flight_recorder.hpp">flight_recorder.hpp</a>
+              <a class="m710-anchor-pill" href="../../src/probe/flight_recorder.cpp">flight_recorder.cpp</a>
+              <a class="m710-anchor-pill" href="../../src/probe/soc_probe.hpp">soc_probe.hpp</a>
+              <a class="m710-anchor-pill" href="../../src/probe/soc_probe.cpp">soc_probe.cpp</a>
+              <a class="m710-anchor-pill" href="../../src/probe/ev_probe_main.cpp">ev_probe_main.cpp</a>
+              <a class="m710-anchor-pill" href="../../src/inference/npu_pool_rknn.cpp">npu_pool_rknn.cpp</a>
+              <a class="m710-anchor-pill" href="../../src/inference/rkllm_runner.cpp">rkllm_runner.cpp</a>
+              <a class="m710-anchor-pill" href="../../src/pipeline/qos_bench_main.cpp">qos_bench_main.cpp</a>
+              <a class="m710-anchor-pill" href="../../tests/test_probe_ring.cpp">test_probe_ring.cpp</a>
+              <a class="m710-anchor-pill" href="../../tools/to_perfetto.py">to_perfetto.py</a>
+              <a class="m710-anchor-pill" href="../../scripts/run_m10_benchmarks.sh">run_m10_benchmarks.sh</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- M11: Scientific Recheck, Audit Remediation & Technical Closeout (Part A + Part B) -->
+    <section id="m11-closeout" class="section">
+      <div class="container">
+        <div class="section-head">
+          <h2>M11 单板深化：科学复测校正 · OpenCL DMA-BUF · 4×A76 扫库 · 内核级 ftrace 归因</h2>
+          <p>覆盖 Part A（A1–A6 + R1–R3 复测校正）与 Part B（B1–B5 + 审计整改 B2-1/B2-2/B3-1/B4-1）· 锁频基线 <code>DMC=1848 / NPU=1000 / GPU=1000 MHz</code>，测后全部恢复并核对 <code>devfreq</code>。</p>
+        </div>
+
+        <div class="m5-closure-banner">
+          <strong>M11 核心价值（✅ Part A/B + 审计整改全部完成，B1 <code>BLOCKED</code> / A6 <code>SKIPPED</code> 如实声明）</strong>：
+          用大样本、多次重复与 Holm 校正、100 Hz 硬件 <code>dmc/load</code> 采样和全量 <code>94,402</code> 行内核 ftrace 逐条复核了 M7–M10 的关键结论——保留经得起推敲的真收益（<strong>COCO 500 <code>6-out Δ=0</code></strong>、<strong>OpenCL DMA-BUF <code>N=30 1.361 ms</code></strong>、<strong>4×A76 <code>24.3–25.1 GB/s</code></strong>），并坦诚修正夸大或有偏差的旧数字（作废 <code>26.5×–324.1×（HW，已复测）</code>、推翻 token 限流 <code>3.0×（policy_b）</code>、撤回 <code>excess_npu 9.261 ms（94,402 条全量 ftrace） 队列阻塞</code> 与 <code>19.95 GB/s DRAM 硬墙</code>）。
+        </div>
+
+        <div class="m3-kpi-strip">
+          <div class="m3-kpi-card accent-emerald">
+            <div class="m3-kpi-label">A1/R2 · COCO 500 6-out vs 9-out</div>
+            <div class="m3-kpi-val">Δ=0.00 <span>pp</span></div>
+            <div class="m3-kpi-sub">150,000 框 max_score_diff=0 · bbox 1.83e-4 px</div>
+          </div>
+          <div class="m3-kpi-card accent-blue">
+            <div class="m3-kpi-label">B2-1/B2-2 · OpenCL DMA-BUF (N=30)</div>
+            <div class="m3-kpi-val">1.361 <span>ms</span></div>
+            <div class="m3-kpi-sub">2.70× vs neon_roi · 冷导入 p50=0.2383 / p99=0.3077 ms</div>
+          </div>
+          <div class="m3-kpi-card accent-amber">
+            <div class="m3-kpi-label">B3-1 vs A5 · 同频 100 Hz DMC 对照</div>
+            <div class="m3-kpi-val">24.99 <span>GB/s</span></div>
+            <div class="m3-kpi-sub">4×A76 84.5% DMC vs LLM 15.84 GB/s (53.6% DMC)</div>
+          </div>
+          <div class="m3-kpi-card accent-ink">
+            <div class="m3-kpi-label">B4-1 · 全量 94k ftrace (25 miss25 帧)</div>
+            <div class="m3-kpi-val">9.26 <span>ms</span></div>
+            <div class="m3-kpi-sub">超额 NPU 等待 p50 (p90=14.01) · RUNNABLE 0.32/0.39 ms</div>
+          </div>
+        </div>
+
+        <div class="tabs" data-tab-group="m11" role="tablist">
+          <button class="tab active" data-tab="m11-part-a" role="tab" aria-selected="true">01 Part A 复测校正 (A1–A6)</button>
+          <button class="tab" data-tab="m11-part-b" role="tab" aria-selected="false">02 Part B 收尾与审计整改 (B1–B5)</button>
+          <button class="tab" data-tab="m11-corrections" role="tab" aria-selected="false">03 面试红黑榜（5 大校正对照）</button>
+          <button class="tab" data-tab="m11-notes" role="tab" aria-selected="false">04 60s 口播 · 10 追问 · 锚点</button>
+        </div>
+
+        <div class="tab-panel active" id="panel-m11-part-a" data-panel-group="m11">
+          <div class="panel">
+            <div class="panel-header">
+              <div>
+                <h3>Part A 复测与结论校正汇总（含审计意见 R1–R3 修正）</h3>
+                <p>所有评测均在隔离运行时 <code>librknnrt v2.3.2</code> / <code>librkllmrt v1.2.1</code> 下完成，评测集与 20 张 INT8 校准集零重叠（<code>image_id_overlap=0, sha256_overlap=0</code>）</p>
+              </div>
+              <span class="status-pill status-done">A1–A5 ✅ · A6 SKIPPED</span>
+            </div>
+            <div class="m710-table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>子项</th>
+                    <th>验证口径</th>
+                    <th>核心实测结果</th>
+                    <th>校正后的准确结论</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><strong>A1 / R2</strong><br/><code>yolov8n_6out</code></td>
+                    <td>COCO val2017 <code>500</code> 图<br/><code>conf=0.001, max_det=300</code></td>
+                    <td><code>mAP@0.5:0.95 = 0.37345</code>（<code>9-out</code> 与 <code>6-out</code> 有效位全等）；<code>post_p50 32.80 → 18.70 ms (-43.0%)</code></td>
+                    <td>与 M6 <code>37.498%</code> 差 <code>−0.1532 pp</code> 源自 toolkit/runtime <code>1.5.0 → 2.3.2</code> 产物差异（ONNX 与 20 校准图 <code>20/20</code> 一致）；<code>-43.0%</code> 为 <strong>6-out + 零拷贝 + NEON 组合收益</strong></td>
+                  </tr>
+                  <tr>
+                    <td><strong>A2</strong><br/>CLIP COCO 1k</td>
+                    <td><code>1,000</code> 对独立图文<br/><code>10,000×</code> Bootstrap 95% CI</td>
+                    <td><code>fp16 R@1=46.5% [43.4, 49.6]</code> · <code>i8 36.3%</code> · <code>hybrid 32.5% (cos_min=0.244)</code> · <code>hyb_norm 37.0% [34.1, 40.0]</code></td>
+                    <td>M8 15-query 上 <code>hyb_norm +6.67 pp</code> 属小样本噪声；1k 下较 <code>i8</code> 仅 <code>+0.6~0.7 pp</code> 且 CI 重叠；<code>i8dot</code> 附加损失均 <code>≤0.50 pp</code></td>
+                  </tr>
+                  <tr>
+                    <td><strong>A3</strong><br/>QoS 5×重复</td>
+                    <td>8 模式各 <code>n=5</code> 交错重复<br/>11 组双侧 Welch's t + <strong>Holm</strong></td>
+                    <td><code>policy_a: 89.52±1.85%</code> → <strong><code>policy_b: 29.49±5.59%</code></strong>（<code>p_holm=3.5e-5</code>）→ <code>policy_c_adaptive: 31.43±3.83%</code>（<code>p_holm=1.0</code>, LLM <code>-0.30 tok/s</code>）</td>
+                    <td><strong>核分区（<code>policy_b</code>）显著有效</strong>；<strong>token 级限流（<code>policy_c_*</code>）无显著收益</strong>，反因 prefill 次数少 1 次（<code>5 vs 6</code>）拉低吞吐</td>
+                  </tr>
+                  <tr>
+                    <td><strong>A4 / R1</strong><br/>5 模式 IPC</td>
+                    <td><code>1920×1080</code> NV12 <code>4.18 MB</code><br/><code>shm_memcpy</code> 基线双口径</td>
+                    <td>HW 所有权（2B）：<code>cached hit 0.010 ms (324.1×)</code> / <code>miss 0.062 ms</code> / <code>scm 0.118 ms (26.5×)</code>；CPU 全 Y 读：<code>3.085–3.239 vs 4.122 ms (1.27×–1.34×)</code></td>
+                    <td><strong>作废 M9 <code>26.5×–324.1×（HW，已复测）</code></strong>（跨帧来源 + 对比 <code>tmpfs_jpeg</code>）。三级证据证实 MPP 输出为 <code>system-uncached</code>（源码无 <code>CACHABLE</code>、<code>smaps io</code>、<code>bufinfo</code>），CPU 读仅 <code>1.355 GB/s</code></td>
+                  </tr>
+                  <tr>
+                    <td><strong>A5 / R3</strong><br/>LLM 100 Hz DMC</td>
+                    <td><code>DecodeWindowHook</code><br/>100 Hz <code>dmc/load</code>（<code>92%</code> 跳变）</td>
+                    <td><code>528 MHz: 72.53% (6.127 GB/s)</code> · <code>1848 MHz: 53.57% (15.840 GB/s, 1.624 GB/tok)</code>；<code>RKRK</code> 主体 <code>1.565 GB</code> + 前缀 <code>0.480 GB</code></td>
+                    <td><code>lm_head</code> 在 NPU 段，前缀与理论 FP16 词表（<code>466.75 MB</code>）吻合；<code>1.624 − (1.565+0.012) = 0.047 GB/tok</code> 标为<strong>未归因残差</strong>（删“定量闭合”）</td>
+                  </tr>
+                  <tr>
+                    <td><strong>A6</strong><br/>功耗测量</td>
+                    <td>硬件传感器探测</td>
+                    <td><code>hwmon0..6</code> 仅温区，I2C 无 INA219/INA226</td>
+                    <td><strong><code>SKIPPED</code></strong>（无硬件功率计，如实不估算）</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="tab-panel" id="panel-m11-part-b" data-panel-group="m11">
+          <div class="panel">
+            <div class="panel-header">
+              <div>
+                <h3>Part B 技术收尾与审计整改（B1–B5）</h3>
+                <p>含本次整改完成的 B2-1 `(st_dev, st_ino)` LRU、B2-2 冷导入、B3-1 100 Hz DMC 交叉对照与 B4-1 全量 <code>94,402</code> 行 ftrace 统计</p>
+              </div>
+              <span class="status-pill status-done">B2–B5 ✅ · B1 BLOCKED</span>
+            </div>
+            <div class="m710-table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>子项</th>
+                    <th>核心改动 / 实测环境</th>
+                    <th>关键实测数据</th>
+                    <th>结论与证据</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><strong>B1</strong><br/>LLM 单 NPU 核</td>
+                    <td>检查 <code>librkllmrt v1.2.1</code> <code>RKLLMExtendParam</code></td>
+                    <td>无运行时 NPU <code>core_mask</code> API；Mac <code>arm64</code> 与板端 <code>aarch64</code> 均无 x86_64 Linux / Docker</td>
+                    <td><strong><code>BLOCKED</code></strong>；已就绪 <code>export_rkllm_1core.py</code> 与 <code>policy_d_*</code> 钩子</td>
+                  </tr>
+                  <tr>
+                    <td><strong>B2-1 / B2-2</strong><br/>OpenCL DMA-BUF</td>
+                    <td><code>cl_arm_import_memory_dma_buf</code> + <code>vload16/tile4</code>；缓存 key 改 <strong><code>(st_dev, st_ino)</code></strong> 有界 LRU(64) + <code>release_dmabuf()</code></td>
+                    <td>稳态：<code>N=1: 0.452 / N=5: 0.633 / N=15: 0.930 / N=30: 1.361–1.394 ms</code>（<code>cos=1.000, iou=1.000</code>）；<strong>冷导入 <code>p50=0.2383 / p99=0.3077 ms</code></strong>（<code>N=30</code> 含冷导入 <code>1.2019 / 1.6267 ms</code>）</td>
+                    <td>较 <code>neon_roi (3.67 ms)</code> 快 <strong><code>2.70×</code></strong>、较旧版 OpenCL 快 <strong><code>5.67×</code></strong>；真机 fd 号复用单测通过三态 CTest</td>
+                  </tr>
+                  <tr>
+                    <td><strong>B3-1</strong><br/>4×A76 扫库 DMC</td>
+                    <td><code>VectorSearchPool</code> 热路径零分配；<code>M=200k, D=512, 4×A76, 100 Hz dmc/load</code></td>
+                    <td><code>neon_fp32</code>：<code>eff=24.80</code> vs <strong><code>dmc=24.99 GB/s (84.52%)</code></strong>（差 <code>0.76%</code>）；<code>neon_dotprod_i8</code>：<code>4.327 ms</code>, <code>eff=23.85</code> vs <strong><code>dmc=24.31 GB/s (82.20%)</code></strong>（差 <code>1.9%</code>）；<code>neon_fp16</code>：<code>24.85</code> vs <code>25.11 GB/s</code></td>
+                    <td>同频 <code>1848 MHz</code> 下 4×A76 稳达 <code>24.3–25.1 GB/s</code>，而 A5 LLM decode 仅 <code>15.84 GB/s (53.57%)</code> → <strong>DRAM 非 LLM 瓶颈，瓶颈在 NPU 侧访存通路</strong></td>
+                  </tr>
+                  <tr>
+                    <td><strong>B4-1</strong><br/>全量 ftrace 归因</td>
+                    <td><code>trace_marker + trace-cmd -C mono</code>；解析 <strong>100%（<code>94,402</code> 行）</strong>，注明 Perfetto JSON 仅合 <code>40,000 / 94,366</code></td>
+                    <td>全部 <code>25/25 miss25</code> 帧（对照 <code>solo_rt_2core=16.640 ms</code>）：<code>E2E p50/p90=27.90/32.59 ms</code>、<strong>超额 NPU 等待 <code>p50/p90=9.261 / 14.009 ms</code></strong>（<code>max=15.697</code>）、<strong><code>RUNNABLE p50/p90=0.319 / 0.393 ms</code></strong>（<code>preempt p50=0, p90=1</code>）</td>
+                    <td><code>frame_701</code> 复核一致（<code>34.292 / 31.911 / 2.098 / 0.283 ms</code>）；非 root <code>rknpu/load</code> 优雅降级（<code>0.6017%</code> 单核 CPU，退出 <code>0</code>）</td>
+                  </tr>
+                  <tr>
+                    <td><strong>B5</strong><br/>GitHub Actions CI</td>
+                    <td><code>.github/workflows/ci.yml</code>（x86_64 三态 + aarch64 交叉编译）</td>
+                    <td>板端 Linux 等价命令 <code>-DEV_BUILD_RK3588/IPC/RKLLM=OFF</code> <code>-Werror</code> 0 警告，<code>16/16</code> 通过（<code>3.90 s</code>）</td>
+                    <td>显式标注因无硬件跳过的目标；macOS 缺 <code>epoll.h</code> 已留档</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="tab-panel" id="panel-m11-corrections" data-panel-group="m11">
+          <div class="panel">
+            <div class="panel-header">
+              <div>
+                <h3>面试排雷红黑榜：M7–M10 初版结论 vs M11 审计校正口径</h3>
+                <p>面试前 1 分钟必看：主动交代“如何用更严谨实验推翻自己初版结论”，往往比单纯报漂亮数字更赢得面试官信任</p>
+              </div>
+              <span class="status-pill status-done">5 大关键校正</span>
+            </div>
+            <div class="m710-table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>主题</th>
+                    <th>❌ 不要再说的初版表述（M8–M10）</th>
+                    <th>✅ M11 实证后的准确表述</th>
+                    <th>纠正方法</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><strong>CLIP 混合量化</strong></td>
+                    <td>“<code>hyb_norm</code> 让 <code>R@1</code> 大涨 <code>+6.67 pp</code> 达到 <code>73.6%（COCO 1k 校后）</code>”</td>
+                    <td>“15 条 query 波动太大；扩到 COCO <code>1k</code> + 10k Bootstrap 后较 <code>i8</code> 仅 <code>+0.6~0.7 pp</code>，95% CI 重叠”</td>
+                    <td>扩样本 <code>67×</code> + Bootstrap CI</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Token 级 QoS</strong></td>
+                    <td>“自适应限流把 <code>miss25%</code> 压降 <code>3.0×（policy_b）</code> 到 <code>18.99%</code>”</td>
+                    <td>“<strong>真正显著的是核分区 <code>policy_b</code>（<code>89.5%→29.5%</code>, <code>p_holm=3.5e-5</code>）</strong>；<code>policy_c_adaptive</code>（<code>31.4%</code>）无显著改善（<code>p_holm=1.0</code>）”</td>
+                    <td><code>5×</code> 重复实验 + Welch's t + Holm</td>
+                  </tr>
+                  <tr>
+                    <td><strong>DMA-BUF IPC</strong></td>
+                    <td>“零拷贝跨进程传帧快 <code>26.5×–324.1×（HW，已复测）</code>”</td>
+                    <td>“统一以 <code>shm_memcpy</code> 为基线：HW 所有权传递快 <strong><code>26.5×–324.1×</code></strong>；CPU 全 Y 读 uncached 缓冲仅快 <strong><code>1.27×–1.34×</code></strong>”</td>
+                    <td>同源帧池 + 双读取口径 + <code>smaps/bufinfo</code></td>
+                  </tr>
+                  <tr>
+                    <td><strong>LLM 访存瓶颈</strong></td>
+                    <td>“<code>1848 MHz</code> 撞上 <code>19.95 GB/s</code> LPDDR4X 硬墙”</td>
+                    <td>“100 Hz <code>dmc/load</code> 实测 LLM 仅 <strong><code>15.84 GB/s (53.6%)</code></strong>；同频 4×A76 可达 <strong><code>24.3–25.1 GB/s (84.5%)</code></strong>，瓶颈在 NPU 侧访存通路而非 DRAM”</td>
+                    <td>100 Hz DMC 交叉 + <code>.rkllm</code> 段解析</td>
+                  </tr>
+                  <tr>
+                    <td><strong>miss25 根因</strong></td>
+                    <td>“超时帧 <code>excess_npu 9.261 ms（94,402 条全量 ftrace）</code> 时间在等队列阻塞”</td>
+                    <td>“<code>D</code> 态含 <code>~16.64 ms</code> 正常推理；全量 <code>25/25</code> 帧下<strong>超额 NPU 等待 <code>p50/p90 = 9.26 / 14.01 ms</code></strong>，<code>RUNNABLE</code> 仅 <code>0.32 / 0.39 ms</code>（另注 Perfetto 截断 <code>40k/94k</code>）”</td>
+                    <td>全量解析 <code>94,402</code> 行原始 ftrace</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="tab-panel" id="panel-m11-notes" data-panel-group="m11">
+          <div class="panel">
+            <div class="m3-pitch-box">
+              <span class="pitch-label">M11 60 秒面试口播稿（如何用实验推翻自己、把项目做成真证据闭环）</span>
+              <div>“做完 M7–M10 后我专门做了一轮 M11 科学复测与审计整改，把所有弱证据和过强表述全部洗干净。三个最关键的纠偏：① 之前单次跑出的 token 限流 <code>3.0×（policy_b）</code> 收益，改成 5 次交错重复加 Holm 校正后发现真正显著的是核分区（<code>89.5%→29.5%</code>，<code>p_holm=3.5e-5</code>），自适应限流反而没差异（<code>p_holm=1.0</code>）；② 之前 <code>26.5×–324.1×（HW，已复测）</code> 的 IPC 对比混了帧来源和 JPEG，补齐 <code>shm_memcpy</code> 双口径后明确：硬件消费者快 <code>26.5–324.1×</code>、CPU 全 Y 读 uncached 仅 <code>1.27–1.34×</code>；③ 用 100 Hz <code>dmc/load</code> 交叉对比 4×A76 扫库（<code>24.3–25.1 GB/s</code>）和 LLM decode（<code>15.84 GB/s</code>），证明瓶颈在 NPU 侧访存通路而不是 DRAM；同时全量解析 <code>94,402</code> 行 ftrace，把超时归因收紧到超额 NPU 等待 <code>p50/p90 = 9.26/14.01 ms</code>。此外我把 OpenCL DMA-BUF 缓存键从裸 fd 修成 <code>(st_dev, st_ino)</code> 有界 LRU 并独立测了冷导入 <code>0.238 ms</code>，B1 因缺少 x86_64 Linux 编译环境诚实标为 <code>BLOCKED</code>。”</div>
+            </div>
+
+            <div class="m710-table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>题号</th>
+                    <th>M11 面试高频追问（共 10 题）</th>
+                    <th>关键实测锚点</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr><td><a href="#/interview/q111"><code>Q111</code></a></td><td>6-out 与 M6 <code>mAP</code> 差 <code>−0.153 pp</code> 怎么溯源？</td><td>COCO 500 <code>Δ=0</code>；差异源于 <code>rknn 1.5.0→2.3.2</code></td></tr>
+                  <tr><td><a href="#/interview/q112"><code>Q112</code></a></td><td>为什么 CLIP 从 15 query 扩到 1k 后结论反转？</td><td><code>hyb_norm</code> vs <code>i8</code> 仅 <code>+0.6~0.7 pp</code>，95% CI 重叠</td></tr>
+                  <tr><td><a href="#/interview/q113"><code>Q113</code></a></td><td>如何解释 M10 token 限流被 M11 推翻？</td><td><code>5×</code> 重复 + Holm：<code>policy_b p=3.5e-5</code>, <code>c p=1.0</code></td></tr>
+                  <tr><td><a href="#/interview/q114"><code>Q114</code></a></td><td>为何作废 <code>26.5×–324.1×（HW，已复测）</code>？<code>uncached</code> 怎么三级实证？</td><td>源码 / <code>smaps io</code> / <code>bufinfo</code>；CPU 读仅 <code>1.355 GB/s</code></td></tr>
+                  <tr><td><a href="#/interview/q115"><code>Q115</code></a></td><td>怎么证明 LLM 文件大小估算的 <code>19.95 GB/s</code> 虚高？</td><td>100 Hz DMC <code>15.84 GB/s</code>；<code>RKRK 1.565G</code> + 残差 <code>0.047G</code></td></tr>
+                  <tr><td><a href="#/interview/q116"><code>Q116</code></a></td><td>为什么 B1 必须标 <code>BLOCKED</code> 而不能改 CPU 掩码？</td><td><code>RKLLMExtendParam</code> 无 NPU <code>core_mask</code>；无 x86_64 环境</td></tr>
+                  <tr><td><a href="#/interview/q117"><code>Q117</code></a></td><td>OpenCL DMA-BUF 缓存用裸 <code>fd</code> 作 key 有什么 bug？</td><td>复用同 fd 号会读旧 <code>cl_mem</code>；改 <code>(st_dev, st_ino)</code> LRU</td></tr>
+                  <tr><td><a href="#/interview/q118"><code>Q118</code></a></td><td>如何证明 LLM decode 瓶颈不在 LPDDR4X DRAM？</td><td>同频 4×A76 <code>24.3–25.1 GB/s (85%)</code> vs LLM <code>15.84 (54%)</code></td></tr>
+                  <tr><td><a href="#/interview/q119"><code>Q119</code></a></td><td>为什么不能说超时帧“excess_npu 9.261 ms（94,402 条全量 ftrace） 来自队列阻塞”？</td><td>全量 94k ftrace：超额等待 <code>9.26/14.01 ms</code>，<code>RUNNABLE 0.32</code></td></tr>
+                  <tr><td><a href="#/interview/q120"><code>Q120</code></a></td><td>非 root 跑 <code>ev_probe</code> 读不到 <code>rknpu/load</code> 怎么办？</td><td>单次 WARN + 跳过伪造 0% 采样，单核 <code>0.6017%</code> 退出 <code>0</code></td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="m710-anchor-bar">
+              <a class="m710-anchor-pill is-note" href="../M11_RECHECK_AND_CLOSEOUT_NOTES.md">📄 M11_RECHECK_AND_CLOSEOUT_NOTES.md</a>
+              <a class="m710-anchor-pill is-note" href="../BENCHMARK_M11_M12.md">📊 BENCHMARK_M11_M12.md</a>
+              <a class="m710-anchor-pill" href="../../src/kernels/opencl_mask_gemm.cpp">opencl_mask_gemm.cpp</a>
+              <a class="m710-anchor-pill" href="../../src/kernels/vector_index.cpp">vector_index.cpp</a>
+              <a class="m710-anchor-pill" href="../../tests/test_mask_kernels.cpp">test_mask_kernels.cpp</a>
+              <a class="m710-anchor-pill" href="../../scripts/analyze_m11_b4.py">analyze_m11_b4.py</a>
+              <a class="m710-anchor-pill" href="../../scripts/export_rkllm_1core.py">export_rkllm_1core.py</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- M12: Event-Driven Multimodal Gateway (C1–C8 + Audit Remediation + 30m Soak) -->
+    <section id="m12-gateway" class="section section-alt">
+      <div class="container">
+        <div class="section-head">
+          <h2>M12 产品级闭环：事件驱动多模态网关（<code>edge_vision --config configs/m12_gateway.yaml</code>）</h2>
+          <p>把 M7–M11 全部技术积木串成单命令 YAML 启动的常驻边缘网关：<code>MPP 硬解 → 2 核 NpuPool → ByteTrack → EventEngine → SCM_RIGHTS 零拷贝分发 → fork 多模态子进程 (RGA ROI + CLIP + 可选 LLM) → EventStore/HTTP/MQTT → 30m 长测</code>。</p>
+        </div>
+
+        <div class="m5-closure-banner">
+          <strong>⚠️ 评测视频透明声明 + M12 最终验收结论（✅ Release/ASan <code>19/19</code> · TSan <code>11/11</code> · <code>SOAK_SIGINT_EXIT=0</code>）</strong>：
+          验收视频 <code>m12_events_1080p.h264</code>（<code>5,280</code> 帧, <code>-g 60 -bf 0</code>）是由 <strong>COCO <code>val2017</code> 静态裁剪图合成的确定性视频</strong>（非真实监控连续录像）。最终验收与 30 分钟长测均稳定 <strong><code>60.004–60.023 FPS</code></strong>、零事件丢弃、零业务 FD 泄漏、<code>devfreq</code> 与测前字节级一致。
+        </div>
+
+        <div class="m3-kpi-strip">
+          <div class="m3-kpi-card accent-emerald">
+            <div class="m3-kpi-label">主指标 pipe_e2e (dec_imm=1, buf=12)</div>
+            <div class="m3-kpi-val">41.47 <span>ms P50</span></div>
+            <div class="m3-kpi-sub">P99=45.98 ms · rt_fps=60.023 · h264 1920×1080</div>
+          </div>
+          <div class="m3-kpi-card accent-blue">
+            <div class="m3-kpi-label">子指标 infer_e2e (llm_enabled=false)</div>
+            <div class="m3-kpi-val">0.568<span>%</span></div>
+            <div class="m3-kpi-sub">miss25% (由 6.57% 降 11.6×) · P50=20.16 / P99=24.12 ms</div>
+          </div>
+          <div class="m3-kpi-card accent-amber">
+            <div class="m3-kpi-label">事件处理 (CLIP + 模板 vs 可选 LLM)</div>
+            <div class="m3-kpi-val">98.75 <span>ms P50</span></div>
+            <div class="m3-kpi-sub">较 LLM 模式 3,988.82 ms 快 40.4× · RGA 裁剪 23/24</div>
+          </div>
+          <div class="m3-kpi-card accent-ink">
+            <div class="m3-kpi-label">30 分钟长测 (1,803 s · ondemand)</div>
+            <div class="m3-kpi-val">108,807 <span>帧</span></div>
+            <div class="m3-kpi-sub">494/494 事件 · child_fds 24→24 · 峰值 38.8°C</div>
+          </div>
+        </div>
+
+        <div class="tabs" data-tab-group="m12" role="tablist">
+          <button class="tab active" data-tab="m12-arch" role="tab" aria-selected="true">01 架构与核心模块</button>
+          <button class="tab" data-tab="m12-latency" role="tab" aria-selected="false">02 9 段延迟分解 &amp; FD 审计</button>
+          <button class="tab" data-tab="m12-eval" role="tab" aria-selected="false">03 干扰检索 · 描述 · 误报 · 30m 长测</button>
+          <button class="tab" data-tab="m12-notes" role="tab" aria-selected="false">04 60s 口播 · 10 追问 · 锚点</button>
+        </div>
+
+        <div class="tab-panel active" id="panel-m12-arch" data-panel-group="m12">
+          <div class="panel">
+            <div class="panel-header">
+              <div>
+                <h3>M12 核心工程模块与三大关键设计决策</h3>
+                <p>单进程实时感知（A76 <code>CPU4..5 SCHED_FIFO 50</code> + <code>NPU Core0/1</code>）× <code>fork</code> 多模态子进程（A55 <code>CPU0..3</code> + <code>NPU Core2</code>）</p>
+              </div>
+              <span class="status-pill status-done">YAML 单命令启动</span>
+            </div>
+            <div class="m710-table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>模块</th>
+                    <th>核心文件</th>
+                    <th>职责与硬约束</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr><td><strong>规则引擎</strong></td><td><code>src/gateway/event_engine.*</code></td><td>多边形闯入（射线法）、滞留（dwell ≥ T）、方向越线，按 <code>(track_id, rule_id)</code> 去抖并随目标退出清理</td></tr>
+                  <tr><td><strong>帧租约池</strong></td><td><code>src/gateway/frame_lease_pool.*</code></td><td>非阻塞固定容量 <code>16</code>；<code>release_cb</code> 锁外执行；池满立即丢弃计数，绝不反压 RT 线程</td></tr>
+                  <tr><td><strong>零拷贝分发</strong></td><td><code>src/gateway/event_dispatcher.*</code></td><td><code>socketpair + SCM_RIGHTS</code> 传 <code>dma_fd</code> + 128B POD；<code>Event_Dispatch p50=38 µs / p99=117 µs</code>，<code>24/24</code> 零丢</td></tr>
+                  <tr><td><strong>YAML 配置</strong></td><td><code>src/gateway/gateway_config.*</code></td><td>零依赖解析器，支持 <code>decoder_immediate_out</code>、<code>decoder_buffer_limit</code>、<code>multimodal.llm_enabled</code></td></tr>
+                  <tr><td><strong>RGA ROI 裁剪</strong></td><td><code>src/preprocess/rga_processor.*</code></td><td>新增 <code>crop_resize_nv12_to_rgb()</code> 直接从 NV12 DMA-BUF 裁剪至 RGB224，规避 uncached CPU 整帧读（<code>23/24</code> RGA，长测 <code>474/494=95.95%</code>）</td></tr>
+                  <tr><td><strong>CLIP 分词器</strong></td><td><code>src/gateway/clip_bpe_tokenizer.*</code></td><td>纯 C++17 字节级 BPE 分词（含 <code>\uXXXX</code> 解码与 <code>Ġ</code> 映射），与离线脚本逐 token 对齐</td></tr>
+                  <tr><td><strong>存储与 HTTP</strong></td><td><code>src/gateway/event_store.*</code></td><td><code>VectorIndex (NeonDotProdI8) + VectorSearchPool(2)</code>、<code>events.jsonl</code> 与 POSIX <code>poll()</code> <code>/health /events /search</code></td></tr>
+                  <tr><td><strong>多模态子进程</strong></td><td><code>src/gateway/multimodal_worker.*</code></td><td><code>fork</code> 绑 A55 + <code>PR_SET_PDEATHSIG</code>；<strong>裁剪完 ROI 立即发 <code>LeaseReleaseAck</code></strong> 再跑 CLIP/可选 LLM，绝不钉死解码器池</td></tr>
+                  <tr><td><strong>网关编排</strong></td><td><code>src/gateway/gateway_runner.*</code></td><td>共享匿名 <code>mmap</code> 遥测、9 段打点、<code>/proc/self/fd</code> 退出快照、<code>sigtimedwait</code> 优雅停机与 <code>ev_probe</code> 协同</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="tab-panel" id="panel-m12-latency" data-panel-group="m12">
+          <div class="panel">
+            <div class="panel-header">
+              <div>
+                <h3>01. 主指标 <code>pipe_e2e</code> 9 段延迟分解与 MPP 低延迟 A/B</h3>
+                <p>统一 <strong><code>pipe_e2e_ms</code></strong> 为主指标（包送入 <code>MppDecoder</code> → RTSP 发送）；<code>infer_e2e_ms</code> 仅为分段子指标与 EWMA 反馈（<code>DMC=1848 / NPU=1000 MHz, llm_enabled=false</code>）</p>
+              </div>
+              <span class="status-pill status-done">ffprobe: h264 1920×1080 60/1</span>
+            </div>
+            <div class="m710-table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>阶段 / 指标</th>
+                    <th>Baseline (<code>imm=0, buf=24</code>)</th>
+                    <th>Low-Lat A/B (<code>imm=1, buf=12</code>)</th>
+                    <th>最终验收 (<code>imm=1, buf=12</code>)</th>
+                    <th>说明</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr><td><strong><code>decode</code></strong></td><td><code>16.726 / 16.883</code></td><td><code>16.724 / 16.892</code></td><td><strong><code>16.688 / 16.836</code></strong></td><td>视频 <code>-bf 0</code>，<code>16.67 ms</code> = 60 FPS 单帧周期下限</td></tr>
+                  <tr><td><code>pool_q</code></td><td><code>0.112 / 0.144</code></td><td><code>0.112 / 0.143</code></td><td><code>0.112 / 0.144</code></td><td>2-worker 入池排队</td></tr>
+                  <tr><td><code>rga</code></td><td><code>1.881 / 2.047</code></td><td><code>1.886 / 2.054</code></td><td><code>1.887 / 2.032</code></td><td>RGA3 1080P→640 letterbox</td></tr>
+                  <tr><td><strong><code>npu</code></strong></td><td><code>18.111 / 21.677</code></td><td><code>18.000 / 21.311</code></td><td><strong><code>18.175 / 22.110</code></strong></td><td><code>yolov8n_6out_i8</code> 双核推理</td></tr>
+                  <tr><td><code>post</code></td><td><code>0.276 / 0.414</code></td><td><code>0.275 / 0.418</code></td><td><code>0.273 / 0.417</code></td><td>零拷贝 NC1HWC2 + NEON</td></tr>
+                  <tr><td><code>reorder / track_ev</code></td><td><code>0.139 / 0.013</code></td><td><code>0.139 / 0.013</code></td><td><code>0.138 / 0.013</code></td><td>保序重排 + 跟踪/规则引擎 (p50)</td></tr>
+                  <tr><td><code>osd</code></td><td><code>1.012 / 1.223</code></td><td><code>0.993 / 1.228</code></td><td><code>1.015 / 1.217</code></td><td>RGA3 拷贝 + NV12 原地画框</td></tr>
+                  <tr><td><strong><code>enc_pub</code></strong></td><td><code>4.459 / 6.180</code></td><td><code>4.462 / 6.245</code></td><td><strong><code>4.458 / 6.238</code></strong></td><td>MppEncoder + RTSP 发送</td></tr>
+                  <tr><td><strong>主指标 <code>pipe_e2e</code></strong></td><td><code>42.462 / 47.607</code></td><td><code>42.094 / 46.907</code></td><td><strong><code>41.474 / 45.984</code></strong></td><td>较旧验收 <code>41.92/49.40 ms</code> p99 降 <code>3.42 ms</code></td></tr>
+                  <tr><td>子指标 <code>infer_e2e</code></td><td><code>20.085 / 23.676 (0.398%)</code></td><td><code>19.982 / 23.338 (0.379%)</code></td><td><strong><code>20.155 / 24.117 (0.568%)</code></strong></td><td>括号为 <code>infer_miss25%</code></td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="panel-header" style="margin-top: 18px;">
+              <div>
+                <h3>02. FD 句柄审计（<code>before=3 → after=7</code>，经 <code>ss -axnp</code> 与 <code>strace</code> 实证）</h3>
+                <p>全部业务自开句柄（<code>socketpair</code>、<code>SoCProbe</code>、<code>mpp_service</code>、DMA-BUF、RTSP/MQTT TCP）均已干净关闭；余下 4 个为进程级静态单例</p>
+              </div>
+              <span class="status-pill status-done">业务代码 0 泄漏 ✅</span>
+            </div>
+            <div class="m710-table-scroll">
+              <table>
+                <thead>
+                  <tr><th>FD</th><th>目标路径 / Socket</th><th>来源与时机</th><th>性质判定</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td><code>fd=10</code></td><td><code>socket:[55102]</code> (<code>AF_UNIX SOCK_DGRAM</code>)</td><td><code>librockchip_mpp</code> 初始化触发 glibc <code>syslog()</code> 连 <code>/run/systemd/journal/dev-log</code></td><td>glibc 进程级单例</td></tr>
+                  <tr><td><code>fd=11</code></td><td><code>/dev/dma_heap/system-uncached</code></td><td><code>librockchip_mpp</code> 缓冲池分配器初始化</td><td>厂商 SDK 单例</td></tr>
+                  <tr><td><code>fd=20</code></td><td><code>/dev/dri/card1</code></td><td><code>librknnrt</code> DRM NPU 后端初始化</td><td>厂商 SDK 单例</td></tr>
+                  <tr><td><code>fd=41</code></td><td><code>/dev/rga</code></td><td><code>librga</code> 首次调用 <code>improcess()</code></td><td>厂商 SDK 单例</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="tab-panel" id="panel-m12-eval" data-panel-group="m12">
+          <div class="panel">
+            <div class="panel-header">
+              <div>
+                <h3>01. 误报归因 · 524 项干扰检索 · 描述质量与 30 分钟长测全曲线</h3>
+                <p>规则匹配窗口统一为 <code>[start-15, end+60]</code>：总计 <code>TP=19 / FP=5 / FN=5</code>（召回 <code>79.17%</code>，<code>loitering</code> 误报率 <code>0%</code>）</p>
+              </div>
+              <span class="status-pill status-done">30m Soak 108,807 帧 ✅</span>
+            </div>
+
+            <div class="m710-table-scroll">
+              <table>
+                <thead>
+                  <tr><th>误报事件</th><th>帧号 / tid</th><th>检测类别 (score)</th><th>CLIP <code>top_tag</code></th><th>对应 GT / 根因归类</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td><code>ev=3</code> (intrusion)</td><td><code>275 / 3</code></td><td><code>car (0.639)</code></td><td><code>a truck driving</code></td><td>GT #2 <code>car</code> · <strong>ID 切换绕过去抖</strong>（距 <code>ev=2</code> 仅 20 帧）</td></tr>
+                  <tr><td><code>ev=5</code> (intrusion)</td><td><code>691 / 8</code></td><td><code>truck (0.464)</code></td><td><code>a bus on the street</code></td><td>GT #4 <code>bus</code> · <strong>误判为 truck + ID 切换</strong>（CLIP 判对）</td></tr>
+                  <tr><td><code>ev=6</code> (intrusion)</td><td><code>701 / 10</code></td><td><code>bus (0.600)</code></td><td><code>a bus on the street</code></td><td>GT #4 <code>bus</code> · <strong>ID 切换重复触发</strong>（距 <code>ev=5</code> 仅 10 帧）</td></tr>
+                  <tr><td><code>ev=11</code> (intrusion)</td><td><code>1353 / 25</code></td><td><code>person (0.471)</code></td><td><code>a horse in a field</code></td><td>GT #8 <code>horse</code> · <strong>局部误检 person</strong>（CLIP 判对 horse）</td></tr>
+                  <tr><td><code>ev=19</code> (line_cross)</td><td><code>4030 / 49</code></td><td><code>car (0.407)</code></td><td><code>a truck driving</code></td><td>GT #18 <code>car</code> · <strong>ID 切换绕过去抖</strong>（距 <code>ev=18</code> 仅 34 帧）</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="m710-table-scroll" style="margin-top:14px;">
+              <table>
+                <thead>
+                  <tr><th>检索库规模</th><th>后端</th><th>Top-1</th><th>Top-5</th><th><code>search_p50/p99</code></th><th>核心发现</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td><code>24</code>（仅事件库，<code>llm=false</code>）</td><td><code>NeonDotProdI8</code></td><td><code>11/24 (45.83%)</code></td><td><code>21/24 (87.50%)</code></td><td><code>179.08 / — µs</code></td><td>纯小库会高估真实检索指标</td></tr>
+                  <tr><td><strong><code>524</code>（+<code>500</code> 互斥 COCO 干扰图）</strong></td><td><code>NeonDotProdI8</code></td><td><strong><code>2/24 (8.33%)</code></strong></td><td><strong><code>12/24 (50.00%)</code></strong></td><td><strong><code>327.24 / 349.12 µs</code></strong></td><td>泛化查询词在真图库存在语义等价图，<code>fp32</code> 仅多 1 条（<code>54.17%</code>）</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="callout" style="margin-top:14px;">
+              <strong>10 条 LLM 描述质量审计（<code>c4_desc_eval.md</code>）</strong>：<code>Qwen2.5-0.5B</code> 中 <strong>6/10 直接复述 prompt 字段</strong>（<code>3.9–4.9 s/条</code>），<code>ev=17</code>/<code>ev=19</code> 甚至<strong>幻觉出“人行横道”/“线圈”</strong>，无新增可验证视觉事实。因此默认设 <code>multimodal.llm_enabled: false</code>（可选），事件端到端延迟从 <code>3,988.82 ms</code> 骤降至 <strong><code>98.75 ms</code>（<code>40.4×</code>）</strong>。
+            </div>
+
+            <div class="m710-table-scroll" style="margin-top:14px;">
+              <table>
+                <thead>
+                  <tr><th>30m 长测指标（<code>ondemand</code>）</th><th><code>t = 0 s</code></th><th><code>t = 901 s</code></th><th><code>t = 1803 s</code></th><th>变化 / 说明</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td><code>parent_rss_kb</code></td><td><code>91,480</code></td><td><code>97,748</code></td><td><code>103,364</code></td><td><code>+11.61 MiB</code>（主因 11 个无界延迟 <code>vector&lt;double&gt;</code> ≈ <code>9.13 MiB</code>）</td></tr>
+                  <tr><td><code>parent_fds</code> / <code>child_fds</code></td><td><code>67 / 24</code></td><td><code>67 / 24</code></td><td><code>69 / 24</code></td><td>子进程 <strong><code>Δ=0</code></strong>；父进程退出归回 <code>before=3 → after=7</code></td></tr>
+                  <tr><td><code>child_rss_kb</code></td><td><code>278,528</code></td><td><code>283,644</code></td><td><code>284,612</code></td><td><code>+5.94 MiB</code>（后 10 min 仅 <code>+0.76 MiB</code>，含 494 向量与 JSON）</td></tr>
+                  <tr><td>温度 / 累计事件 / 残留</td><td><code>37.0°C / 4</code></td><td><code>38.8°C / 252</code></td><td><code>37.9°C / 494</code></td><td><strong><code>494/494</code> 零丢零错 · <code>SOAK_SIGINT_EXIT=0</code> · shm=0</strong></td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="tab-panel" id="panel-m12-notes" data-panel-group="m12">
+          <div class="panel">
+            <div class="m3-pitch-box">
+              <span class="pitch-label">M12 60 秒面试口播稿（产品级单命令多模态网关 + 诚实工程边界）</span>
+              <div>“M12 把 M7–M11 全部积木拼成了一条单命令 YAML 启动的产品级常驻网关：父进程绑 A76 FIFO 跑 <code>MPP → 2 核 NpuPool → ByteTrack → EventEngine → RGA3/OSD/RTSP</code>，事件触发时通过 <code>AF_UNIX SCM_RIGHTS + FrameLeasePool(16)</code> 以 <code>38 µs</code> 零拷贝把 DMA-BUF fd 交给 <code>fork</code> 的 A55 多模态子进程；子进程走 <strong>RGA3 硬件裁剪 ROI（23/24）后立即发 ACK 归还租约</strong>，绝不钉死解码器缓冲。我用 9 段打点拆透了主指标 <code>pipe_e2e_p50 = 41.47 ms</code>（<code>decode 16.7</code> + <code>npu 18.2</code> + <code>enc_pub 4.5 ms</code>），并用 <code>ss/strace</code> 实证退出多出的 4 个 FD 全是 glibc/厂商单例。质量侧我如实做了两项压力测试：10 条 0.5B LLM 抽样无新增信息且有幻觉，于是设为可选（默认 <code>llm_enabled=false</code> 快 <code>40.4×</code> 到 <code>98.75 ms</code>）；混入 500 张互斥 COCO 干扰图后 Top-5 从 <code>87.5%</code> 跌到 <code>50.0%</code>。最终 <strong>30 分钟长测跑满 108,807 帧 / 494 事件零丢弃、<code>child_fds Δ=0</code>、<code>SOAK_SIGINT_EXIT=0</code></strong>，三态 CTest Release/ASan <code>19/19</code>、TSan <code>11/11</code> 全绿。”</div>
+            </div>
+
+            <div class="m710-table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>题号</th>
+                    <th>M12 面试高频追问（共 10 题）</th>
+                    <th>关键实测锚点</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr><td><a href="#/interview/q121"><code>Q121</code></a></td><td>为何 <code>fork</code> 多模态子进程而非同进程线程池？</td><td>故障/内存/调度域/RPATH 四重隔离 + <code>PDEATHSIG</code></td></tr>
+                  <tr><td><a href="#/interview/q122"><code>Q122</code></a></td><td>为何必须裁剪完 ROI 后立即返回 <code>LeaseReleaseAck</code>？</td><td>防钉死解码器 DMA-BUF；<code>24/24</code> 零丢弃零残留</td></tr>
+                  <tr><td><a href="#/interview/q123"><code>Q123</code></a></td><td>如何避免在 <code>system-uncached</code> 上做全帧 CPU 读？</td><td><code>RgaProcessor::crop_resize_nv12_to_rgb</code>（<code>474/494=95.95%</code>）</td></tr>
+                  <tr><td><a href="#/interview/q124"><code>Q124</code></a></td><td><code>pipe_e2e=41.47 ms</code> 由哪几段组成？<code>dec_imm=1</code> 为何改善小？</td><td><code>decode 16.7</code>（<code>-bf 0</code> 单帧下限）+ <code>npu 18.2</code> + <code>enc_pub 4.5</code></td></tr>
+                  <tr><td><a href="#/interview/q125"><code>Q125</code></a></td><td>退出快照 <code>before=3→after=7</code> 多出的 4 个 FD 是泄漏吗？</td><td><code>ss/strace</code> 实证：<code>syslog</code> + <code>dma_heap</code> + <code>card1</code> + <code>/dev/rga</code></td></tr>
+                  <tr><td><a href="#/interview/q126"><code>Q126</code></a></td><td><code>intrusion</code> 的 4 个误报根因分别是什么？</td><td><code>ev=3/6</code> ID 切换、<code>ev=5</code> 误判+切换、<code>ev=11</code> 局部误检</td></tr>
+                  <tr><td><a href="#/interview/q127"><code>Q127</code></a></td><td>为什么混入 500 张 COCO 干扰图后 Top-5 掉到 <code>50.0%</code>？</td><td>泛化查询词碰撞真图 + <code>hyb_norm</code> 损失；<code>327.24 µs</code></td></tr>
+                  <tr><td><a href="#/interview/q128"><code>Q128</code></a></td><td>为什么把 Qwen2.5-0.5B 设为默认关闭的可选模块？</td><td>6/10 复述、2/10 幻觉、0 增量；关闭后快 <code>40.4× (98.75 ms)</code></td></tr>
+                  <tr><td><a href="#/interview/q129"><code>Q129</code></a></td><td>30 分钟长测 <code>parent_rss +11.6 MiB</code> 是泄漏吗？</td><td>11 个延迟 <code>vector&lt;double&gt;</code> 占 <code>9.13 MiB</code>；<code>child_fds Δ=0</code></td></tr>
+                  <tr><td><a href="#/interview/q130"><code>Q130</code></a></td><td>下一步继续演进的 3 个最高优先级方向是什么？</td><td>1-core LLM 解封 B1、原生 VLM 替换、空间跨 ID 去抖</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="m710-anchor-bar">
+              <a class="m710-anchor-pill is-note" href="../M12_MULTIMODAL_GATEWAY_NOTES.md">📄 M12_MULTIMODAL_GATEWAY_NOTES.md</a>
+              <a class="m710-anchor-pill is-note" href="../BENCHMARK_M11_M12.md">📊 BENCHMARK_M11_M12.md</a>
+              <a class="m710-anchor-pill" href="../../configs/m12_gateway.yaml">m12_gateway.yaml</a>
+              <a class="m710-anchor-pill" href="../../src/gateway/gateway_runner.cpp">gateway_runner.cpp</a>
+              <a class="m710-anchor-pill" href="../../src/gateway/multimodal_worker.cpp">multimodal_worker.cpp</a>
+              <a class="m710-anchor-pill" href="../../src/preprocess/rga_processor.cpp">rga_processor.cpp</a>
+              <a class="m710-anchor-pill" href="../../scripts/run_m12_acceptance.sh">run_m12_acceptance.sh</a>
+              <a class="m710-anchor-pill" href="../../scripts/run_m12_soak_30m.sh">run_m12_soak_30m.sh</a>
             </div>
           </div>
         </div>
@@ -8115,7 +9242,7 @@ MODULE_DEVICE_TABLE(of, imx415_of_match);</code></pre>
               <text x="626" y="102" text-anchor="middle" font-size="9.5" font-family="monospace" fill="#334155">W_f = W·γ/√(σ²+ε), b_f = (b-μ)·γ/√+β</text>
               <rect x="506" y="116" width="240" height="40" rx="6" fill="#ffffff" stroke="#93c5fd" />
               <text x="626" y="132" text-anchor="middle" font-size="10" font-weight="700" fill="#1e40af">Conv + SiLU 片上融合 + 常量折叠</text>
-              <text x="626" y="148" text-anchor="middle" font-size="9.5" fill="#475569">减少中间特征图 DDR 往返（破带宽墙）</text>
+              <text x="626" y="148" text-anchor="middle" font-size="9.5" fill="#475569">减少中间特征图 DDR 往返（破访存瓶颈）</text>
               <rect x="506" y="162" width="240" height="38" rx="6" fill="#ecfdf5" stroke="#10b981" />
               <text x="626" y="177" text-anchor="middle" font-size="10" font-weight="700" fill="#065f46">mean=0, std=255 融进首层参数</text>
               <text x="626" y="192" text-anchor="middle" font-size="9.5" fill="#047857">板端直喂 UINT8，CPU 省掉 /255.0f</text>
@@ -8148,7 +9275,7 @@ MODULE_DEVICE_TABLE(of, imx415_of_match);</code></pre>
             </div>
             <div class="callout">
               <h4>分点 3 · <code>Conv+BN+Act</code> 融合与 <code>mean/std</code> 融合（核心在 Toolkit2）</h4>
-              <p>① <strong>Conv+BN 数学吸收</strong>：推理期 BN 参数全是常量，直接乘进卷积 <code>W/b</code> 让 BN 层 0 开销消失；② <strong>Conv+SiLU 硬件融合</strong>：卷积输出留在片上 SRAM 顺手做完激活再写 DDR，打破端侧 <strong>DDR 内存带宽墙（Memory-Bound）</strong>；③ <strong>归一化融合</strong>：脚本 L91 配置 <code>mean=[0,0,0], std=[255,255,255]</code>，Toolkit 将 <code>/255.0</code> 融进首层量化参数，让 C++ 端（L175）直接送原始 <code>UINT8</code> 像素，CPU 连浮点归一化都省了。</p>
+              <p>① <strong>Conv+BN 数学吸收</strong>：推理期 BN 参数全是常量，直接乘进卷积 <code>W/b</code> 让 BN 层 0 开销消失；② <strong>Conv+SiLU 硬件融合</strong>：卷积输出留在片上 SRAM 顺手做完激活再写 DDR，打破端侧 <strong>DDR 内存访存瓶颈（Memory-Bound）</strong>；③ <strong>归一化融合</strong>：脚本 L91 配置 <code>mean=[0,0,0], std=[255,255,255]</code>，Toolkit 将 <code>/255.0</code> 融进首层量化参数，让 C++ 端（L175）直接送原始 <code>UINT8</code> 像素，CPU 连浮点归一化都省了。</p>
             </div>
             <div class="callout">
               <h4>分点 4 · 常量折叠与结构重参数化（RepVGG 思想）</h4>
@@ -9449,8 +10576,8 @@ MODULE_DEVICE_TABLE(of, imx415_of_match);</code></pre>
     <section id="metrics" class="section section-alt">
       <div class="container">
         <div class="section-head">
-          <h2>板端实测证据墙（简历可直接引用 · M0–M6 全 7 阶段已闭环）</h2>
-          <p>所有数字均来自 <code>docs/ENV_REPORT.md</code>、<code>docs/BENCHMARK_TEMPLATE.md</code>、<code>M2–M5_DEBUG_LESSONS.md</code>、<code>IMX415_DRIVER_NOTES.md</code> 与 <code>QUANTIZATION_NOTES.md</code> 实机日志，已完整同步至 <strong>M0–M6 全项目结项验收</strong>。</p>
+          <h2>板端实测证据墙（简历可直接引用 · M0–M10 全 11 阶段已闭环）</h2>
+          <p>所有数字均来自 <code>docs/ENV_REPORT.md</code>、<code>docs/BENCHMARK_TEMPLATE.md</code>、<code>docs/BENCHMARK_M7_M10.md</code>、<code>docs/site/M7_M10_SITE_DATA.json</code> 与 <code>M7–M10_*_NOTES.md</code> 实机日志，已完整同步至 <strong>M0–M10 全 11 阶段验收</strong>。</p>
         </div>
 
         <div class="table-wrap">
@@ -9504,7 +10631,7 @@ MODULE_DEVICE_TABLE(of, imx415_of_match);</code></pre>
                 <td><span class="tag tag-done">M3 Part A ✅</span></td>
                 <td>单核 vs 三核 NPU 异步池 + H1 缓存一致性复验</td>
                 <td>RK3588S <code>CORE_0/1/2</code>（500 帧，<code>system-uncached-dma32</code> + <code>rknn_create_mem_from_fd</code>）：<br/>单核 <strong>30.515 FPS</strong> → 三核正式 <strong>119.087 FPS (3.917×)</strong> / H1 中位数 <strong>120.245 FPS (+4.1%)</strong>，跳帧 <strong>0</strong>；2×2 正交对照 <code>43/120 → 0/120</code>，<strong>50/50 独立启动 0 失败</strong></td>
-                <td>DVFS 超线性加速榨干 6 TOPS 三核，<code>rknn_dup_context</code> 共享权重 + <code>ReorderBuffer</code> 保序；2×2 正交排障为简历硬核亮点</td>
+                <td>DVFS 超线性加速榨干 6 TOPS 三核，<code>rknn_dup_context</code> 共享权重 + <code>ReorderBuffer</code> 保序；2×2 正交排障为简历核心亮点</td>
               </tr>
               <tr>
                 <td><span class="tag tag-done">M3 Part B ✅</span></td>
@@ -9533,7 +10660,7 @@ MODULE_DEVICE_TABLE(of, imx415_of_match);</code></pre>
               <tr>
                 <td><span class="tag tag-done">M5 Part A ✅</span></td>
                 <td>PMU <code>perf</code> · A/B/C/D 调度 · 证伪与 11/11</td>
-                <td>1,820 样本 PMU：头号热点 <code>ev::h264_nal_types</code> <strong>35.37%</strong>（超后处理 7.99%）；Config C (<code>--pin-a76 --rt-prio 20</code>) 压降最高通道 P99 <strong>170.5→161.5 ms</strong>（Max 278.5）；单路对照均 <strong>1,000 MHz</strong>（25.0 vs 25.5 ms）证伪 <code>devfreq</code>；双板 <strong>11/11 全绿</strong> + 实流 ASan 0 报错</td>
+                <td>1,820 样本 PMU：头号热点 <code>ev::h264_nal_types</code> <strong>35.37%</strong>（超后处理 7.99%）；Config C (<code>--pin-a76 --rt-prio 20</code>) 压降最高通道 P99 <strong>170.5→161.5 ms</strong>（Max 278.5）；单路对照均 <strong>1,000 MHz</strong>（25.0 vs 25.5 ms）证伪 <code>devfreq</code>；双板 <strong>Rel/ASan 19/19 全绿</strong> + 实流 ASan 0 报错</td>
                 <td>先 <code>perf</code> 再调优，拒绝 B/D 组 501–512 ms 尖峰；live FD 探针闭环 <code>3→6</code> 为 <code>dma_heap/dri/rga</code>；严守科学边界保留真因 <code>[?]</code></td>
               </tr>
               <tr>
@@ -9551,7 +10678,7 @@ MODULE_DEVICE_TABLE(of, imx415_of_match);</code></pre>
               <tr>
                 <td><span class="tag tag-done">M6 Part A ✅</span></td>
                 <td>板端 COCO 500 图零泄漏评测与三基线对齐</td>
-                <td>种子 <code>20261207</code> 抽取 500 图与校准集交集 <code>0</code>；单图 <code>209142</code> 跨端 <strong>IoU = 0.999772</strong>；PC FP32 <strong>38.417%</strong> → 4 FP16 <strong>38.061%</strong> → INT8 <strong>37.498%</strong>（<strong>−0.5625 pp</strong>，单类最大跌幅 <code>parking meter −11.65 pp</code>）；修 RGA3 1px 偏移拒收与 OpenCV TBB 泄漏（<code>cv::setNumThreads(0)</code>），双板 11/11 全绿</td>
+                <td>种子 <code>20261207</code> 抽取 500 图与校准集交集 <code>0</code>；单图 <code>209142</code> 跨端 <strong>IoU = 0.999772</strong>；PC FP32 <strong>38.417%</strong> → 4 FP16 <strong>38.061%</strong> → INT8 <strong>37.498%</strong>（<strong>−0.5625 pp</strong>，单类最大跌幅 <code>parking meter −11.65 pp</code>）；修 RGA3 1px 偏移拒收与 OpenCV TBB 泄漏（<code>cv::setNumThreads(0)</code>），双板 Rel/ASan 19/19 全绿</td>
                 <td>用统一 RGA RGB + 逐类 AP 口径打破“只看均值只掉半个点”的幻觉，构建零泄漏量化基线工程</td>
               </tr>
               <tr>
@@ -9564,7 +10691,31 @@ MODULE_DEVICE_TABLE(of, imx415_of_match);</code></pre>
                 <td><span class="tag tag-done">M6 Part C ✅</span></td>
                 <td>DMC/NPU 双扫频、逐层融合画像与 <code>want_float</code> 拆解</td>
                 <td>DMC 528→1848 MHz：FP16 <code>run_ms</code> 降 <strong>−54.36%</strong>（158 行未融合 70.73% 偏访存） vs INT8 降 −21.86%（98 行 <code>ConvExSwish</code>，NPU 扫频降 <strong>−60.51%</strong>，3 核并发受 DMC 拉升 +59.95%）；<code>want_float=0</code> 原生 FP16 读出净省 <code>output_ms</code> <strong>4.774 ms (−36.9%)</strong> / <strong>5.319 ms (−49.3%)</strong>，IoU <strong>1.000000</strong>；沉淀 <code>QUANTIZATION_NOTES.md</code> 与 10 追问</td>
-                <td>用双时钟交叉实验、<code>ops/B</code> 算术强度与 Runtime 扩宽成本拆解收口端侧 NPU 硬件画像，全项目 7/7 里程碑闭环 ✅</td>
+                <td>用双时钟交叉实验、<code>ops/B</code> 算术强度与 Runtime 扩宽成本拆解收口端侧 NPU 硬件画像，双板阶段 7/7 里程碑闭环 ✅</td>
+              </tr>
+              <tr>
+                <td><span class="tag tag-done">M7 ✅</span></td>
+                <td>原生 <code>NC1HWC2</code> 零拷贝 + NEON + <code>YOLOv8n-seg</code> 三后端</td>
+                <td>单板 4 号机（隔离 <code>librknnrt v2.3.2</code>）：31 图校验 <code>count_mismatch=0, min_iou=0.999998</code>；1-Core INT8 <strong>45.467 FPS</strong>（<code>out_p50=0.249 ms, post_p50=1.415 ms</code>）；3-Core <strong>152.482 FPS (+15.1%, CPU −33.0 pp)</strong>；1080P 300 帧回放 <strong>135.354 FPS</strong>；<code>seg N=30</code> ROI NEON <strong>3.5588 ms</strong>（scalar 57.7904 ms）</td>
+                <td>定位并破解 <code>score_sum</code> 放行 <code>8036/8400</code> 叠加跨步读导致的标量反转慢，揭示 Mali-G610 UMA <code>dispatch</code> 拐点（<code>3.3004 ms</code>）</td>
+              </tr>
+              <tr>
+                <td><span class="tag tag-done">M8 ✅</span></td>
+                <td>YOLOv8n 6 输出图手术 + <code>CLIP-ViT</code> 混合量化 + DotProd 检索</td>
+                <td>6 输出纯 NPU + NEON 3-Core 达 <strong>158.227 FPS</strong>（<code>cpu_pct=60.300%</code>）；CLIP <code>hyb_norm</code>（28 层）恢复 <code>R@1_i8dot</code> <strong>73.6%（COCO 1k 校后）</strong>（<code>92.8983 ms</code> vs FP16 164.8 ms）；<code>vdotq_s32</code> <code>M=50,000</code> 仅 <strong>1793.12 µs</strong>（<code>24.60 MiB</code>, <strong>3.81×</strong> vs NEON FP32 / <strong>12.80×</strong> vs scalar, <code>top5=96.40%</code>）</td>
+                <td>证伪 <code>ReduceMax</code> NPU→CPU 回退与散点混合量化制造的 <code>INT8↔FP16</code> 边界，量化证明 4:2:1 字节比决定 DDR Roofline</td>
+              </tr>
+              <tr>
+                <td><span class="tag tag-done">M9 ✅</span></td>
+                <td><code>SCM_RIGHTS</code> <code>dma-buf</code> 零拷贝 IPC + RKLLM Roofline 访存瓶颈</td>
+                <td>1080P NV12（<code>4,177,920 B</code>）：<code>rtt_p50=0.393 ms</code>（<code>send_p50=0.025 ms, copied_bytes=0</code>，较 <code>tmpfs_jpeg 43.133 ms</code> 快 <strong>26.5×–324.1×（HW，已复测）</strong>）；<code>Qwen2.5-1.5B W8A8</code> 锁死 <strong>15.84 GB/s（100 Hz DMC 实测）</strong>（NPU 700→1000 MHz 仅 +1.54%），低频 DMC 528 MHz 利用率 <strong>73.2%（100 Hz DMC 实测）</strong>；<code>W8A8_G128</code> Prefill 折损 45–52%</td>
+                <td>以 <code>AF_UNIX SCM_RIGHTS + DMA_BUF_IOCTL_SYNC</code> 实现跨进程零拷贝，实测验证自回归 Decode <code>tok/s ≈ BW_eff / model_bytes</code></td>
+              </tr>
+              <tr>
+                <td><span class="tag tag-done">M10 ✅</span></td>
+                <td>Perfetto 无锁飞行记录仪 + 单芯片异构 QoS 调度</td>
+                <td><code>FlightRecorder</code>（CAS + 6×<code>atomic&lt;uint64_t&gt;</code>）ASan/TSan <strong>19/19 CTest 0 竞态</strong>；<code>ev_probe</code> 分频后 50 Hz 独立 <strong>0.7332%</strong> 单核（共部署 0.461%–0.529%）；<code>policy_c_adaptive</code> 将 <code>miss25_pct</code> 从 89.318% 降至 <strong>29.5%（policy_b，已复测）（89.5%→29.5%，Holm 校正后）</strong>、<code>e2e_p99</code> −4.57 ms、LLM 保留 <strong>6.022 tok/s（90.8%）</strong></td>
+                <td>Perfetto 跨轨道证实 <code>NPU_C2</code> 66.9%→26.3%、<code>DMC_Load</code> 49.9%→42.5%，并诚实定位 RKNPU 不可抢占与 3 核碰撞等 3 大硬件边界</td>
               </tr>
             </tbody>
           </table>
@@ -9752,24 +10903,26 @@ MODULE_DEVICE_TABLE(of, imx415_of_match);</code></pre>
       <div class="container">
         <div class="section-head interview-head">
           <div>
-            <h2>大厂一问到底：5 条连环追问树 &amp; 76 题交互精讲</h2>
-            <p>先用上方「5 条连环追问树」打通逻辑因果主线，再按追问链或技术域刷透下方交互详答题库。</p>
+            <h2>深入追问：7 条连环追问树 &amp; 去重题库交互精讲</h2>
+            <p>先用上方「7 条连环追问树」打通逻辑因果主线，再按追问链或技术域刷透下方交互详答题库（含 M7–M12 新增 52 题）。</p>
           </div>
           <div class="progress-box">
             <span>当前掌握度</span>
-            <strong id="masteryCount">0 / 76</strong>
+            <strong id="masteryCount">0 / 128</strong>
           </div>
         </div>
 
         <div class="chain-wrapper" id="deepDiveChains"></div>
 
         <div class="filter-bar" id="chainFilterBar" style="margin-bottom: 10px;">
-          <button class="filter-btn active" data-chain-filter-btn="all">全部 5 条追问链</button>
+          <button class="filter-btn active" data-chain-filter-btn="all">全部 7 条追问链</button>
           <button class="filter-btn" data-chain-filter-btn="capture">① 采集与生命周期链</button>
           <button class="filter-btn" data-chain-filter-btn="cache">② 缓存一致性链</button>
           <button class="filter-btn" data-chain-filter-btn="perf">③ 性能优化与并发链</button>
           <button class="filter-btn" data-chain-filter-btn="media">④ 音视频与稳定性链</button>
           <button class="filter-btn" data-chain-filter-btn="quant">⑤ 端侧量化与驱动链</button>
+          <button class="filter-btn" data-chain-filter-btn="singleboard">⑥ 单板算子·大模型与QoS链</button>
+          <button class="filter-btn" data-chain-filter-btn="m11m12">⑦ 科学复测·内核归因与多模态网关链</button>
         </div>
 
         <div class="filter-bar" id="filterBar">
@@ -9978,7 +11131,7 @@ if (pfds[0].revents &amp; POLLIN) {
         <div class="panel" id="net-rtsp">
           <div class="panel-header">
             <div>
-              <h3>01. 跨板传输选型：H.264 + RTSP over TCP（4.88 Mbps）vs NV12 裸流（373 Mbps）</h3>
+              <h3>01. 跨板传输选型：H.264 + RTSP over TCP（4.804 Mbps）vs NV12 裸流（373 Mbps）</h3>
               <p>对应源码：<code>src/stream/rtsp_publisher.cpp</code> · <code>src/stream/rtsp_source.cpp</code></p>
             </div>
             <span class="status-pill status-done">30:05 零坏帧实测</span>
@@ -10080,7 +11233,7 @@ if (sent &lt; 0) {
       <div class="container">
         <div class="section-head">
           <h2>操作系统与硬件体系 · Cache 一致性 · ARMv8 内存序 · 大小核调度</h2>
-          <p>把项目最硬核的系统底层串联成 OS 知识体系：L1–L3 缓存与伪共享、Non-coherent DMA 与 <code>MT_NORMAL_NC</code>、ARM64 弱内存序、IOMMU 页表以及 RK3588S <code>SCHED_FIFO</code> 调度与 Sanitizer 动态分析。</p>
+          <p>把项目最核心的系统底层串联成 OS 知识体系：L1–L3 缓存与伪共享、Non-coherent DMA 与 <code>MT_NORMAL_NC</code>、ARM64 弱内存序、IOMMU 页表以及 RK3588S <code>SCHED_FIFO</code> 调度与 Sanitizer 动态分析。</p>
         </div>
 
         <div class="panel" id="os-cache-dma">
@@ -10170,7 +11323,7 @@ if (sent &lt; 0) {
                 <tr>
                   <td><strong>动态分析边界</strong></td>
                   <td>ASan 捕获越界/UAF（慢 ~2×，比 Valgrind 快 10 倍+）；TSan 捕捉 Data Race；<code>/proc/pid/fd</code> 补全内核句柄查漏</td>
-                  <td>双板 Release/ASan/TSan <strong>11/11 全绿</strong>，12h 拷机 RSS 第 5–12 小时恒定 <strong>126,948 KiB（FD=179）</strong>。</td>
+                  <td>双板 Release/ASan/TSan <strong>Rel/ASan 19/19 全绿</strong>，12h 拷机 RSS 第 5–12 小时恒定 <strong>126,948 KiB（FD=179）</strong>。</td>
                 </tr>
               </tbody>
             </table>
@@ -10238,7 +11391,7 @@ if (sent &lt; 0) {
           <div class="arch-flow-strip">
             <div class="arch-flow-title">从「1.49 Gbps 超限」逐级推导出完整音视频传输链路</div>
             <div class="arch-flow-steps">
-              <span class="flow-node done">① 为什么用 H.264？<br/><small>76× 压缩比：373.25 Mbps → ~4.88 Mbps</small></span>
+              <span class="flow-node done">① 为什么用 H.264？<br/><small>76× 压缩比：373.25 Mbps → 4.804 Mbps</small></span>
               <span class="flow-arrow">→</span>
               <span class="flow-node done">② 为什么必须 MPP 硬编？<br/><small>1N 软编 CPU 144.2% → MPP 仅 14.8%</small></span>
               <span class="flow-arrow">→</span>
@@ -10747,11 +11900,20 @@ if (sent &lt; 0) {
         <button type="button" class="doc-search-chip" data-search-preset="q23">q23</button>
         <button type="button" class="doc-search-chip" data-search-preset="H1">H1 缓存</button>
         <button type="button" class="doc-search-chip" data-search-preset="Config C">Config C</button>
+        <button type="button" class="doc-search-chip" data-search-preset="NC1HWC2">NC1HWC2</button>
+        <button type="button" class="doc-search-chip" data-search-preset="hyb_norm">hyb_norm</button>
+        <button type="button" class="doc-search-chip" data-search-preset="Roofline">Roofline</button>
+        <button type="button" class="doc-search-chip" data-search-preset="FlightRecorder">FlightRecorder</button>
       </div>
       <div class="doc-search-results" id="docSearchResults"></div>
     </div>
   </div>
 
-  <script src="app.js?v=20261212v4"></script>
+  <script>window.EV_PORTAL_V2 = true;</script>
+  <script src="data-metrics.js?v=20261224v5"></script>
+  <script src="data-topics.js?v=20261224v5"></script>
+  <script src="data-training.js?v=20261224v5"></script>
+  <script src="app.js?v=20261224v5"></script>
+  <script src="portal-v2.js?v=20261224v5"></script>
 </body>
 </html>
