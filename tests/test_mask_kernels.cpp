@@ -343,11 +343,22 @@ void test_unpack_proto() {
 
 void test_dmabuf_cache_fd_reuse() {
     // 1. Deterministic POSIX (st_dev, st_ino) + bounded LRU + fd-reuse test (runs on Release/ASan/TSan).
-    auto make_temp_fd = []() -> int {
+    // Keep temp files linked until function exit so /tmp (e.g. tmpfs on Ubuntu 26.04) cannot recycle
+    // fd_a's inode immediately upon close(fd_a) while fd_b still reuses fd_a's integer descriptor.
+    struct TempFileGuard {
+        std::vector<std::string> paths;
+        ~TempFileGuard() {
+            for (const auto& p : paths) {
+                ::unlink(p.c_str());
+            }
+        }
+    } temp_files;
+
+    auto make_temp_fd = [&temp_files]() -> int {
         char tmpl[] = "/tmp/ev_dmabuf_cache_test_XXXXXX";
         const int fd = ::mkstemp(tmpl);
         if (fd >= 0) {
-            ::unlink(tmpl);
+            temp_files.paths.emplace_back(tmpl);
             const char zero[16] = {};
             const ssize_t w = ::write(fd, zero, sizeof(zero));
             (void)w;
