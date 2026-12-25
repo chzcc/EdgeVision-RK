@@ -2157,6 +2157,7 @@ function saveMastered(set) {
 
 function renderMilestones() {
   const grid = document.getElementById('milestoneGrid');
+  if (!grid) return;
   grid.innerHTML = milestones
     .map(
       (m) => `
@@ -2494,7 +2495,7 @@ const deepDiveChains = [
       {
         stage: '第 3 问 · NPU 路径 vs DRAM',
         ask: '如何用 100 Hz DMC 采样证明 LLM decode 瓶颈在 NPU 侧访存通路而不是 DRAM？',
-        ans: '同频 DMC=1848 MHz 下 4×A76 扫库实测达 24.31–25.11 GB/s（82–85% DMC），而 A5 LLM decode 仅 15.84 GB/s（53.6% DMC）；且 .rkllm RKRK 段 1.565G + KV 0.012G 与 1.624 GB/tok 间余 0.047 GB/tok 未归因残差。',
+        ans: '同频 DMC=1848 MHz 下 4×A76 扫库实测达 24.31–25.11 GB/s（82–85% DMC），而 A5 LLM decode 仅 15.84 GB/s（53.6% DMC）；且 .rkllm 主体权重段 1.565G + KV 0.012G 与 1.624 GB/tok 间余 0.047 GB/tok 未归因残差。',
         why: '考察对照实验设计、硬件计数器交叉校验与边界表述严谨性'
       },
       {
@@ -3401,18 +3402,20 @@ function initNavDropdown() {
   });
 }
 
-initNavDropdown();
-renderMilestones();
-initCodeArch();
+if (!window.EV_PORTAL_V2) {
+  initNavDropdown();
+  renderMilestones();
+  initCodeArch();
+  initCaptureStepper();
+  initRgaStepper();
+  initResumeAnchors();
+  initDeepDiveChains();
+  initFilters();
+  renderQuestions();
+}
 initArchInspector();
 renderEdgeAiFramework();
 initTabs();
-initCaptureStepper();
-initRgaStepper();
-initResumeAnchors();
-initDeepDiveChains();
-initFilters();
-renderQuestions();
 
 const journeyModes = {
   dataflow: {
@@ -6027,7 +6030,7 @@ function initDocPortal() {
   }
 }
 
-initDocPortal();
+if (!window.EV_PORTAL_V2) initDocPortal();
 
 // ============================================================================
 // P0/P1 Architecture & System Explorers Data + Renderers
